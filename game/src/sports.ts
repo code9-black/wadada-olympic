@@ -2,7 +2,8 @@
 import { NPCS } from './rules.ts';
 import type { Sport } from './play.ts';
 import { SWIM } from './swim.ts';
+import { ARCHERY } from './archery.ts';
 const look = (id: string) => NPCS.find(n => n.id === id)!.look;
 const RUN: Sport = { id: 'run', name: '100m 달리기', ask: '누구랑 달릴래?', colors: ['#ffd9a8', '#ff8f6b'], kit: 'track', pose: 'run', rivals: [['easy', 'turtle'], ['zip', 'bolt'], ['champ']].map(a => a.map(look)), make: null };
-export const SPORTS: Sport[] = [RUN, SWIM];
+export const SPORTS: Sport[] = [RUN, SWIM, ARCHERY];
 export const sportOf = (id: string) => SPORTS.find(s => s.id === id) ?? RUN;

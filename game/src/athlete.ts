@@ -151,7 +151,7 @@ export function drawAthlete(c: C, look: Look, pose: Pose, ph = 0, face: Face = '
   };
 
   /* 뒤에서 앞으로 */
-  if (sport === 'archery') { bowArm(); arm(1); } else arm(1);
+  if (pose === 'archery') bowArm(); arm(1); // 활은 쏠 때만 든다
   leg(1);
   if (look.acc === 5) part('#3f8f45', () => c.ellipse((hip[0] + sh[0]) / 2 - .1, (hip[1] + sh[1]) / 2, .1, .15, r.lean, 0, TAU));
   const legFront = pose === 'kick' || pose === 'bar'; if (!legFront) leg(0);

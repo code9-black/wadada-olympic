@@ -8,7 +8,7 @@ function picture(look: Look, pose: Pose, n: number, face: Face, px: number, spor
   let pic = kept.get(id); if (pic) return pic;
   pic = document.createElement('canvas'); pic.width = Math.ceil(px * HALF * 2); pic.height = Math.ceil(px * (UP + DOWN));
   const area = pic.width * pic.height; if (used + area > MOST) { kept.clear(); used = 0; }
-  const c = pic.getContext('2d')!; c.translate(pic.width / 2, px * UP); c.scale(px, px); drawAthlete(c, look, pose, n / FRAMES * TURN, face, sport);
+  const c = pic.getContext('2d')!; c.translate(pic.width / 2, px * UP); c.scale(px, px); drawAthlete(c, look, pose, ONCE.includes(pose) ? n / STEPS : n / FRAMES * TURN, face, sport);
   // 왼쪽 아래로 갈수록 은은한 그늘, 오른쪽 위에서 오는 빛
   c.globalCompositeOperation = 'source-atop'; const q = c.createLinearGradient(.3, -1, -.25, 0); q.addColorStop(0, 'rgba(255,255,255,.26)'); q.addColorStop(.45, 'rgba(255,255,255,0)'); q.addColorStop(1, 'rgba(50,50,150,.2)'); c.fillStyle = q; c.fillRect(-1, -2, 2, 3);
   kept.set(id, pic); used += area; return pic;
@@ -16,6 +16,7 @@ function picture(look: Look, pose: Pose, n: number, face: Face, px: number, spor
 /* 출발을 기다리는 동안 달리는 동작을 조금씩 미리 그린다 */
 let todo: (() => void)[] = [];
 const ROUND: Pose[] = ['run', 'cheer', 'swim', 'glide']; // 한 바퀴를 16장면으로 나눠 되풀이하는 동작
+const ONCE: Pose[] = ['archery'], STEPS = 32; // 0에서 1까지 한 번 하는 동작은 32장면으로 나눈다
 export function prepare(looks: Look[], h: number, dense: number) {
   const px = size(h, dense); kept.clear(); used = 0; todo = [];
   for (let n = 0; n < FRAMES; n++) for (const l of looks) todo.push(() => picture(l, 'run', n, 'go', px));
@@ -24,7 +25,7 @@ export function prepare(looks: Look[], h: number, dense: number) {
 export function prepareList(list: [Look, Pose, number, Face, number][], h: number, sport: Sport) {
   kept.clear(); used = 0; todo = list.map(([l, pose, ph, face, dense]) => () => { picture(l, pose, frameOf(pose, ph), face, size(h, dense), sport); });
 }
-const frameOf = (pose: Pose, ph: number) => ROUND.includes(pose) ? Math.floor(((ph / TURN) % 1 + 1) % 1 * FRAMES) % FRAMES : 0;
+const frameOf = (pose: Pose, ph: number) => ONCE.includes(pose) ? Math.round(Math.max(0, Math.min(1, ph)) * STEPS) : ROUND.includes(pose) ? Math.floor(((ph / TURN) % 1 + 1) % 1 * FRAMES) % FRAMES : 0;
 export const prepareSome = () => { todo.pop()?.(); todo.pop()?.(); };
 /** 발이 (x, y), 키가 h. dense는 화면 픽셀 배율 */
 export function stamp(g: CanvasRenderingContext2D, look: Look, pose: Pose, ph: number, face: Face, x: number, y: number, h: number, dense: number, flip = false, sport?: Sport) {

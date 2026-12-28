@@ -133,7 +133,7 @@ export function drawSports(h: Home) {
     const x = x0 + (i % cols) * (cw + gap), y = y0 + oy + floor(i / cols) * (ch + gap), on = h.sport.id === s.id, down = tap(x, y, cw, ch, () => { h.choose(s.id); h.go('pick'); }, on), z = down ? .97 : 1, up = on && !calm ? sin(ck * 4) * 3 : 0, foot = clamp(ch * .27, 44, 74), fh = ch - foot - 8;
     g.save(); g.translate(x + cw / 2, y + ch / 2 + up); g.scale(z, z); g.translate(-cw / 2, -ch / 2); path(4, 10, cw - 8, ch, 28); g.fillStyle = 'rgba(30,70,130,.17)'; g.fill(); if (on) box(-5, -5, cw + 10, ch + 10, 32, '#ff6b58'); box(0, 0, cw, ch, 27, '#fff');
     path(8, 8, cw - 16, fh, 21); g.fillStyle = lin(g, 0, 8, 0, fh, s.colors[0], s.colors[1]); g.fill(); g.save(); g.clip(); const wet = s.id === 'swim', kh = min(fh * (wet ? 1.05 : .86), cw * .7), fy = wet ? 8 + fh * .5 + kh * .55 : fh - 2;
-    if (!wet) shade(cw / 2, fy, kh, 'rgba(120,40,20,.22)'); athlete(myLook(), cw / 2, fy, kh, s.pose, calm ? 1 : ck * (wet ? 5 : 10), 'joy', false, s.kit);
+    if (!wet) shade(s.art ? cw * .3 : cw / 2, fy, kh, 'rgba(120,40,20,.22)'); s.art?.(cw, fh + 8, calm ? 1 : ck); athlete(myLook(), s.art ? cw * .3 : cw / 2, fy, kh, s.pose, s.ph ? s.ph(calm ? 1 : ck) : calm ? 1 : ck * (wet ? 5 : 10), 'joy', false, s.kit);
     if (wet) { g.fillStyle = 'rgba(56,182,234,.8)'; g.beginPath(); g.moveTo(0, fh + 9); for (let k = 0; k <= 24; k++) g.lineTo(cw * k / 24, 8 + fh * .5 + kh * .09 + sin(k * .9 + ck * 3) * 3); g.lineTo(cw, fh + 9); g.fill(); } g.restore();
     text(s.name, cw / 2, 8 + fh + foot / 2 + 1, clamp(foot * .46, 20, 32), INK, 'center', 0, cw - 24); rec(s.id).badges.forEach(k => medal(cw - 30 - (2 - k) * 32, 42, 12, MEDAL[k])); g.restore();
   });

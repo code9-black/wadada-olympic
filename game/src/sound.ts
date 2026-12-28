@@ -91,6 +91,10 @@ export const sfx = {
   breath() { noise(.3, 1300, .3, 'bandpass'); [440, 660].forEach((f, i) => tone(f, .16, .16, 'sine', i * .07, f * 1.3)); },
   /** 벽을 차고 나간다 */
   push(good: boolean) { tone(good ? 110 : 80, .22, .6, 'sine', 0, 42); noise(.4, 700, .35); if (good) [784, 1047, 1568].forEach((f, i) => tone(f, .26, .14, 'sine', .04 + i * .06)); },
+  /** 활: 시위 당기기, 놓기, 과녁에 꽂히기 */
+  bow() { tone(120, .4, .16, 'triangle', 0, 210); noise(.3, 500, .07, 'bandpass'); },
+  shoot() { tone(260, .16, .35, 'triangle', 0, 90); noise(.22, 1800, .22, 'bandpass'); },
+  hit(good: boolean) { noise(.07, 900, .5); tone(150, .14, .5, 'sine', 0, 70); if (good) [784, 1047, 1319].forEach((f, i) => tone(f, .24, .14, 'sine', .05 + i * .06)); },
   bubble() { tone(300 + Math.random() * 200, .09, .1, 'sine', 0, 800); },
   tick(left: boolean) { tone(left ? 520 : 660, .07, .2, 'triangle'); },
   ready() { tone(440, .18, .25, 'triangle'); },

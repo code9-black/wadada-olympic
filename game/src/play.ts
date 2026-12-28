@@ -16,6 +16,8 @@ export interface Game {
   readonly playing: boolean;
   /** late: 누른 시각이 지금 화면보다 얼마나 앞뒤인지(초) */
   press(side: Side, late: number, by: 'touch' | 'key'): void;
+  /** 버튼에서 손을 떼는 순간. '꾹 누르기'가 있는 종목만 만든다. ok가 false면 뗀 것이 아니라 끊긴 것(알림 창, 화면 전환) */
+  release?(side: Side, late: number, ok: boolean): void;
   update(dt: number): void; draw(a: Area): void;
 }
 /** 종목 고르기와 상대 고르기 화면에 보여 줄 것 */
@@ -24,6 +26,10 @@ export interface Sport {
   /** 예선, 준결승, 결승 카드에 설 상대 */
   rivals: Look[][];
   /** 경기를 새로 만든다. 100m는 main.ts에 있어서 비워 둔다 */
+  /** 종목 카드에서 동작의 진행. 비우면 달리기처럼 되풀이한다 */
+  ph?: (clock: number) => number;
+  /** 종목 카드에서 선수 뒤에 그릴 것 */
+  art?: (w: number, h: number, clock: number) => void;
   make: ((leave: () => void, again: () => void) => Game) | null;
 }
 
@@ -61,16 +67,16 @@ export function topBar(clock: string, place: string, dots: Dot[], marks: number[
 }
 
 /* ----- 아래쪽: 두 버튼과 가운데 칸 ----- */
-export interface Pads { L: boolean; R: boolean; next: Side | null; /** 두 버튼을 함께 누를 때 */ both: boolean; clock: number; pop: number }
+export interface Pads { L: boolean; R: boolean; next: Side | null; /** 두 버튼을 함께 누를 때 */ both: boolean; /** both일 때 버튼에 쓸 말. 비우면 '함께!' */ word?: string; clock: number; pop: number }
 export function pads(a: Area, p: Pads, middle: (x: number, y: number, w: number, h: number) => void) {
   const { W, H } = view, gap = 10, x0 = view.l + 12, w = W - x0 - view.r - 12, mid = w * (W > H ? .3 : .28), kw = (w - mid - gap * 2) / 2, y = a.SH + 13, h = H - y - Math.max(12, view.b), beat = calm ? .6 : .5 + .5 * Math.sin(p.clock * 14);
   g.fillStyle = '#dff2ff'; g.fillRect(0, a.SH, W, a.PAD); g.fillStyle = '#fff'; g.fillRect(0, a.SH, W, 4);
   if (p.both) { g.globalAlpha = .5 + .5 * beat; box(x0 - 7, y - 7, w + 14, h + 12, 28, TRACK); g.globalAlpha = 1; box(x0 + kw + gap / 2, y, mid + gap, h - 2, 20, '#fff3ee'); }
   const key = (s: Side, x: number, name: string, hint: string, fill: string, dark: string, col: string) => {
-    const on = p[s], d = on ? 6 : 0, px = clamp(kw * (p.both ? .25 : .16), 22, p.both ? 60 : 46); box(x, y, kw, h, 22, dark); box(x, y + d, kw, h - 11, 22, fill);
+    const on = p[s], d = on ? 6 : 0, px = Math.min(clamp(kw * (p.both ? .25 : .16), 22, p.both ? 60 : 46), p.word ? h * .36 : 99); box(x, y, kw, h, 22, dark); box(x, y + d, kw, h - 11, 22, fill);
     if (on) { g.globalAlpha = .3; box(x, y + d, kw, h - 11, 22, '#fff'); g.globalAlpha = 1; }
     if (p.next === s || p.both) { g.lineWidth = p.both ? 5 + 5 * beat : 6; g.strokeStyle = '#fff'; path(x + 5, y + d + 5, kw - 10, h - 21, 18); g.stroke(); }
-    text(p.both ? '함께!' : name, x + kw / 2, y + d + (h - 11) / 2 - 8, px, col, 'center'); text(hint, x + kw / 2, y + d + (h - 11) / 2 + px * .6 + 2, 15, col, 'center', 0, kw - 10);
+    text(p.both ? p.word ?? '함께!' : name, x + kw / 2, y + d + (h - 11) / 2 - 8, px, col, 'center'); text(hint, x + kw / 2, y + d + (h - 11) / 2 + px * .6 + 2, 15, col, 'center', 0, kw - 10);
   };
   key('L', x0, '왼쪽', '← 또는 F', BLUE, '#2f62d0', '#fff'); key('R', x0 + w - kw, '오른쪽', '→ 또는 J', SUN, '#e89f1c', INK);
   middle(x0 + kw + gap, y, mid, h);

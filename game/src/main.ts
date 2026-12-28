@@ -78,7 +78,7 @@ function newRace() {
 /* 고른 종목을 시작한다 */
 function play() {
   const s = sportOf(save.sport); if (!s.make) { newRace(); return; }
-  mode = 'event'; music(false); nick.hidden = true; nick.blur(); parts = []; ui.big = ''; layout();
+  mode = 'event'; downs.clear(); music(false); nick.hidden = true; nick.blur(); parts = []; ui.big = ''; layout();
   E = s.make(() => home.go('sports'), () => { unlock(save.sound); wipe = clock; play(); });
 }
 /* ----- 친구와 함께 달리기 ----- */
@@ -157,9 +157,18 @@ function cheerOn(kind: Kind, combo: number, side: Side) {
   if (up || (combo >= 40 && combo % 20 === 0)) { fx.big = clock; fx.word = combo + '번 연속!'; sfx.cheer(h >= 3 ? 1 : 0); if (!fx.lite) for (let k = 0; k < 14 + h * 6; k++) parts.push({ ...blank, kind: 'paper', x: Math.random() * view.W, y: SH * .28 * Math.random(), vx: (Math.random() - .5) * 90, vy: SH * (.3 + Math.random() * .4), life: 1.6, c: SHIRTS[k % 6], r: Math.random() * 6 }); }
 }
 const KEYS: Record<string, Side> = { ArrowLeft: 'L', KeyF: 'L', KeyA: 'L', ArrowRight: 'R', KeyJ: 'R', KeyL: 'R' };
+/* 종목에서 지금 누르고 있는 손가락과 키. 버튼을 떼는 순간을 알려 주려고 적어 둔다 */
+const downs = new Map<string, Side>();
+function lift(id: string, stamp: number, ok: boolean) {
+  const s = downs.get(id); if (!s) return; downs.delete(id);
+  if (mode === 'event' && ![...downs.values()].includes(s)) E?.release?.(s, (stamp - prev) / 1000, ok);
+}
+const letGo = () => { for (const id of [...downs.keys()]) lift(id, prev, false); };
+addEventListener('keyup', e => lift(e.code, e.timeStamp, true));
+addEventListener('blur', letGo);
 addEventListener('keydown', e => {
   if (mode === 'race') { const s = KEYS[e.code]; if (s) { e.preventDefault(); if (!e.repeat) press(s, e.timeStamp, 'key'); } return; }
-  if (mode === 'event' && E?.playing) { const s = KEYS[e.code]; if (s) { e.preventDefault(); if (!e.repeat) E.press(s, (e.timeStamp - prev) / 1000, 'key'); } return; }
+  if (mode === 'event' && E?.playing) { const s = KEYS[e.code]; if (s) { e.preventDefault(); if (!e.repeat) { downs.set(e.code, s); E.press(s, (e.timeStamp - prev) / 1000, 'key'); } } return; }
   if (e.target === nick) { if (e.key === 'Enter' && !e.isComposing) nick.blur(); return; }
   wake(); if (e.key === 'Enter' && !e.repeat) enter(); else if (e.key === 'Escape' && mode !== 'title') { if (net.inside) back(home); else menu(); }
   if (mode === 'join') { digit(e.key, home); return; }
@@ -168,8 +177,8 @@ addEventListener('keydown', e => {
   else if (mode === 'sports') { save.sport = SPORTS[clamp(SPORTS.indexOf(sportOf(save.sport)) + (s === 'L' ? -1 : 1), 0, SPORTS.length - 1)].id; store(); sfx.tick(s === 'L'); }
 });
 // 달리는 동안에는 화면의 왼쪽 절반, 오른쪽 절반이 모두 버튼이다
-cv.addEventListener('pointerdown', e => { if (mode === 'race' && !R.live?.watch) press(e.clientX < innerWidth / 2 ? 'L' : 'R', e.timeStamp, 'touch'); else if (mode === 'event' && E?.playing) { E.press(e.clientX < innerWidth / 2 ? 'L' : 'R', (e.timeStamp - prev) / 1000, 'touch'); eaten = true; } else { eaten = false; hold({ x: e.clientX / view.Z, y: e.clientY / view.Z }); } });
-for (const n of ['pointerup', 'pointercancel'] as const) addEventListener(n, () => hold(null));
+cv.addEventListener('pointerdown', e => { if (mode === 'race' && !R.live?.watch) press(e.clientX < innerWidth / 2 ? 'L' : 'R', e.timeStamp, 'touch'); else if (mode === 'event' && E?.playing) { const s = e.clientX < innerWidth / 2 ? 'L' : 'R'; downs.set('p' + e.pointerId, s); E.press(s, (e.timeStamp - prev) / 1000, 'touch'); eaten = true; } else { eaten = false; hold({ x: e.clientX / view.Z, y: e.clientY / view.Z }); } });
+for (const n of ['pointerup', 'pointercancel'] as const) addEventListener(n, e => { hold(null); lift('p' + e.pointerId, e.timeStamp, n === 'pointerup'); });
 let eaten = false; // 경기 중에 눌렀다가 시상식에서 뗀 손가락은 버튼을 누른 것이 아니다
 cv.addEventListener('click', e => { if (mode === 'event' && (E?.playing || eaten)) { eaten = false; return; } if (mode !== 'race' || R.live?.watch) { wake(); nick.blur(); const x = e.clientX / view.Z, y = e.clientY / view.Z; if (!click(x, y) && mode === 'title') dash(x, y); } });
 cv.addEventListener('touchstart', e => { if (mode === 'race' && !R.live?.watch && e.cancelable) e.preventDefault(); if (mode === 'event' && E?.playing && e.cancelable) e.preventDefault(); }, { passive: false });
@@ -477,7 +486,7 @@ document.body.append(nick);
 let wide = 0; // 폰에서 글자판이 올라올 때는 화면을 다시 짜지 않는다
 addEventListener('resize', () => { if (document.activeElement === nick && innerWidth === wide) return; wide = innerWidth; layout(); });
 nick.onblur = () => layout();
-document.addEventListener('visibilitychange', () => pause(document.hidden));
+document.addEventListener('visibilitychange', () => { pause(document.hidden); if (document.hidden) letGo(); });
 nick.hidden = true; layout(); wide = innerWidth;
 net.onRace = called; if (invited()) home.go('join');
 requestAnimationFrame(t => { prev = t; frame(t); });
