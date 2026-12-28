@@ -16,7 +16,7 @@ function picture(look: Look, pose: Pose, n: number, face: Face, px: number, spor
 /* 출발을 기다리는 동안 달리는 동작을 조금씩 미리 그린다 */
 let todo: (() => void)[] = [];
 const ROUND: Pose[] = ['run', 'cheer', 'swim', 'glide']; // 한 바퀴를 16장면으로 나눠 되풀이하는 동작
-const ONCE: Pose[] = ['archery'], STEPS = 32; // 0에서 1까지 한 번 하는 동작은 32장면으로 나눈다
+const ONCE: Pose[] = ['archery'], STEPS = 16; // 0에서 1까지 한 번 하는 동작도 16장면으로 나눈다
 export function prepare(looks: Look[], h: number, dense: number) {
   const px = size(h, dense); kept.clear(); used = 0; todo = [];
   for (let n = 0; n < FRAMES; n++) for (const l of looks) todo.push(() => picture(l, 'run', n, 'go', px));

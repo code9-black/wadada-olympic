@@ -4,8 +4,8 @@ import { ARCHERS, ARROWS, BOW_STAGES, Bow, CLOCK, FULL, MOST, RIVALS, STEP, plan
 import { INK, type Face, type Look, type Pose } from './athlete.ts';
 import { rec, save, store, myLook } from './save.ts';
 import { sfx, roar, claps } from './sound.ts';
-import { prepareList, prepareSome } from './sprite.ts';
-import { g, view, text, width, box, path, athlete, SUN, PAPER, TRACK, BLUE } from './screen.ts';
+import { prepareList, prepareSome, stamp } from './sprite.ts';
+import { g, view, text, width, box, path, SUN, PAPER, TRACK, BLUE } from './screen.ts';
 import { Drops, buzz, calm, pads, podium, type Area, type Game, type Result, type Sport } from './play.ts';
 
 const { sin, cos, PI, max, min, abs, floor, atan2 } = Math;
@@ -110,9 +110,14 @@ function archery(leave: () => void, again: () => void): Game {
   function place(a: Area) {
     const { W, H, D } = view; SH = a.SH; land = W > H; top = view.t + (land ? 54 : 74);
     if (land) { rad = min((SH - top - 14) * .46, W * .17); cx = W * .6; cy = top + 4 + rad * 1.07; } else { rad = min(W * .29, (SH - top) * .25); cx = W * .5; cy = top + rad * 2.15; }
-    const id = [W, H, D].map(v => v.toFixed(2)).join(); if (id === shape) return; shape = id; bg = null; const h = tall();
-    const one = (l: Look, p: Pose, ph: number, f: Face = 'go'): [Look, Pose, number, Face, number] => [l, p, ph, f, D]; prepareList([...[me.look, foe.look].flatMap(l => [...Array.from({ length: 33 }, (_, k) => k).filter(k => k <= 16 || k >= 24).map(k => one(l, 'archery', k / 32))])].reverse(), h, 'archery');
+    const id = [W, H, D].map(v => v.toFixed(2)).join(); if (id === shape) return; shape = id; bg = null; const list: [Look, Pose, number, Face, number][][] = [];
+    /* 앞뒤로 오가며 크기가 바뀌어도 같은 그림을 쓴다. 상대는 조금 거칠게 그려 그림의 양을 아낀다 */
+    fine = [1, .8].map(q => Math.ceil(min(420, tall() * D * q) / 12) * 12 - 6);
+    [me.look, foe.look].forEach((l, i) => { const one = (p: Pose, ph: number, f: Face = 'go'): [Look, Pose, number, Face, number] => [l, p, ph, f, fine[i]]; list.push([...Array.from({ length: 8 }, (_, k) => one('cheer', k * PI / 4 + .01, 'joy')), one('stand', 0), ...[0, 2, 3, 4, 5, 6, 7, 8, 13, 14, 15, 16].map(k => one('archery', k / 16)), one('archery', 1, 'ouch'), one('stand', 0, 'ouch')]); });
+    prepareList(list.flat().reverse(), 1, 'archery');
   }
+  let fine = [1, 1];
+  const put = (mineIt: boolean, x: number, y: number, h: number, pose: Pose, ph: number, f: Face) => stamp(g, mineIt ? me.look : foe.look, pose, pose === 'cheer' ? floor(ph / (PI / 4)) * PI / 4 + .01 : ph, f, x, y, h, fine[mineIt ? 0 : 1] / h, false, 'archery');
   const tall = () => land ? min((SH - top) * .66, (SH - top - 90) / 1.06) : (SH - top) * .3;
   /** 움직이지 않는 풍경은 한 장으로 그려 둔다 */
   function scene(a: Area) {
@@ -148,11 +153,11 @@ function archery(leave: () => void, again: () => void): Game {
   /* 선수 자리: 앞사람은 크게, 기다리는 사람은 뒤에 조금 작게 */
   const spot = (mineIt: boolean) => { const f = mineIt ? front : 1 - front, { W } = view, h = tall() * (.74 + .26 * f), x = land ? W * (.075 + .125 * f) + view.l * .5 : W * (.09 + .13 * f), y = land ? SH - 30 - (1 - f) * SH * .05 : SH - 32 - (1 - f) * SH * .03; return { x, y, h, f }; };
   function archer(mineIt: boolean) {
-    const { x, y, h } = spot(mineIt), l = mineIt ? me.look : foe.look, m = mineIt ? mood : foeMood, my = fly?.me === mineIt, lastMine = stuck[stuck.length - 1]?.me === mineIt; let pose: Pose = 'stand', ph = 0;
+    const { x, y, h } = spot(mineIt), m = mineIt ? mood : foeMood, my = fly?.me === mineIt, lastMine = stuck[stuck.length - 1]?.me === mineIt; let pose: Pose = 'stand', ph = 0;
     if (mineIt ? phase === 'aim' : phase === 'npc') { pose = 'archery'; const d = mineIt ? bow.pull === null ? -1 : pt - bow.pull : pt - .15; ph = d < 0 ? 0 : .1 + .4 * min(1, d / FULL); if (d > FULL) ph = .5; }
     else if (phase === 'fly' && my) { pose = 'archery'; ph = min(.95, .78 + pt * .5); } else if (phase === 'show' && lastMine) { pose = m === 'joy' ? 'cheer' : 'archery'; ph = m === 'joy' ? clock * 7 : 1; } else if (phase === 'end') { pose = m === 'joy' ? 'cheer' : 'stand'; ph = m === 'joy' ? clock * 7 : 0; }
     g.fillStyle = 'rgba(30,90,40,.24)'; g.beginPath(); g.ellipse(x, y, h * .27, h * .06, 0, 0, 7); g.fill(); const trem = pose === 'archery' && mineIt && bow.pull !== null && pt - bow.pull > 3.4 && !calm ? sin(clock * 60) * 1.4 : 0;
-    athlete(l, x + trem, y, h, pose, ph, phase === 'show' && lastMine || phase === 'end' ? m : 'go', false, 'archery');
+    put(mineIt, x + trem, y, h, pose, ph, phase === 'show' && lastMine || phase === 'end' ? m : 'go');
     const f = clamp(h * .1, 13, 20), w = width(mineIt ? me.name : foe.name, f) + f * 1.3; box(x - w / 2, y + h * .02, w, f * 1.5, f, mineIt ? SUN : '#fff', 2); text(mineIt ? me.name : foe.name, x, y + h * .02 + f * .78, f, INK, 'center');
   }
   const colOf = (mineIt: boolean) => mineIt ? me.look.shirt : foe.look.shirt === me.look.shirt ? '#8f6bff' : foe.look.shirt;
@@ -211,7 +216,7 @@ function archery(leave: () => void, again: () => void): Game {
   /** 두 선수 소개 */
   function versus() {
     const { W } = view, k = calm ? 1 : clamp(pt / .3, 0, 1), e = 1 - (1 - k) ** 3, out = calm ? 0 : clamp((pt - 1.75) / .25, 0, 1) ** 2 * W, w = min(W * .43, 340), h = min(SH - top - 12, w * .86), y = top + (SH - top - h) / 2; g.fillStyle = 'rgba(30,60,120,.28)'; g.globalAlpha = 1 - out / W; g.fillRect(-60, -60, W + 120, SH + 120); g.globalAlpha = 1;
-    for (const s of [-1, 1]) { const x = W / 2 + s * (w / 2 + 8 + (1 - e) * W * .6 + out) - w / 2, l = s < 0 ? me.look : foe.look, name = s < 0 ? me.name : foe.name, kh = h * .5; box(x, y, w, h, 28, '#fff', 6); path(x + 8, y + 8, w - 16, h * .66, 21); g.fillStyle = s < 0 ? '#ffd98a' : '#cdbdff'; g.fill(); g.save(); g.clip(); athlete(l, x + w / 2, y + h * .69, kh, 'cheer', clock * 5 + s, 'joy', false, 'archery'); g.restore(); text(name, x + w / 2, y + h * .78, clamp(w * .1, 19, 30), INK, 'center', 0, w - 20); text(s < 0 ? '바람을 읽어라!' : foe.line, x + w / 2, y + h * .91, clamp(w * .058, 13, 18), SOFT, 'center', 0, w - 20); }
+    for (const s of [-1, 1]) { const x = W / 2 + s * (w / 2 + 8 + (1 - e) * W * .6 + out) - w / 2, name = s < 0 ? me.name : foe.name, kh = h * .5; box(x, y, w, h, 28, '#fff', 6); path(x + 8, y + 8, w - 16, h * .66, 21); g.fillStyle = s < 0 ? '#ffd98a' : '#cdbdff'; g.fill(); g.save(); g.clip(); put(s < 0, x + w / 2, y + h * .69, kh, 'cheer', clock * 5 + s, 'joy'); g.restore(); text(name, x + w / 2, y + h * .78, clamp(w * .1, 19, 30), INK, 'center', 0, w - 20); text(s < 0 ? '바람을 읽어라!' : foe.line, x + w / 2, y + h * .91, clamp(w * .058, 13, 18), SOFT, 'center', 0, w - 20); }
     if (e > .7) { g.save(); g.globalAlpha = 1 - out / W; g.fillStyle = TRACK; g.strokeStyle = '#fff'; g.lineWidth = 6; g.beginPath(); g.arc(W / 2, y + h * .42, 32, 0, 7); g.fill(); g.stroke(); text('대', W / 2, y + h * .42 + 1, 30, '#fff', 'center'); g.restore(); }
   }
   function draw(a: Area) {
