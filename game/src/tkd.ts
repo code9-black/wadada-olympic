@@ -1,28 +1,45 @@
 /* 태권도: 소개 → 차렷, 경례 → 상대의 준비 동작을 보고 고르기(막기, 몸통차기, 머리차기) → 경례 → 시상식 */
 import { clamp, type Side } from './rules.ts';
-import { answer, FIGHTERS, Match, POINT, TKD_RIVALS, TKD_STAGES, type Fighter, type Move } from './tkd-rules.ts';
+import { answer, FIGHTERS, FriendMatch, Match, POINT, TKD_RIVALS, TKD_STAGES, type Event, type Fighter, type Move } from './tkd-rules.ts';
 import { INK, type Face, type Pose } from './athlete.ts';
 import { rec } from './save.ts';
 import { sfx, roar } from './sound.ts';
 import { g, view, text, width, box, SUN, TRACK, BLUE } from './screen.ts';
-import { buzz, calm, pads, type Area, type Game, type Sport } from './play.ts';
-import { CORAL, Duel, SOFT, lin, scene } from './duel.ts';
+import { scoreOrder, buzz, calm, pads, type Area, type Game, type Sport } from './play.ts';
+import { CORAL, Duel, SOFT, lin, meetAt, scene } from './duel.ts';
+import type { Party } from './party.ts';
+import { Link } from './link.ts';
 
 const { max, min, abs, sin, floor, PI } = Math;
 const TEAL = '#1fb5a5', NAME: Record<Move, string> = { guard: '막기', body: '몸통차기', head: '머리차기' }, COL: Record<Move, string> = { guard: BLUE, body: '#ff9a3d', head: '#d94fb0' };
 type Phase = 'intro' | 'bow' | 'play' | 'bye' | 'end' | 'result';
 const FRAMES: [Pose, number, Face][] = [...Array.from({ length: 13 }, (_, n): [Pose, number, Face] => ['spar', scene(n), 'go']), ['spar', scene(10), 'ouch'], ...Array.from({ length: 8 }, (_, k): [Pose, number, Face] => ['cheer', k * PI / 4 + .01, 'joy'])];
 
-function tkd(leave: () => void, again: () => void): Game {
-  const R = rec('tkd'), st = R.stage, S = TKD_STAGES[st], ids = TKD_RIVALS[st], who = ids[Math.random() * ids.length | 0], rival = FIGHTERS.find(f => f.id === who)!, m = new Match(st, rival, R.recent), d = new Duel('tkd', rival, '보고 골라라!', 2.5, FRAMES, ['#3d7dff', '#ff4b3a']);
-  let phase: Phase = 'intro', pt = 0, tip = '', gold = false, beat = 0, lean = [0, 0], slow = 0, tipAt = 0; const fresh: [number, number] = [-9, -9], down = { L: false, R: false }, hold: [number, number][] = [[-1, 0], [-1, 0]], floats: { s: string; x: number; y: number; at: number; c: string }[] = [];
+/** 친구와의 경기를 혼자 하는 경기(Match)와 같은 모양으로 보여 준다 */
+class FriendView {
+  me: Fighter; foe: Fighter; score: [number, number] = [0, 0]; time = 45; last = false; events: Event[] = []; near = 0; chain = 0; readonly link: Link<FriendMatch>; private was = ['free', 'free'];
+  constructor(party: Party) { this.link = new Link(party, new FriendMatch()); [this.me, this.foe] = this.link.duet.guess.f; }
+  press(s: Side, late = 0) { this.link.push(s, false, late); }
+  winner() { const { phase, won } = this.link.duet.sure; return phase !== 'over' ? 0 : won === null ? 2 : won === this.link.duet.seat ? 1 : -1; }
+  update(dt: number) {
+    this.link.update(); const { sure, guess, seat } = this.link.duet; this.me = guess.f[seat]; this.foe = guess.f[1 - seat]; this.score = [sure.score[seat], sure.score[1 - seat]]; this.time = guess.time; this.last = sure.last;
+    for (const e of sure.told.slice(-2)) { const mine = e.who === seat, big = e.kick === 'head'; if (e.what === 'hit') this.chain = mine ? this.chain + 1 : 0; this.events.push(e.what === 'clash' ? 'clash' : e.what === 'block' ? mine ? 'foeBlock' : 'block' : e.what === 'slip' ? mine ? 'slip' : 'foeWhiff' : mine ? big ? 'hitHead' : 'hitBody' : big ? 'foeHitHead' : 'foeHitBody'); } sure.told = [];
+    [this.me, this.foe].forEach((f, i) => { if (f.act !== this.was[i] && (f.act === 'guard' || f.act === 'body' || f.act === 'head')) this.events.push(i ? 'foeGuard' : f.act === 'guard' ? 'guard' : 'kick'); this.was[i] = f.act; });
+    this.near += ((this.me.act === 'free' && this.foe.act === 'free' ? 0 : 1) - this.near) * min(1, dt * 11);
+  }
+}
+function tkd(leave: () => void, again: () => void, party?: Party): Game {
+  const pal = party?.seats[1 - party.me] ?? null, duo = party && pal ? new FriendView(party) : null;
+  const R = rec('tkd'), st = duo ? 1 : party?.st ?? R.stage, S = TKD_STAGES[st], ids = TKD_RIVALS[st], who = ids[Math.random() * ids.length | 0], rival = FIGHTERS.find(f => f.id === who)!, m = duo ?? new Match(st, rival, party ? [] : R.recent), solo = m as Match, d = new Duel('tkd', pal ? { name: pal.name, look: pal.look, line: '누가 이길까?' } : rival, '보고 골라라!', 2.5, FRAMES, ['#3d7dff', '#ff4b3a']);
+  let won: boolean | null = null, why = '', phase: Phase = 'intro', pt = 0, tip = '', gold = false, beat = 0, lean = [0, 0], slow = 0, tipAt = 0; const fresh: [number, number] = [-9, -9], down = { L: false, R: false }, hold: [number, number][] = [[-1, 0], [-1, 0]], floats: { s: string; x: number; y: number; at: number; c: string }[] = [];
 
   function press(s: Side, late: number, by: 'touch' | 'key') { d.touch(s, by); down[s] = true; if (phase !== 'play') return; if (m.me.act === 'off') { tip = '휘청! 잠깐 기다려요'; tipAt = d.clock; } m.press(s, abs(late) < .3 ? late : 0); }
   function release(s: Side) { down[s] = false; }
+  const report = (fin: boolean, cut = false) => party?.tell(m.score[0], max(0, party.t), fin, m.score[1], ...(cut ? [1] : [])); report(false);
   const gap = () => 1.5 - m.near * .82, X = (i: number) => view.W / 2 + (i ? 1 : -1) * gap() / 2 * d.h, note = (s: string) => { tip = s; tipAt = d.clock; };
   function score(mine: boolean, k: 'body' | 'head') {
     const i = mine ? 0 : 1, big = k === 'head', x = X(1 - i), y = d.base - d.h * (big ? .74 : .46); hold[i] = [big ? 8 : 5, d.clock + .24]; fresh[i] = d.clock; d.thump(big); sfx.pop(big); d.burst(x, y, big ? 26 : 16, mine ? [SUN, '#fff', '#6ea0ff'] : ['#fff', '#ff9d92'], big ? 1.2 : .9); floats.push({ s: '+' + POINT[k], x, y: y - d.h * .1, at: d.clock, c: mine ? BLUE : CORAL });
-    if (mine) { d.shout(m.chain >= 3 ? `${m.chain}번 연속!` : big ? '머리차기 3점!' : '몸통차기 2점!', big ? '#d94fb0' : '#ff9a3d', .8, -1); sfx.cheer(big || m.chain >= 3 ? 1 : 0); roar(.75); } else { d.shout(big ? '3점 내줬어요' : '2점 내줬어요', SOFT, .7, 1); roar(.45); } if (m.last) slow = .7;
+    if (mine) { d.shout(m.chain >= 3 ? `${m.chain}번 연속!` : big ? '머리차기 3점!' : '몸통차기 2점!', big ? '#d94fb0' : '#ff9a3d', .8, -1); sfx.cheer(big || m.chain >= 3 ? 1 : 0); roar(.75); } else { d.shout(big ? '3점 내줬어요' : '2점 내줬어요', SOFT, .7, 1); roar(.45); } if (m.last) slow = .7; report(false);
   }
   function hear() {
     const list = m.events; m.events = [];
@@ -38,15 +55,29 @@ function tkd(leave: () => void, again: () => void): Game {
     }
   }
   function update(dt: number) {
-    if (d.tick(dt)) return; if (phase === 'result') { d.rest(); return; } if (slow > 0) { slow -= dt; if (!calm) dt *= .3; } pt += dt;
+    if (duo) { meet(duo, dt); return; } const m = solo; if (d.tick(dt)) return; if (phase === 'result') { d.rest(); return; } if (slow > 0) { slow -= dt; if (!calm) dt *= .3; } pt += dt;
     if (phase === 'intro' && pt > 2) { phase = 'bow'; pt = 0; d.shout('차렷!', INK, .55); sfx.ready(); }
     else if (phase === 'bow') { if (pt > .6 && pt - dt <= .6) d.shout('경례!', BLUE, .9); if (pt > 1.75) { phase = 'play'; pt = 0; d.shout('시작!', TRACK, .6); sfx.push(false); roar(.35); } }
     else if (phase === 'play') {
       let w = 0; for (let left = dt; left > 1e-6 && !w;) { const h = min(left, 1 / 120); left -= h; m.step(h); hear(); w = m.winner(); } if (m.last && !gold) { gold = true; d.shout('동점! 먼저 맞히면 승리', TEAL, 1.1); sfx.cheer(1); }
       if ((m.time < 8 || m.last) && d.clock > beat) { beat = d.clock + .7; sfx.heart(); } if (w) { phase = 'bye'; pt = 0; roar(.4); }
-    } else if (phase === 'bye') { if (pt > .7 && pt - dt <= .7) d.shout('경례!', BLUE, .85); if (pt > 1.8) { phase = 'end'; pt = 0; tip = ''; d.close(m.score[0] > m.score[1]); } }
-    else if (phase === 'end' && pt > 2.3) { phase = 'result'; d.finish('tkd', TKD_STAGES, m.score[0] > m.score[1], m.score, m.score[0], '한 경기', ['상대의 준비 동작을 보고 버튼을 골라요.', '막은 다음에는 상대가 휘청여요. 그때 차요!', '상대가 차는 척할 수 있어요. 끝까지 봐요.']); }
-    if (phase !== 'play') m.near += (0 - m.near) * min(1, dt * 5);
+    } else if (phase === 'bye') { if (pt > .7 && pt - dt <= .7) d.shout('경례!', BLUE, .85); if (pt > 1.8) { phase = 'end'; pt = 0; tip = ''; won = m.score[0] > m.score[1]; d.close(won); report(true); } }
+    else if (phase === 'end' && pt > 2.3) { phase = 'result'; if (party) d.meet(party, won, m.score, '', true); else d.finish('tkd', TKD_STAGES, m.score[0] > m.score[1], m.score, m.score[0], '한 경기', ['상대의 준비 동작을 보고 버튼을 골라요.', '막은 다음에는 상대가 휘청여요. 그때 차요!', '상대가 차는 척할 수 있어요. 끝까지 봐요.']); }
+    if (phase !== 'play') m.near += (0 - m.near) * min(1, dt * 5); flow(dt);
+  }
+  /** 친구와의 경기. 시각은 두 기기가 함께 쓰는 시계(party.t)를 따른다 */
+  function meet(m: FriendView, dt: number) {
+    const still = d.tick(dt); m.update(dt); if (phase === 'result') { d.rest(); return; } if (still) return; slow = max(0, slow - dt); pt += dt; const t = party!.t;
+    if (t < 0) { if (t > -1.85 && phase === 'intro') { phase = 'bow'; pt = 0; d.shout('차렷!', INK, .55); sfx.ready(); } if (phase === 'bow' && pt > .6 && pt - dt <= .6) d.shout('경례!', BLUE, .9); m.events = []; m.near = 0; }
+    else if (phase === 'intro' || phase === 'bow' || phase === 'play') {
+      if (phase !== 'play') { phase = 'play'; pt = 0; d.shout('시작!', TRACK, .6); sfx.push(false); roar(.35); } hear(); if (m.last && !gold) { gold = true; d.shout('동점! 먼저 맞히면 승리', TEAL, 1.1); sfx.cheer(1); }
+      if ((m.time < 8 || m.last) && d.clock > beat) { beat = d.clock + .7; sfx.heart(); } const w = m.winner(), cut = w ? null : m.link.cut; if (w || cut) { why = cut?.why ?? ''; won = cut ? cut.won : w === 2 ? null : w > 0; phase = 'bye'; pt = 0; roar(.4); report(true, !!cut && won === true); }
+    } else if (phase === 'bye') { m.near = 0; if (pt > .7 && pt - dt <= .7) d.shout('경례!', BLUE, .85); if (pt > 1.8) { phase = 'end'; pt = 0; tip = ''; d.close(won); } }
+    else if (pt > 2.3) { phase = 'result'; d.meet(party!, won, m.score, why, false); }
+    flow(dt);
+  }
+  /** 몸의 쏠림 */
+  function flow(dt: number) {
     [m.me, m.foe].forEach((f, i) => { const k = hold[i][1] > d.clock ? .16 : f.act === 'hurt' ? -.14 : f.act === 'off' ? .06 : (f.act === 'body' || f.act === 'head') && f.t > f.end - .1 ? .12 : 0; lean[i] += (k - lean[i]) * min(1, dt * 22); });
   }
 
@@ -58,7 +89,7 @@ function tkd(leave: () => void, again: () => void): Game {
   }
   function mat(c: CanvasRenderingContext2D, W: number, y0: number, y1: number) { const w = min(W * .49, d.h * 2.3), i = d.h * .28; c.beginPath(); c.moveTo(W / 2 - w + i * 1.6, y0); c.lineTo(W / 2 + w - i * 1.6, y0); c.lineTo(W / 2 + w, (y0 + y1) / 2); c.lineTo(W / 2 + w - i, y1); c.lineTo(W / 2 - w + i, y1); c.lineTo(W / 2 - w, (y0 + y1) / 2); c.closePath(); c.fill(); }
   function frame(f: Fighter, i: number): [Pose, number, Face] {
-    const won = m.score[0] > m.score[1] === (i === 0), p = (n: number, face: Face = 'go'): [Pose, number, Face] => ['spar', scene(n), face]; if (phase === 'intro') return p(11); if (phase === 'bow' || phase === 'bye') { const q = pt - (phase === 'bye' ? .1 : 0); return p(q > .65 && q < 1.35 ? 12 : 11); } if (phase === 'end') return won ? ['cheer', d.clock * 7, 'joy'] : p(11);
+    const happy = won !== null && won === (i === 0), p = (n: number, face: Face = 'go'): [Pose, number, Face] => ['spar', scene(n), face]; if (phase === 'intro') return p(11); if (phase === 'bow' || phase === 'bye') { const q = pt - (phase === 'bye' ? .1 : 0); return p(q > .65 && q < 1.35 ? 12 : 11); } if (phase === 'end') return happy ? ['cheer', d.clock * 7, 'joy'] : p(11);
     if (hold[i][1] > d.clock) return p(hold[i][0]); const left = f.end - f.t;
     switch (f.act) { case 'guard': return p(2); case 'body': return p(left > .09 ? 3 : 4); case 'head': return p(left > .15 ? 6 : 7); case 'off': return p(9); case 'hurt': return p(10, 'ouch'); default: return p(floor(d.clock * 4.6 + i * .5) % 2); }
   }
@@ -83,10 +114,10 @@ function tkd(leave: () => void, again: () => void): Game {
     g.save(); g.beginPath(); g.rect(0, 0, W, a.SH); g.clip(); if (d.shake > 0 && !calm) g.translate((Math.random() - .5) * 13, (Math.random() - .5) * 13); if (slow > 0 && !calm) { const z = 1 + .16 * sin(clamp(slow / .7, 0, 1) * PI); g.translate(W / 2, d.base); g.scale(z, z); g.translate(-W / 2, -d.base); }
     d.back(a); if (hold[0][1] > d.clock || m.me.act === 'body' || m.me.act === 'head') { fighter(m.foe, 1); fighter(m.me, 0); } else { fighter(m.me, 0); fighter(m.foe, 1); } d.drops.draw(false);
     for (const f of floats) { const q = d.clock - f.at; if (q > .9) continue; const px = d.h * .3 * (q < .1 ? .6 + q * 6 : 1.2 - min(.2, q)); g.globalAlpha = clamp((.9 - q) * 4, 0, 1); const w = width(f.s, px) + px * .6, y = f.y - q * d.h * .35; box(f.x - w / 2, y - px * .65, w, px * 1.3, px, '#fff', 3); text(f.s, f.x, y + 1, px, f.c, 'center'); g.globalAlpha = 1; } g.restore();
-    if (phase === 'intro') d.versus(pt); d.board(m.score, phase === 'intro' ? S.name : m.last ? '골든' : String(Math.ceil(m.time)), 0, [BLUE, CORAL], fresh); if (k.s) d.bubble(k.s); d.drawWord();
+    if (phase === 'intro') d.versus(duo ? meetAt(party!.t) : pt); d.board(m.score, phase === 'intro' ? party ? '대결' : S.name : m.last ? '골든' : String(Math.ceil(m.time)), 0, [BLUE, CORAL], fresh); const wait = duo && phase === 'play' ? duo.link.waiting : ''; if (wait || k.s) d.bubble(wait || k.s); d.drawWord();
     const on = d.clock * 5 % 2 < 1.2; pads(a, { L: d.lit.L > d.clock || down.L, R: d.lit.R > d.clock || down.R, next: k.key === 'L' || k.key === 'R' ? on ? k.key : null : null, both: k.key === 'both', word: '머리차기!', names: ['막기', '몸통차기'], clock: d.clock, pop: 0 }, panel); d.drops.draw(true);
   }
   return { get playing() { return phase !== 'result'; }, press, release, update, draw };
 }
 const look = (id: string) => FIGHTERS.find(n => n.id === id)!.look;
-export const TKD: Sport = { id: 'tkd', name: '태권도', ask: '누구랑 겨룰래?', colors: ['#c8f7ec', '#58cfc0'], kit: 'tkd', pose: 'kick', rivals: TKD_RIVALS.map(a => a.map(look)), make: tkd, ph: ck => ck * .5 % 1 };
+export const TKD: Sport = { id: 'tkd', name: '태권도', ask: '누구랑 겨룰래?', colors: ['#c8f7ec', '#58cfc0'], kit: 'tkd', pose: 'kick', rivals: TKD_RIVALS.map(a => a.map(look)), make: tkd, board: { full: 40, text: n => n.value + '점', order: scoreOrder }, ph: ck => ck * .5 % 1 };

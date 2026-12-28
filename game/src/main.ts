@@ -95,7 +95,8 @@ function called(r: Start) {
 function together(r: Start, track: number, look: boolean) {
   const s = SPORTS.find(k => k.id === r.g); if (!s?.make || !s.board) return; const p = new Party(r, track, look), leave = () => { net.unfollow(); home.go('lobby'); };
   unlock(save.sound); wipe = clock; mode = 'event'; downs.clear(); eaten = false; music(false); claps(0); nick.hidden = true; nick.blur(); parts = []; ui.big = ''; layout(); 
-  if (p.back && (r.g === 'archery' || r.g === 'bar' || r.g === 'jump' || r.g === 'javelin') && p.limit - p.t < 38) { p.done(); leave(); return; } // 새로 고침하고 돌아왔는데 처음부터 다시 하기에는 늦었다
+  const need: Record<string, number> = { archery: 38, bar: 38, jump: 38, javelin: 38, ...(p.seats.includes(null) && { fence: 95, tkd: 58 }) }; // 친구와 겨루던 중이면 경기가 되살아난다
+  if (p.back && p.limit - p.t < (need[r.g] ?? 0)) { p.done(); leave(); return; } // 새로 고침하고 돌아왔는데 처음부터 다시 하기에는 늦었다
   E = look ? watching(p, s, leave) : s.make(leave, leave, p); layout();
 }
 function callUp(race: Start, track: number, watch: boolean) {

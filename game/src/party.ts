@@ -13,13 +13,13 @@ export class Party {
   /** 같은 조의 자리. NPC 자리는 null */
   readonly seats: (Seat | null)[]; readonly me: number; readonly news = new Map<string, News>(); readonly limit: number;
   /** 도중에 새로 고침하고 돌아왔는지 */
-  readonly back: boolean; onNews: (id: string, n: News) => void = () => {}; onRaw: (key: string, body: string[]) => void = () => {};
+  readonly back: boolean; onNews: (id: string, n: News) => void = () => {}; /** 값이 두 칸뿐인 소식(1대1의 버튼 기록) */ readonly raws = new Map<string, string[]>(); onRaw: (key: string, body: string[]) => void = () => {};
   private readonly gun: number; private over = false; private last: string | null = null; private asked = 0;
   constructor(race: Start, track: number, watch: boolean) {
     const late = net.now() - race.at; this.race = race; this.track = track; this.watch = watch; this.gun = performance.now() - late; this.back = late > 0 && !watch; this.limit = gameOf(race.g).limit;
     this.seats = race.tracks[track].map(id => id ? this.seat(id) : null); this.me = watch ? -1 : race.tracks[track].indexOf(net.id);
     const roads = watch ? race.tracks.map((_, i) => i % 4).filter((x, i, l) => l.indexOf(x) === i) : [track % 4];
-    net.hear(roads, race.n, (key, b) => { this.onRaw(key, b); if (b.length < 3) return; const n = { value: Number(b[0]) || 0, t: Number(b[1]) || 0, fin: b[2] === '1', more: b.slice(3) }; this.news.set(key, n); if (key !== net.id) this.onNews(key, n); });
+    net.hear(roads, race.n, (key, b) => { if (b.length < 3) { this.raws.set(key, b); this.onRaw(key, b); return; } const n = { value: Number(b[0]) || 0, t: Number(b[1]) || 0, fin: b[2] === '1', more: b.slice(3) }; this.news.set(key, n); if (key !== net.id) this.onNews(key, n); });
   }
   seat(id: string): Seat { const me = id === net.id, m = net.known.get(id), n = parseInt(id, 36) % 6 || 0; return { id, me, name: me ? save.nick || '나' : m?.name ?? '친구', look: me ? myLook() : lookOf(m ?? { hair: n, col: n, acc: 0 }) }; }
   /** 모두가 함께 쓰는 시계(초). 0이 출발 신호 */

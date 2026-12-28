@@ -119,3 +119,44 @@ export class Bout {
     this.last = true; return this.lastT < 20 ? 0 : this.me.x + this.foe.x > 0 ? 1 : -1; // 오래 끌면 더 앞으로 나온 쪽이 이긴다
   }
 }
+
+/* ===== 친구와 1대1 =====
+   두 사람의 조건이 똑같다. 찌르기 전에 팔을 당기는 동작이 상대에게 보이므로, 소식이 조금 늦어도 보고 피할 수 있다 */
+export const FAR = REACH + LEAP; // 뛰어들면 닿는 거리
+const DRAW = .62, SLIP = 1.15, MEET = .07, H = 1 / 60;
+export type Told = { what: 'hit' | 'miss' | 'clash'; who: 0 | 1 };
+export class FriendBout {
+  tick = 0; big = 0; f: [Fencer, Fencer] = [new Fencer(1), new Fencer(-1)]; score: [number, number] = [0, 0]; time = 45; last = false; lastT = 0; phase: 'play' | 'point' | 'ready' | 'over' = 'play'; pt = 0; /** 마지막 점을 딴 쪽 */ who: 0 | 1 = 0; won: 0 | 1 | null = null; told: Told[] = [];
+  private held = [[false, false], [false, false]]; private at = [[-9, -9], [-9, -9]]; private again = [0, 0]; private tired = [0, 0];
+  constructor() { this.reset(); }
+  clone() { const c = new FriendBout(); Object.assign(c, this); c.f = this.f.map(f => Object.assign(new Fencer(f.face), f)) as [Fencer, Fencer]; c.score = [...this.score]; c.told = []; c.held = this.held.map(a => [...a]); c.at = this.at.map(a => [...a]); c.again = [...this.again]; c.tired = [...this.tired]; return c; }
+  get gap() { return this.f[1].x - this.f[0].x; }
+  private reset() { this.f[0].x = -GAP / 2; this.f[1].x = GAP / 2; for (const f of this.f) { f.set('free'); f.go = 0; } this.held = [[false, false], [false, false]]; }
+  input(p: 0 | 1, c: number) {
+    const s = c & 1, o = 1 - s, f = this.f[p], now = this.tick * H; if (c > 1) { this.held[p][s] = false; return; } if (this.phase !== 'play') return;
+    const both = this.held[p][o] || now - this.at[p][o] < PAIR; this.held[p][s] = true; this.at[p][s] = now; this.again[p] = now + .3;
+    if (both) { if (f.act === 'step' && f.t < PAIR + .02) f.x = f.from; if (f.lunge(DRAW)) this.at[p] = [-9, -9]; } else f.walk(s ? 1 : -1);
+  }
+  step() {
+    this.tick++; const now = this.tick * H; if (this.phase === 'over') return; this.pt += H;
+    if (this.phase === 'point') { if (this.pt >= 1.15) { const [a, b] = this.score; if (a >= GOAL || b >= GOAL || this.last || (this.time <= 0 && a !== b)) this.end(this.who, a, b); else { this.phase = 'ready'; this.pt = 0; this.reset(); } } return; }
+    if (this.phase === 'ready') { if (this.pt >= .7) { this.phase = 'play'; this.pt = 0; } return; }
+    if (this.last) this.lastT += H; else this.time = Math.max(0, this.time - H);
+    if (!this.last && this.time <= 0) { const [a, b] = this.score; if (a !== b) { this.end(a > b ? 0 : 1, a, b); return; } this.last = true; this.big++; this.phase = 'ready'; this.pt = 0; this.reset(); return; }
+    if (this.lastT > 20) { this.big++; this.phase = 'over'; this.won = null; return; }
+    this.f.forEach((f, p) => { const [l, r] = this.held[p]; if (l !== r && f.act === 'free' && now > this.again[p]) { this.again[p] = now + .05; f.walk(l ? -1 : 1); } this.tired[p] = Math.max(0, this.tired[p] - H * .3); this.move(f, p); });
+    const [x, y] = this.f, a = x.act === 'lunge' && x.t >= x.tell, b = y.act === 'lunge' && y.t >= y.tell; if (!a && !b) return; const left = (f: Fencer) => f.act === 'lunge' ? f.tell - f.t : 9;
+    if (left(x) < MEET && left(y) < MEET && this.gap <= REACH + .3) { this.big++; this.told.push({ what: 'clash', who: a ? 0 : 1 }); for (const f of this.f) { f.set('hurt'); f.x = clamp(f.x - f.face * .2, -HALF, HALF); } return; }
+    this.land(a ? 0 : 1); if (a && b && this.phase === 'play') this.land(1);
+  }
+  private end(w: 0 | 1, a: number, b: number) { this.big++; this.phase = 'over'; this.won = a === b ? null : w; }
+  private land(p: 0 | 1) {
+    const f = this.f[p], y = this.f[1 - p], d = this.gap - (y.act === 'open' && y.t < y.open * .85 ? STRETCH : 0); if (d <= REACH) { this.big++; this.score[p]++; this.who = p; this.told.push({ what: 'hit', who: p }); y.set('hurt'); f.act = 'free'; this.phase = 'point'; this.pt = 0; return; }
+    this.tired[p] = Math.min(3, this.tired[p] + 1); f.open = SLIP + (this.tired[p] - 1) * .25; f.set('open'); this.told.push({ what: 'miss', who: p });
+  }
+  private move(f: Fencer, p: number) {
+    f.t += H; const lo = p ? this.f[0].x + .62 : -HALF, hi = p ? HALF : this.f[1].x - .62;
+    if (f.act === 'step') { const k = clamp(f.t / STEP_T, 0, 1); f.x = clamp(f.from + f.face * f.go * STEP * k * (2 - k), lo, hi); if (k === 1) { const n = f.next as 0 | 1 | -1; f.set('free'); if (n) f.walk(n); } }
+    else if (f.act === 'lunge') { if (f.t > f.tell - LEAP_T) f.x = clamp(f.x + f.face * LEAP * H / LEAP_T, lo, hi); } else if (f.act === 'open' ? f.t > f.open : f.act === 'hurt' && f.t > .45) f.set('free');
+  }
+}

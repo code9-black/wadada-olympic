@@ -89,3 +89,33 @@ export class Match {
   }
   winner() { if (this.time > 0) return 0; const [a, b] = this.score; if (a !== b) return a > b ? 1 : -1; this.last = true; return 0; }
 }
+
+/* ===== 친구와 1대1 =====
+   두 사람의 조건이 똑같다. 차기 전의 준비 동작이 상대에게 보이고, 보고 나서 고를 시간이 있다: 몸통차기는 막기로, 막기는 머리차기로, 머리차기는 더 빠른 몸통차기로 */
+export const SLOW = { body: .6, head: 1.2, guard: 1.7 }, H = 1 / 60;
+const TWIN = .06, REST = .4; // 거의 함께 닿은 것으로 보는 시간, 막기를 풀고 다시 막기까지
+export type Told = { what: 'hit' | 'block' | 'slip' | 'clash'; who: 0 | 1; kick: 'body' | 'head' };
+export class FriendMatch {
+  tick = 0; big = 0; f: [Fighter, Fighter] = [fresh(), fresh()]; score: [number, number] = [0, 0]; time = CLOCK; last = false; lastT = 0; phase: 'play' | 'over' = 'play'; won: 0 | 1 | null = null; told: Told[] = [];
+  private at = [[-9, -9], [-9, -9]]; private want: ({ m: Move; t: number } | null)[] = [null, null]; private open = [-9, -9];
+  clone() { const c = new FriendMatch(); Object.assign(c, this); c.f = [{ ...this.f[0] }, { ...this.f[1] }]; c.score = [...this.score]; c.told = []; c.at = this.at.map(a => [...a]); c.want = [...this.want]; c.open = [...this.open]; return c; }
+  input(p: 0 | 1, c: number) {
+    if (c > 1 || this.phase === 'over') return; const s = c, now = this.tick * H, f = this.f[p], both = now - this.at[p][1 - s] < PAIR; this.at[p][s] = now;
+    if (both) { this.at[p] = [-9, -9]; if ((f.act === 'guard' || f.act === 'body') && f.t < PAIR + .03) f.act = 'free'; this.ask(p, 'head', now); } else this.ask(p, s ? 'body' : 'guard', now);
+  }
+  private ask(p: number, m: Move, t: number) { if (this.f[p].act === 'free' && (m !== 'guard' || t >= this.open[p])) { this.f[p] = { act: m, t: 0, end: SLOW[m] }; this.want[p] = null; } else this.want[p] = { m, t }; }
+  step() {
+    this.tick++; if (this.phase === 'over') return; const now = this.tick * H; if (this.last) this.lastT += H; else this.time = Math.max(0, this.time - H); const [x, y] = this.f; x.t += H; y.t += H;
+    const kick = (f: Fighter) => f.act === 'body' || f.act === 'head', due = (f: Fighter) => kick(f) ? f.t - f.end : -9, a = due(x), b = due(y);
+    if (a >= 0 || b >= 0) { if (x.act === y.act && Math.abs(a - b) < TWIN) { this.big++; this.told.push({ what: 'clash', who: 0, kick: x.act as 'body' }); x.act = y.act = 'hurt'; x.t = y.t = 0; x.end = y.end = .4; } else this.land(a >= b ? 0 : 1); }
+    this.f.forEach((f, p) => { if ((f.act === 'guard' || f.act === 'off' || f.act === 'hurt') && f.t >= f.end) { if (f.act === 'guard') this.open[p] = now + REST; this.f[p] = fresh(); } const w = this.want[p]; if (this.f[p].act === 'free' && w) { if (now - w.t < KEEP) this.ask(p, w.m, w.t); else this.want[p] = null; } });
+    const [s, r] = this.score; if (this.time <= 0 && s !== r) { this.big++; this.phase = 'over'; this.won = s > r ? 0 : 1; } else if (this.time <= 0 && !this.last) { this.last = true; this.big++; } else if (this.lastT > 15) { this.big++; this.phase = 'over'; }
+  }
+  private land(p: 0 | 1) {
+    const x = this.f[p], q = 1 - p, y = this.f[q], kick = x.act as 'body' | 'head', off = () => { this.f[p] = { act: 'off', t: 0, end: 1.1 }; };
+    if (y.act === 'hurt') { this.f[p] = fresh(); return; } this.big++;
+    if (kick === 'body' && y.act === 'guard') { off(); this.f[q] = fresh(); this.told.push({ what: 'block', who: p, kick }); return; }
+    if (kick === 'head' && y.act === 'body') { off(); this.told.push({ what: 'slip', who: p, kick }); return; } // 낮고 빠른 발이 먼저다
+    this.score[p] += POINT[kick]; this.told.push({ what: 'hit', who: p, kick }); this.f[q] = { act: 'hurt', t: 0, end: .7 }; this.f[p] = fresh();
+  }
+}
