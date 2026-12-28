@@ -3,12 +3,12 @@ import type { Look } from './athlete.ts';
 /* ===== 경기 규칙 (화면과 따로 시험할 수 있는 부분) ===== */
 export const RULE = {
   dist: 100,
-  maxV: 11.3,      // 완벽한 박자일 때 최고 속도(m/초)
+  maxV: 7.25,      // 완벽한 박자일 때 최고 속도(m/초)
   topRate: 4.6,      // 초당 4~5번까지만 빨라진다. 더 빨리 눌러도 이득이 없다
   fastGap: .125,   // 이보다 짧은 간격(초당 8번 초과)은 '너무 빨라'
   perfect: .12, good: .26, // 내 평균 박자와 어긋난 정도
   base: .5,       // 박자가 엉망일 때 남는 속도 비율
-  limit: 30        // 이 시간이 지나면 경기를 끝낸다
+  limit: 45        // 이 시간이 지나면 경기를 끝낸다
 };
 export const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 
@@ -56,7 +56,7 @@ export class LocalRunner {
   tap(side: Side, t: number): Tap | null {
     if (this.fin !== null || t < this.hold) return null;
     const r = this.beat.tap(side, t);
-    if (this.react === null) { this.react = t; this.v = t < .28 ? 3.6 : t < .5 ? 2.2 : 1; r.start = t < .28; }
+    if (this.react === null) { this.react = t; this.v = t < .28 ? 2.4 : t < .5 ? 1.5 : .7; r.start = t < .28; }
     return r;
   }
   step(dt: number, t: number) {
@@ -100,9 +100,9 @@ export const NPCS: Npc[] = [
 ];
 /* 단계마다 NPC 목표 기록의 범위(초). ref는 이 단계에 어울리는 내 기록 */
 export const STAGES = [
-  { name: '예선', badge: '브론즈', lo: 12.6, hi: 14.8, ref: 12.6, trip: .7, wob: .1 },
-  { name: '준결승', badge: '실버', lo: 11.5, hi: 13, ref: 11.5, trip: .5, wob: .04 },
-  { name: '결승', badge: '골드', lo: 10.7, hi: 12, ref: 10.9, trip: .2, wob: .01 }
+  { name: '예선', badge: '브론즈', lo: 18.9, hi: 22.2, ref: 18.9, trip: .7, wob: .1 },
+  { name: '준결승', badge: '실버', lo: 17.2, hi: 19.5, ref: 17.2, trip: .5, wob: .04 },
+  { name: '결승', badge: '골드', lo: 16.1, hi: 18.2, ref: 16.4, trip: .2, wob: .01 }
 ];
 export const lineup = (st: number) => NPCS.filter(n => n.id !== (st === 2 ? 'easy' : 'champ'));
 
@@ -110,7 +110,7 @@ export const lineup = (st: number) => NPCS.filter(n => n.id !== (st === 2 ? 'eas
 export function planNpc(npc: Npc, st: number, recent: number[], rnd = Math.random) {
   const S = STAGES[st];
   const avg = recent.length ? recent.reduce((a, b) => a + b, 0) / recent.length : S.ref;
-  const shift = clamp((avg - S.ref) * .35, -.3, st === 2 ? .3 : .8);
+  const shift = clamp((avg - S.ref) * .35, -.45, st === 2 ? .45 : 1.2);
   const T = S.lo + (S.hi - S.lo) * clamp(npc.bias + (rnd() - .5) * .3, 0, 1) + shift;
   const react = npc.react + [.25, .1, 0][st] * rnd();
   const seed = rnd() * 9, h = 1 / 60;
@@ -154,7 +154,7 @@ export function makeTracks(ids: string[], rnd = Math.random): string[][] {
 }
 
 export interface Sample { t: number; x: number; v: number }
-const AHEAD = .8, PACE = 7.6, EASE = .9; // 소식이 늦어도 이만큼은 달리던 속도로 이어 준다 / NPC가 이어 달리는 속도
+const AHEAD = .8, PACE = 5.1, EASE = .9; // 소식이 늦어도 이만큼은 달리던 속도로 이어 준다 / NPC가 이어 달리는 속도
 export const TAKE = 2.5; // 이만큼 소식이 없으면 NPC가 이어 달린다
 /* 마지막 소식만으로 계산하므로 모든 기기에서 NPC가 같은 자리를 달린다 */
 export function takeover(s: Sample, t: number) {

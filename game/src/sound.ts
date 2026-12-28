@@ -1,59 +1,99 @@
-/* 소리: 파일 없이 Web Audio로 만들어 낸다 */
-let ac: AudioContext | null = null, crowd: GainNode, out: GainNode, noiseBuf: AudioBuffer;
+/* 소리: 음악, 관중, 박수는 녹음(모두 CC0, 출처는 src/sound/CREDITS.md), 짧은 효과음은 Web Audio로 만든다.
+   지지직거리지 않게 하는 세 가지: 모든 소리는 0에서 부드럽게 시작하고 끝난다, 한꺼번에 나는 소리의 수를 막는다,
+   마지막에 소리 크기를 눌러 최대 크기를 넘지 않는다 */
+import tuneUrl from './sound/tune.mp3';
+import tune2Url from './sound/tune2.mp3';
+import crowdUrl from './sound/crowd.mp3';
+import clapsUrl from './sound/claps.mp3';
+import yayUrl from './sound/yay.mp3';
+import roarUrl from './sound/roar.mp3';
+import kidsUrl from './sound/kids.mp3';
+import winUrl from './sound/win.mp3';
+import clapUrl from './sound/clap.mp3';
 
+const FILES = { tune: tuneUrl, tune2: tune2Url, crowd: crowdUrl, claps: clapsUrl, yay: yayUrl, roar: roarUrl, kids: kidsUrl, win: winUrl, clap: clapUrl };
+type Name = keyof typeof FILES;
+/* 되풀이하는 소리의 한 바퀴 길이(초). 파일은 이보다 조금 길어서 이음매가 안 들린다 */
+const TURN: Partial<Record<Name, number>> = { tune: 17.440635, tune2: 45.405215, crowd: 8.2, claps: 4.4 };
+const HEAD = .1; // 되풀이를 시작하는 자리
+
+let ac: AudioContext | null = null, out: GainNode, noiseBuf: AudioBuffer, voices = 0;
+const bufs: Partial<Record<Name, AudioBuffer>> = {}, loops: Partial<Record<Name, { src: AudioBufferSourceNode; g: GainNode }>> = {}, want: Partial<Record<Name, number>> = {};
+
+async function bytes(url: string) {
+  if (!url.startsWith('data:')) return (await fetch(url)).arrayBuffer();
+  const s = atob(url.slice(url.indexOf(',') + 1)), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b.buffer;
+}
+async function loadAll(a: AudioContext) { // 하나씩 풀어서 느린 기기가 멈칫하지 않게 한다
+  for (const n of ['tune', 'clap', 'crowd', 'claps', 'yay', 'roar', 'win', 'kids', 'tune2'] as Name[]) {
+    try { const raw = await bytes(FILES[n]); bufs[n] = await new Promise<AudioBuffer>((ok, no) => { void a.decodeAudioData(raw, ok, no)?.catch(no); }); if (want[n]) level(n, want[n]!, .4); } catch { /* 이 소리 없이 계속 */ }
+  }
+}
 export function unlock(on: boolean) { // 브라우저는 버튼을 누른 뒤에만 소리를 허락한다
   if (ac) { if (ac.state !== 'running') void ac.resume(); return; }
   try {
     const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    const a = new AC(); out = a.createGain(); out.gain.value = on ? .8 : 0;
-    const lim = a.createDynamicsCompressor(); out.connect(lim); lim.connect(a.destination);
-    noiseBuf = a.createBuffer(1, a.sampleRate * 2, a.sampleRate);
-    const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    const n = a.createBufferSource(); n.buffer = noiseBuf; n.loop = true;
-    const f = a.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = .5;
-    crowd = a.createGain(); crowd.gain.value = 0; n.connect(f); f.connect(crowd); crowd.connect(out); n.start(); ac = a;
+    const a = new AC({ latencyHint: .04 }); out = a.createGain(); out.gain.value = on ? 1 : 0; // 조금 넉넉히 미리 계산해 느린 기기에서도 끊기지 않게
+    const lim = a.createDynamicsCompressor(), end = a.createGain(); lim.threshold.value = -8; lim.knee.value = 4; lim.ratio.value = 20; lim.attack.value = .002; lim.release.value = .16; end.gain.value = .5;
+    out.connect(lim); lim.connect(end); end.connect(a.destination);
+    noiseBuf = a.createBuffer(1, a.sampleRate, a.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    ac = a; void loadAll(a);
   } catch { ac = null; }
 }
-/* 처음 화면의 신나는 배경 음악. 한 박씩 미리 예약해 둔다 */
-const TUNE = [523, 0, 659, 784, 0, 784, 880, 784, 659, 0, 523, 659, 587, 0, 392, 0, 523, 0, 659, 784, 0, 1047, 880, 784, 880, 784, 659, 587, 523, 0, 523, 0], BASS = [131, 131, 175, 196, 131, 131, 196, 131];
-let song = 0, at = 0, n = 0;
-export function music(on: boolean) {
-  if (!on) { clearInterval(song); song = 0; return; }
-  if (!ac || song) return; at = ac.currentTime + .08; n = 0;
-  song = window.setInterval(() => {
-    if (!ac || ac.state !== 'running') return; if (at < ac.currentTime) at = ac.currentTime + .05;
-    while (at < ac.currentTime + .25) { const w = at - ac.currentTime, f = TUNE[n % 32], b = BASS[(n >> 2) % 8]; if (f) tone(f, .13, .09, 'square', w); tone(n % 2 ? b * 2 : b, .1, .16, 'triangle', w); if (n % 4 === 2) tone(2400, .03, .05, 'square', w, 900); at += .155; n++; }
-  }, 90);
+/* 되풀이하는 소리의 크기를 천천히 바꾼다. 0이면 잦아든 뒤 멈춘다 */
+function level(n: Name, v: number, slow: number) {
+  want[n] = v; if (!ac) return; const buf = bufs[n]; let l = loops[n];
+  if (v > 0 && !l && buf) { const src = ac.createBufferSource(), g = ac.createGain(); src.buffer = buf; src.loop = true; src.loopStart = HEAD; src.loopEnd = HEAD + TURN[n]!; g.gain.value = 0; src.connect(g); g.connect(out); src.start(0, n === 'tune' || n === 'tune2' ? 0 : HEAD); l = loops[n] = { src, g }; }
+  if (!l) return; const t = ac.currentTime; l.g.gain.cancelScheduledValues(t); l.g.gain.setTargetAtTime(v, t, slow);
+  if (v <= 0) { delete loops[n]; l.src.stop(t + slow * 6); }
 }
-export const setOn = (on: boolean) => { if (ac) out.gain.value = on ? .8 : 0; };
+/** 배경 음악. 친구들을 만나는 화면(lobby)에서는 다른 곡 */
+export function music(on: boolean, lobby = false) {
+  for (const [n, v] of [['tune', on && !lobby ? .5 : 0], ['tune2', on && lobby ? .36 : 0]] as [Name, number][]) if ((want[n] ?? 0) !== v) level(n, v, v ? .25 : .12);
+}
+export const setOn = (on: boolean) => { if (ac) out.gain.setTargetAtTime(on ? 1 : 0, ac.currentTime, .03); };
 export const pause = (off: boolean) => { if (ac) void (off ? ac.suspend() : ac.resume()); };
-export const roar = (v: number) => { if (ac) crowd.gain.setTargetAtTime(v, ac.currentTime, .3); };
+/** 관중 웅성거림의 크기 0~1 */
+export const roar = (v: number) => { if (Math.abs((want.crowd ?? 0) - v) > .03 || (!v && want.crowd)) level('crowd', v, .35); };
+/** 이어지는 박수의 크기 0~1 */
+export const claps = (v: number) => { if ((want.claps ?? 0) !== v) level('claps', v, v ? .25 : .5); };
 
+const MOST = 22; // 한꺼번에 나는 짧은 소리의 수
+function hush(node: AudioScheduledSourceNode) { voices++; node.onended = () => { voices--; }; }
+function shot(n: Name, vol: number, wait = 0, rate = 1, pan = 0) {
+  const buf = bufs[n]; if (!ac || !buf || voices >= MOST) return;
+  const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = buf; s.playbackRate.value = rate; g.gain.value = vol; s.connect(g);
+  if (pan && ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(out); } else g.connect(out);
+  hush(s); s.start(ac.currentTime + wait);
+}
+function shape(g: GainNode, t: number, vol: number, len: number, rise: number) { g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + rise); g.gain.exponentialRampToValueAtTime(.001, t + len); g.gain.linearRampToValueAtTime(0, t + len + .01); }
 function noise(len: number, freq: number, vol: number, type: BiquadFilterType = 'lowpass') {
-  if (!ac) return;
+  if (!ac || voices >= MOST) return;
   const t = ac.currentTime, n = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
-  n.buffer = noiseBuf; f.type = type; f.frequency.value = freq;
-  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + len);
-  n.connect(f); f.connect(g); g.connect(out); n.start(t, Math.random()); n.stop(t + len);
+  n.buffer = noiseBuf; n.loop = true; f.type = type; f.frequency.value = freq; shape(g, t, vol, len, .002);
+  n.connect(f); f.connect(g); g.connect(out); hush(n); n.start(t, Math.random()); n.stop(t + len + .02);
 }
 function tone(freq: number, len: number, vol: number, type: OscillatorType = 'sine', wait = 0, to = freq) {
-  if (!ac) return;
+  if (!ac || voices >= MOST) return;
   const t = ac.currentTime + wait, o = ac.createOscillator(), g = ac.createGain();
-  o.type = type; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(to, t + len);
-  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + len);
-  o.connect(g); g.connect(out); o.start(t); o.stop(t + len);
+  o.type = type; o.frequency.setValueAtTime(freq, t); if (to !== freq) o.frequency.exponentialRampToValueAtTime(to, t + len); shape(g, t, vol, len, .005);
+  o.connect(g); g.connect(out); hush(o); o.start(t); o.stop(t + len + .02);
 }
-const PENTA = [784, 880, 1047, 1175, 1319, 1568];
+const PENTA = [523, 587, 659, 784, 880, 1047, 1175, 1319, 1568];
 export const sfx = {
-  gun() { noise(.5, 2600, 1); tone(160, .25, .9, 'square', 0, 40); },
-  step(left: boolean) { noise(.05, left ? 700 : 1000, .5); tone(left ? 130 : 160, .05, .35, 'sine', 0, 70); },
-  ding(n: number) { tone(PENTA[Math.min(5, n / 4 | 0)], .14, .13, 'triangle'); },
-  bad() { tone(190, .1, .16, 'square', 0, 120); },
-  tick(left: boolean) { tone(left ? 520 : 660, .06, .2, 'triangle'); },
+  gun() { noise(.45, 2600, .8); tone(150, .22, .6, 'triangle', 0, 45); },
+  step(left: boolean) { noise(.05, left ? 700 : 1000, .3); tone(left ? 130 : 160, .07, .3, 'sine', 0, 70); },
+  ding(n: number) { const f = PENTA[Math.min(8, n / 3 | 0)]; tone(f, .22, .16, 'sine'); tone(f * 2, .12, .05, 'sine'); },
+  bad() { tone(200, .14, .22, 'triangle', 0, 130); },
+  tick(left: boolean) { tone(left ? 520 : 660, .07, .2, 'triangle'); },
   ready() { tone(440, .18, .25, 'triangle'); },
-  heart() { tone(70, .12, .7, 'sine', 0, 45); tone(60, .12, .5, 'sine', .14, 40); },
-  fall() { tone(500, .3, .2, 'triangle', 0, 120); noise(.12, 500, .5); },
-  flash() { noise(.25, 5000, .15, 'highpass'); },
-  win() { [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, i === 5 ? .6 : .16, .24, 'triangle', i * .13)); },
-  done() { [523, 659, 784].forEach((f, i) => tone(f, .22, .2, 'triangle', i * .14)); }
+  heart() { tone(70, .12, .5, 'sine', 0, 45); tone(60, .12, .35, 'sine', .14, 40); },
+  fall() { tone(500, .3, .2, 'triangle', 0, 120); noise(.12, 500, .4); },
+  flash() { noise(.2, 5000, .1, 'highpass'); },
+  /** 박자에 맞춰 관중이 함께 치는 손뼉. 이어질수록 여러 명이 친다 */
+  clap(combo: number) { const n = Math.min(4, 1 + (combo / 6 | 0)); for (let i = 0; i < n; i++) shot('clap', .42 / Math.sqrt(n), i * .012, .9 + i * .09, (i % 2 ? .5 : -.5) * (n > 1 ? 1 : 0)); },
+  /** 관중 함성: 0 짧게, 1 크게, 2 아이들 */
+  cheer(size: 0 | 1 | 2) { if (size === 0) shot('yay', .6); else if (size === 1) shot('roar', .75); else shot('kids', .4); },
+  win() { shot('win', .8); shot('roar', .65, .15); shot('kids', .35, .9); },
+  done() { shot('yay', .7); [523, 659, 784].forEach((f, i) => tone(f, .22, .2, 'triangle', i * .14)); }
 };

@@ -2,7 +2,7 @@
 import { RULE, STAGES, TAKE, FriendRunner, LocalRunner, SampledRunner, clamp, lineup, planNpc, seeded, shuffle, takeover, takeoverFin, type Kind, type Side } from './rules.ts';
 import { INK, SHIRTS, type Face, type Look, type Pose } from './athlete.ts';
 import { save, store, myLook } from './save.ts';
-import { sfx, roar, unlock, setOn, pause, music } from './sound.ts';
+import { sfx, roar, unlock, setOn, pause, music, claps } from './sound.ts';
 import { prepare, prepareSome } from './sprite.ts';
 import { cv, g, view, quality, mount, fit, text, width, box, path, athlete, button, clearSpots, click, enter, hold, SUN, PAPER, TRACK, BLUE, FONT } from './screen.ts';
 import { dash, drum, drawTitle, drawPick, drawLocker, type Home } from './home.ts';
@@ -14,7 +14,7 @@ const buzz = (ms: number) => { try { navigator.vibrate?.(ms); } catch { /* 진�
 
 interface Runner { name: string; id?: string; me?: boolean; look: Look; src: LocalRunner | SampledRunner | FriendRunner; ph: number; told?: boolean }
 interface Row { name: string; me?: boolean; npc: boolean; pos: number; look: Look; t: number }
-interface Part { kind: 'smoke' | 'fire' | 'paper'; life: number; x: number; y: number; vx: number; vy: number; i: number; s: number; c: string; r: number }
+interface Part { kind: 'smoke' | 'fire' | 'paper' | 'star'; life: number; x: number; y: number; vx: number; vy: number; i: number; s: number; c: string; r: number }
 interface Race {
   run: Runner[]; mine: LocalRunner; phase: 'mark' | 'set' | 'run' | 'end'; pt: number; t: number; scale: number; setLen: number; early: boolean;
   fins: number; demo: number; hb: number; said: Record<string, boolean>; sayT: number; wait: number; freeze: number;
@@ -36,7 +36,7 @@ function layout() {
   fit(); const { W, H } = view, tall = H > W;
   PAD = mode === 'race' && R.live?.watch ? 0 : tall ? Math.max(H * .34, H - W * 1.15) : clamp(H * .36, 128, 300);
   SH = mode === 'race' ? H - PAD : H;
-  top0 = SH * .33; laneH = SH * .64 / 8; ppm = Math.max(W / 20, SH * .07); makeTile();
+  top0 = SH * .33; laneH = SH * .64 / 8; ppm = Math.max(W / 17, SH * .08); makeTile();
 }
 /* 관중석은 한 번만 그려 두고 이어 붙인다 */
 function makeTile() {
@@ -117,7 +117,7 @@ function begin(run: Runner[], mine: LocalRunner, setLen: number, live: Live | nu
   R = { run, mine, live, phase: 'mark', pt: 0, t: 0, scale: 1, setLen, early: false, fins: 0, demo: 0, hb: 0, said: {}, sayT: -1, wait: 0, freeze: 0, close: null, snap: false, photo: false, shot: null, place: 8, board: [], title: '', notes: [], next: 0, at: 0 };
   mode = 'race'; music(false); nick.hidden = true; nick.blur(); cam = 0; parts = []; bars = []; taps = { touch: 0, key: 0 };
   Object.assign(ui, { big: '제자리에', say: '', q: 0, next: null, clock: '0.00', place: !live ? '100m' : live.race.tracks.length > 1 ? live.track + 1 + '조' : live.watch ? '구경' : '100m' }); judge('');
-  layout(); prepare(run.map(r => r.look), laneH * 2.65, view.D); roar(.05); sfx.ready();
+  Object.assign(fx, { lite: fx.lite, pop: 0, ring: 0, combo: 0, big: -9, slow: 0 }); claps(0); layout(); prepare(run.map(r => r.look), laneH * 2.65, view.D); roar(.3); sfx.ready();
 }
 
 /* ----- 두 버튼 ----- */
@@ -133,9 +133,19 @@ function press(side: Side, stamp: number, by: 'touch' | 'key') {
   if (r.start) judge('번개 출발!', SUN); else judge(r.kind === 'perfect' && b.combo >= 8 ? '완벽! ' + b.combo + '번째' : k[0], k[1]);
   ui.q = b.q; ui.next = side === 'L' ? 'R' : 'L';
   if (r.kind === 'same' || r.kind === 'fast') sfx.bad(); else { sfx.step(side === 'L'); if (r.kind === 'perfect') sfx.ding(b.combo); }
-  buzz(r.kind === 'perfect' ? 18 : 8);
+  buzz(r.kind === 'perfect' ? 18 : 8); cheerOn(r.kind, b.combo, side);
   if (r.kind !== 'same' && r.dt > 0) { bars.push([clamp(r.dt / .5, .08, 1), r.kind]); if (bars.length > 12) bars.shift(); }
-  if (r.kind === 'perfect' || r.start) puff(ME, b.combo >= 6 ? 'fire' : 'smoke', 4);
+  if (r.start) puff(ME, 'smoke', 6);
+}
+/* 박자가 맞을 때: 별이 튀고 손뼉이 붙는다. 이어질수록 단계가 오르고, 끊기면 처음부터 */
+const HEAT = ['#ffffff', SUN, '#ff9a3d', '#ff5a8a', '#8f6bff'], heat = (combo: number) => combo >= 40 ? 4 : combo >= 25 ? 3 : combo >= 12 ? 2 : combo >= 5 ? 1 : 0;
+const fx = { lite: calm, pop: 0, ring: 0, side: 'L' as Side, combo: 0, big: -9, word: '', slow: 0 };
+function cheerOn(kind: Kind, combo: number, side: Side) {
+  const up = heat(combo) > heat(fx.combo); fx.combo = combo; fx.side = side;
+  if (kind !== 'perfect' && kind !== 'good') { fx.pop = 0; return; }
+  const h = heat(combo), n = Math.round(((kind === 'perfect' ? 5 : 2) + h * 2) * (fx.lite ? .4 : 1)); fx.pop = 1; if (kind === 'perfect') { fx.ring = 1; if (combo >= 4) sfx.clap(combo); }
+  for (let k = 0; k < n && parts.length < (fx.lite ? 40 : 130); k++) { const a = Math.random() * 6.3, v = 1.6 + Math.random() * (2.4 + h); parts.push({ ...blank, kind: 'star', i: ME, x: R.run[ME].src.pos, y: 2 + Math.random() * 4, vx: Math.cos(a) * v + R.run[ME].src.v * .6, vy: Math.sin(a) * v * 3, life: .55, s: .5 + Math.random() * .7 + h * .1, c: h === 4 ? HEAT[1 + k % 4] : k % 3 ? HEAT[Math.max(1, h)] : '#fff', r: a }); }
+  if (up || (combo >= 40 && combo % 20 === 0)) { fx.big = clock; fx.word = combo + '번 연속!'; sfx.cheer(h >= 3 ? 1 : 0); if (!fx.lite) for (let k = 0; k < 14 + h * 6; k++) parts.push({ ...blank, kind: 'paper', x: Math.random() * view.W, y: SH * .28 * Math.random(), vx: (Math.random() - .5) * 90, vy: SH * (.3 + Math.random() * .4), life: 1.6, c: SHIRTS[k % 6], r: Math.random() * 6 }); }
 }
 const KEYS: Record<string, Side> = { ArrowLeft: 'L', KeyF: 'L', KeyA: 'L', ArrowRight: 'R', KeyJ: 'R', KeyL: 'R' };
 addEventListener('keydown', e => {
@@ -161,9 +171,10 @@ function confetti() { for (let k = 0; k < 90; k++) parts.push({ ...blank, kind: 
 
 /* ----- 진행 ----- */
 function update(dt: number) {
-  clock += dt; shake = Math.max(0, shake - dt);
+  clock += dt; shake = Math.max(0, shake - dt); fx.pop = Math.max(0, fx.pop - dt * 5); fx.ring = Math.max(0, fx.ring - dt * 3.2);
   for (const p of parts) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.r += dt * 5; }
   parts = parts.filter(p => p.life > 0);
+  if (mode === 'result' && clock - R.at > 4) { claps(0); roar(.1); }
   if (mode === 'result' && R.live) { follow(R.live); return; } // 아직 달리는 친구의 기록을 기다린다
   if (mode !== 'race') return;
   R.pt += dt; if (R.live) sync(R.live); if (R.phase === 'mark' || R.phase === 'set') prepareSome();
@@ -171,11 +182,11 @@ function update(dt: number) {
     // 출발 전에 두 버튼이 번갈아 눌리며 알맞은 박자를 보여 준다
     const n = Math.floor((R.pt - .5) / .22);
     if (n >= R.demo && n < 8) { R.demo = n + 1; const l = n % 2 === 0; ui[l ? 'L' : 'R'] = clock + .12; sfx.tick(l); judge('이 박자로, 번갈아!'); }
-    if (R.pt > 2.7) { R.phase = 'set'; R.pt = 0; ui.big = '차렷'; judge('기다려요'); sfx.ready(); roar(.015); }
+    if (R.pt > 2.7) { R.phase = 'set'; R.pt = 0; ui.big = '차렷'; judge('기다려요'); sfx.ready(); roar(.1); }
     return;
   }
   if (R.phase === 'set') {
-    if (R.pt > R.setLen) { R.phase = 'run'; R.pt = 0; ui.big = '탕!'; sfx.gun(); buzz(60); shake = .18; roar(.09); judge(R.early ? '조금 늦게 출발' : '달려!', SUN); for (let i = 0; i < 8; i++) if (i !== ME || R.live?.watch) puff(i, 'smoke', 2); }
+    if (R.pt > R.setLen) { R.phase = 'run'; R.pt = 0; ui.big = '탕!'; sfx.gun(); buzz(60); shake = .18; roar(.5); sfx.cheer(0); judge(R.early ? '조금 늦게 출발' : '달려!', SUN); for (let i = 0; i < 8; i++) if (i !== ME || R.live?.watch) puff(i, 'smoke', 2); }
     return;
   }
   if (R.freeze > 0) { R.freeze -= dt; return; }
@@ -185,7 +196,7 @@ function update(dt: number) {
   if (R.phase === 'run') {
     if (R.pt > .7) ui.big = '';
     ui.clock = R.t.toFixed(2); if (!watch) ui.place = rankNow() + '등'; ui.q = R.mine.beat.q;
-    const p = Math.min(1, (watch ? lead : R.mine.pos) / 100); roar(.07 + .2 * p * p);
+    const p = Math.min(1, (watch ? lead : R.mine.pos) / 100); roar(.42 + .5 * p * p); claps(p > .6 ? .75 : fx.combo >= 12 ? .4 : 0); for (const [k, m, s] of [['c1', .35, 2], ['c2', .8, 1]] as [string, number, 1 | 2][]) if (!R.said[k] && p > m) { R.said[k] = true; sfx.cheer(s); }
     if (p > .8 && R.t > R.hb) { R.hb = R.t + .5; sfx.heart(); }
     talk();
     if (watch ? R.run.every(r => r.src.fin !== null) : R.mine.fin !== null) finish(); else if (R.t > RULE.limit) { R.phase = 'end'; R.pt = 0; R.wait = .2; }
@@ -198,7 +209,7 @@ function update(dt: number) {
   cam += (Math.min(watch ? lead : R.mine.pos, 101.5) - cam) * Math.min(1, dt * 12);
 }
 function advance(r: Runner, h: number) {
-  const s = r.src, was = s.fin; s.step(h, R.t); r.ph += (s.v * 1.75 + (s.v > .3 ? 2 : 0)) * h;
+  const s = r.src, was = s.fin; s.step(h, R.t); r.ph += (s.v * 2.6 + (s.v > .3 ? 2 : 0)) * h;
   if (was === null && s.fin !== null) { R.fins++; if (!r.me && R.fins <= 3 && R.mine.fin === null && mode === 'race') say(r.name + ' ' + R.fins + '등으로 들어왔습니다!'); }
 }
 const rankNow = () => 1 + R.run.filter(r => !r.me && r.src.pos > R.mine.pos).length;
@@ -228,13 +239,13 @@ const isNpc = (r: Runner) => r.src instanceof SampledRunner || (r.src instanceof
 const sec = (t: number) => isFinite(t) ? t.toFixed(2) + '초' : '기록 없음';
 function finish() {
   R.phase = 'end'; R.pt = 0; R.wait = 2.4; shake = .15; ui.next = null;
-  if (R.live?.watch) { ui.big = '모두 완주!'; sfx.win(); confetti(); roar(.35); return; }
+  claps(1); if (R.live?.watch) { ui.big = '모두 완주!'; sfx.win(); confetti(); roar(.9); return; }
   if (R.live) R.mine.fin = Number(R.mine.fin!.toFixed(3)); // 보내는 기록과 똑같이 맞춘다
   buzz(80); ui.clock = R.mine.fin!.toFixed(2); judge('완주!', SUN);
   if (R.live) { // 모두의 시계가 같이 가야 하므로 함께 달릴 때는 느린 화면을 쓰지 않는다
-    R.snap = true; ui.big = '완주!'; roar(.35); sfx.flash(); R.wait = 3; tell(R.live, true); return;
+    R.snap = true; ui.big = '완주!'; roar(.9); sfx.cheer(1); sfx.flash(); R.wait = 3; tell(R.live, true); return;
   }
-  R.scale = calm ? 1 : .22; R.freeze = calm ? 0 : .05; roar(.35); sfx.flash(); place(); R.snap = !!R.close;
+  R.scale = calm ? 1 : .22; R.freeze = calm ? 0 : .05; roar(.9); sfx.flash(); place(); R.snap = !!R.close;
 }
 function place() {
   // NPC의 기록은 출발 전에 정해져 있으므로 바로 순위를 알 수 있다
@@ -246,7 +257,7 @@ function place() {
 }
 function results() {
   if (R.live) net.done(R.live.race.n);
-  if (R.live?.watch) { R.notes = []; R.next = save.stage; R.at = clock; mode = 'result'; ui.big = ''; roar(.04); layout(); return; }
+  if (R.live?.watch) { R.notes = []; R.next = save.stage; R.at = clock; mode = 'result'; ui.big = ''; roar(.25); layout(); return; }
   const B = board(), place = B.findIndex(x => x.me) + 1, my = B[place - 1].t, by = taps.touch >= taps.key ? 'touch' : 'key', S = STAGES[save.stage];
   if (isFinite(my)) {
     const old = save.best[by];
@@ -259,7 +270,7 @@ function results() {
   else if (place === 1 && !save.badges.includes(save.stage)) { save.badges.push(save.stage); R.notes.unshift(S.badge + ' 뱃지를 땄어요!'); }
   else if (place > 1) R.notes.push(R.mine.beat.q < .55 ? '빨리보다 똑같은 박자로 눌러 보세요.' : '박자가 고르게 이어졌어요.');
   R.board = B; R.place = place; R.title = S.name + ' ' + place + '등, ' + sec(my); R.next = !R.live && place <= 3 && save.stage < 2 ? save.stage + 1 : save.stage; R.at = clock;
-  store(); mode = 'result'; ui.big = ''; roar(.04); layout();
+  store(); mode = 'result'; ui.big = ''; roar(.25); layout();
 }
 
 /* ----- 그리기: 경기장 ----- */
@@ -271,7 +282,7 @@ function backdrop() {
   const by = top0 - laneH * .85, bh = laneH * .85, bw = ppm * 7, cols = [SUN, PAPER, BLUE], words = ['와다다 올림픽', '고른 박자가 이긴다', '힘내라!'];
   for (let k = Math.floor((cam - 14) / 7); k * 7 < cam + 24; k++) { const x = lx(k * 7, 0), m = (k % 3 + 3) % 3; if (x > W || x + bw < 0) continue; g.fillStyle = cols[m]; g.fillRect(x, by, bw + 1, bh); text(words[m], x + bw / 2, by + bh / 2, bh * .6, m === 2 ? '#fff' : INK, 'center'); }
   g.fillStyle = '#ff8565'; g.fillRect(-60, top0, W + 120, laneH * 8); g.fillStyle = '#ff9474'; for (let i = 0; i < 8; i += 2) g.fillRect(-60, top0 + i * laneH, W + 120, laneH);
-  if (mode === 'race' && !R.live?.watch) { g.fillStyle = '#ffb08c'; g.fillRect(-60, top0 + ME * laneH, W + 120, laneH); }
+  if (mode === 'race' && !R.live?.watch) { g.fillStyle = '#ffb08c'; g.fillRect(-60, top0 + ME * laneH, W + 120, laneH); const lv = R.phase === 'run' ? heat(fx.combo) : 0; if (lv) { g.globalAlpha = .28 + .3 * fx.pop; g.fillStyle = HEAT[lv]; g.fillRect(-60, top0 + ME * laneH, W + 120, laneH); g.globalAlpha = 1; } }
   g.fillStyle = '#fff'; for (let i = 0; i <= 8; i++) g.fillRect(-60, top0 + i * laneH - 1.5, W + 120, 3);
   g.fillStyle = '#7ed56c'; g.fillRect(-60, top0 + 8 * laneH + 1.5, W + 120, SH);
 }
@@ -298,14 +309,16 @@ function drawRace() {
   R.run.forEach((r, i) => {
     const s = r.src, x = lx(s.pos, i), y = ly(i); if (x < -h || x > W + h) return;
     shadow(x, y, h);
-    if (r.me && s.v > 8.5) { g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 3; for (let k = 0; k < 4; k++) { const o = (clock * 9 + k * 1.7) % 3; g.beginPath(); g.moveTo(x - h * (.35 + o * .3), y - h * (.15 + k * .2)); g.lineTo(x - h * (.6 + o * .3), y - h * (.15 + k * .2)); g.stroke(); } }
+    if (r.me && s.v > 5.6) { g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 3; for (let k = 0; k < 4; k++) { const o = (clock * 9 + k * 1.7) % 3; g.beginPath(); g.moveTo(x - h * (.35 + o * .3), y - h * (.15 + k * .2)); g.lineTo(x - h * (.6 + o * .3), y - h * (.15 + k * .2)); g.stroke(); } }
     let pose: Pose = 'run', face: Face = 'go', ph = r.ph; const trip = s instanceof SampledRunner ? s.tripT : null;
     if (R.phase === 'mark') pose = 'stand'; else if (R.phase === 'set' || (s.pos < .05 && s.fin === null)) pose = 'set';
     else if (trip !== null && R.t > trip && R.t < trip + .8) { pose = 'trip'; face = 'ouch'; }
     else if (s.fin !== null && s.v < 1.2) { pose = 'cheer'; face = 'joy'; ph = clock * 6 + i; }
     else if (s.v < .4) pose = 'stand';
-    for (const p of parts) if (p.i === i) { const a = clamp(p.life / .45, 0, 1); g.globalAlpha = a; g.fillStyle = p.kind === 'fire' ? (p.s > .8 ? SUN : '#ff7a2e') : '#fff'; g.beginPath(); g.arc(lx(p.x, i), y - p.y * h * .12, h * .09 * p.s * (1.6 - a), 0, 7); g.fill(); g.globalAlpha = 1; }
+    if (r.me && R.phase === 'run') glow(x, y, h, s.v);
+    for (const p of parts) if (p.i === i && p.kind !== 'star') { const a = clamp(p.life / .45, 0, 1); g.globalAlpha = a; g.fillStyle = p.kind === 'fire' ? (p.s > .8 ? SUN : '#ff7a2e') : '#fff'; g.beginPath(); g.arc(lx(p.x, i), y - p.y * h * .12, h * .09 * p.s * (1.6 - a), 0, 7); g.fill(); g.globalAlpha = 1; }
     athlete(r.look, x, y, h, pose, ph, face);
+    if (r.me) sparkle(x, y, h);
     if (r.me) { const ty = y - h * 1.16; g.fillStyle = SUN; g.strokeStyle = '#fff'; g.lineWidth = 5; g.lineJoin = 'round'; g.beginPath(); g.moveTo(x - 10, ty - 8); g.lineTo(x + 10, ty - 8); g.lineTo(x, ty + 6); g.closePath(); g.stroke(); g.fill(); }
   });
   if (R.snap) { // 결승 순간을 사진으로 남긴다
@@ -322,6 +335,7 @@ function drawRace() {
   const mx = x0 + cw + 24, mw = x1 - cw - 24 - mx, my = t + bh / 2; box(mx - 12, my - 6, mw + 24, 12, 6, 'rgba(255,255,255,.85)'); g.fillStyle = TRACK; g.fillRect(mx + mw - 2, my - 11, 4, 22);
   for (const r of [...R.run].sort((a, b) => Number(!!a.me) - Number(!!b.me))) { g.fillStyle = r.look.shirt; g.strokeStyle = '#fff'; g.lineWidth = r.me ? 4 : 2; g.beginPath(); g.arc(mx + mw * Math.min(1, r.src.pos / 100), my, r.me ? 9 : 6, 0, 7); g.fill(); g.stroke(); }
   if (ui.say) { const s = clamp(W * .022, 15, 22), w = Math.min(W - 24, width(ui.say, s) + 28), y = ME < 2 ? SH - s - 20 : t + bh + 6; box(W / 2 - w / 2, y, w, s + 12, 20, PAPER, 3); text(ui.say, W / 2, y + (s + 12) / 2 + 1, s, INK, 'center', 0, w - 16); }
+  shout();
   if (ui.big) text(ui.big, W * (W > H ? .73 : .5), SH * (W > H ? .52 : .24), clamp(W * .11, 50, 120), '#fff', 'center', 14);
   if (R.photo && R.shot && R.close) { const w = Math.min(560, W * .8, H * 1.05), x = W / 2 - w / 2, y = Math.max(8, H * .42 - w * .32), f = clamp(w * .05, 16, 26); box(x - 12, y - 12, w + 24, w / 2 + f * 2 + 18, 22, '#fff', 6); g.drawImage(R.shot, x, y, w, w / 2); text('사진 판정! ' + R.close.n + ' 선수와 ' + (R.close.d < .01 ? '0.01초보다 작은 차이' : R.close.d.toFixed(2) + '초 차이'), W / 2, y + w / 2 + f + 3, f, INK, 'center', 0, w); }
   else if (!R.live?.watch) drawPad();
@@ -329,6 +343,22 @@ function drawRace() {
     const { race, track } = R.live, n = race.tracks.length, bw = 74, y = H - view.b - 58; button('나가기', view.l + fs * 5.6 + 14, y, 96, 46, () => { net.unfollow(); home.go('lobby'); }, { fill: '#fff' });
     if (n > 1) race.tracks.forEach((_, i) => button(i + 1 + '조', W - view.r - 12 - (n - i) * (bw + 8) + 8, y, bw, 46, () => callUp(race, i, true), { fill: i === track ? SUN : '#fff' }));
   }
+}
+/* 달리는 내 선수 뒤의 빛줄기와 발밑의 고리. 그라디언트 없이 색만 칠해서 가볍다 */
+function glow(x: number, y: number, h: number, v: number) {
+  const lv = heat(fx.combo); if (fx.ring > 0) { const k = 1 - fx.ring; g.globalAlpha = fx.ring; g.strokeStyle = HEAT[lv]; g.lineWidth = 2 + 6 * fx.ring; g.beginPath(); g.ellipse(x, y, h * (.2 + k * (.35 + lv * .09)), h * (.05 + k * (.1 + lv * .025)), 0, 0, 7); g.stroke(); g.globalAlpha = 1; }
+  if (!lv || v < 2) return; const len = h * (.8 + lv * .55), cols = lv === 4 ? ['#ff5a5a', '#ff9a3d', SUN, '#5fd068', '#4a86ff', '#8f6bff'] : lv === 3 ? ['#ff5a8a', '#ff9a3d', SUN] : lv === 2 ? ['#ff9a3d', SUN] : [SUN], bh = h * .8 / cols.length;
+  cols.forEach((c, i) => { const yy = y - h * .9 + i * bh, wave = calm ? 0 : Math.sin(clock * 16 + i) * h * .05; g.fillStyle = c; g.globalAlpha = .8; g.beginPath(); g.moveTo(x - h * .06, yy); g.lineTo(x - len * (.8 + .2 * Math.sin(clock * 11 + i * 2)), yy + bh / 2 + wave); g.lineTo(x - h * .06, yy + bh); g.fill(); }); g.globalAlpha = 1;
+}
+/* 튀는 별과 이어진 횟수 */
+function sparkle(x: number, y: number, h: number) {
+  for (const p of parts) if (p.kind === 'star') { const a = clamp(p.life / .35, 0, 1), z = h * .12 * p.s * (.5 + a * .5), px = lx(p.x, ME), py = y - p.y * h * .12; g.fillStyle = p.c; g.globalAlpha = a; g.beginPath(); for (let k = 0; k < 8; k++) { const q = p.r + k * Math.PI / 4, m = k % 2 ? z * .36 : z; g.lineTo(px + Math.cos(q) * m, py + Math.sin(q) * m); } g.closePath(); g.fill(); } g.globalAlpha = 1;
+  if (R.phase !== 'run' || fx.combo < 3) return; const lv = heat(fx.combo), px = h * (.24 + lv * .035) * (1 + fx.pop * .35), s = String(fx.combo), w = Math.max(px * 1.5, width(s, px) + px * .8), bx = x + h * .42, by = y - h * .95 - px * .7; box(bx, by, w, px * 1.4, px, lv ? HEAT[lv] : '#fff', 3); text(s, bx + w / 2, by + px * .74, px, lv > 1 ? '#fff' : INK, 'center');
+}
+/* 단계가 오를 때 크게 뜨는 말 */
+function shout() {
+  const a = clock - fx.big; if (a > 1.1 || R.phase !== 'run') return; const { W, H } = view, z = a < .18 && !calm ? .5 + a / .18 * .65 : 1 + Math.max(0, .15 - (a - .18)), px = clamp(W * .05, 26, 60) * z, x = W * (W > H ? .74 : .5), y = SH * (W > H ? .5 : .29) - a * 10, w = width(fx.word, px) + px;
+  g.save(); g.globalAlpha = clamp((1.1 - a) * 4, 0, 1); box(x - w / 2, y - px * .8, w, px * 1.6, px, HEAT[Math.max(1, heat(fx.combo))], 5); text(fx.word, x, y + 1, px, heat(fx.combo) > 1 ? '#fff' : INK, 'center'); g.restore();
 }
 /* 아래쪽 조작판 */
 function drawPad() {
@@ -338,6 +368,7 @@ function drawPad() {
   const key = (s: Side, x: number, name: string, hint: string, fill: string, dark: string, col: string) => {
     const on = ui[s] > clock, d = on ? 6 : 0, px = clamp(kw * .16, 22, 46); box(x, y, kw, h, 22, dark); box(x, y + d, kw, h - 11, 22, fill);
     if (on) { g.globalAlpha = .3; box(x, y + d, kw, h - 11, 22, '#fff'); g.globalAlpha = 1; }
+    if (fx.pop > 0 && fx.side === s && ui.judge !== '') { const k = 1 - fx.pop; g.globalAlpha = fx.pop * .8; g.lineWidth = 7 * fx.pop + 1; g.strokeStyle = '#fff'; g.save(); path(x, y + d, kw, h - 11, 22); g.clip(); g.beginPath(); g.ellipse(x + kw / 2, y + d + (h - 11) / 2, kw * (.2 + k * .5), h * (.2 + k * .6), 0, 0, 7); g.stroke(); g.restore(); g.globalAlpha = 1; }
     if (ui.next === s) { g.lineWidth = 6; g.strokeStyle = '#fff'; path(x + 5, y + d + 5, kw - 10, h - 21, 18); g.stroke(); }
     text(name, x + kw / 2, y + d + (h - 11) / 2 - 8, px, col, 'center'); text(hint, x + kw / 2, y + d + (h - 11) / 2 + px * .6 + 2, 15, col, 'center', 0, kw - 10);
   };
@@ -385,7 +416,9 @@ function drawResult() {
 }
 /* ----- 처음 화면들 사이 오가기 ----- */
 let wipe = -9; // 화면이 바뀔 때 색 띠가 휙 지나간다
-const wake = () => { unlock(save.sound); if (mode !== 'race' && mode !== 'result') music(true); };
+const social = () => mode === 'friends' || mode === 'join' || mode === 'lobby';
+const hall = () => { if (mode === 'race' || mode === 'result') return; roar(social() ? 0 : .08); claps(0); music(true, social()); };
+const wake = () => { unlock(save.sound); hall(); };
 let after: 'title' | 'friends' | 'join' | 'lobby' = 'title'; // 꾸미기를 마치면 돌아갈 곳
 const FUN = ['번개토끼', '씩씩한곰', '날쌘여우', '웃는고래', '용감한콩', '쌩쌩거북', '통통감자', '반짝별', '와다닭', '빠른만두'];
 const home: Home = {
@@ -396,7 +429,7 @@ const home: Home = {
     // 친구를 만나기 전에 별명부터 짓는다
     if (mode === 'locker') { if (after !== 'title' && !save.nick) { save.nick = nick.value = FUN[Math.random() * FUN.length | 0]; store(); } if (net.inside) net.profile(profile()); }
     if (to === 'locker') after = net.inside ? 'lobby' : 'title'; else if ((to === 'friends' || to === 'join') && !save.nick) { after = to; to = 'locker'; }
-    wipe = clock; if (to === 'race') newRace(); else { mode = to; nick.hidden = true; parts = []; ui.big = ''; roar(.03); layout(); } }
+    wipe = clock; if (to === 'race') newRace(); else { mode = to; nick.hidden = true; parts = []; ui.big = ''; hall(); layout(); } }
 };
 function menu() { home.go('title'); wake(); }
 function drawWipe() {
@@ -406,6 +439,7 @@ function drawWipe() {
 
 let slow = 0, seen = 0, warm = 0;
 function watch(gap: number) { // 처음 화면들에서 초당 30장을 못 그리면 화질을 한 단계 낮춘다
+  if (mode === 'race' && R.phase === 'run' && gap < .4) { fx.slow += (gap - fx.slow) * .05; if (fx.slow > 1 / 32) fx.lite = true; } // 달리는 중에 버벅이면 반짝임을 줄인다
   if (mode === 'race' || gap > .4 || ++warm < 90) { slow = seen = 0; return; }
   slow += gap; if (++seen < 24) return; if (slow / seen > 1 / 30 && quality.q > .5) { quality.q -= .25; layout(); } slow = seen = 0;
 }
@@ -430,6 +464,6 @@ let wide = 0; // 폰에서 글자판이 올라올 때는 화면을 다시 짜지
 addEventListener('resize', () => { if (document.activeElement === nick && innerWidth === wide) return; wide = innerWidth; layout(); });
 nick.onblur = () => layout();
 document.addEventListener('visibilitychange', () => pause(document.hidden));
-nick.hidden = true; roar(.02); layout(); wide = innerWidth;
+nick.hidden = true; layout(); wide = innerWidth;
 net.onRace = called; if (invited()) home.go('join');
 requestAnimationFrame(t => { prev = t; frame(t); });
