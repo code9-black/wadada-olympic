@@ -5,7 +5,7 @@ export interface Look { hair: number; hairC: string; shirt: string; skin: string
 /** 사람이 기본이고, 같은 몸에 동물 머리를 끼울 수 있다 */
 export type Kind = 'kid' | 'hamster' | 'frog' | 'dog'
 export type Sport = 'track' | 'swim' | 'archery' | 'bar' | 'fence' | 'tkd';
-export type Pose = 'run' | 'set' | 'stand' | 'cheer' | 'trip' | 'swim' | 'glide' | 'tuck' | 'archery' | 'bar' | 'jump' | 'javelin' | 'fence' | 'kick' | 'hang' | 'land';
+export type Pose = 'run' | 'set' | 'stand' | 'cheer' | 'trip' | 'swim' | 'glide' | 'tuck' | 'archery' | 'bar' | 'jump' | 'javelin' | 'fence' | 'kick' | 'hang' | 'land' | 'carry' | 'pull';
 export type Face = 'go' | 'joy' | 'ouch';
 export const INK = '#26365f';
 export const HAIRS = ['짧은 머리', '뾰족 머리', '묶은 머리', '동글 머리', '단발머리', '양갈래'];
@@ -44,6 +44,10 @@ function rig(pose: Pose, t: number): Rig {
       hip: [0, -.37 - abs(k) * .045], lean: .24, head: .02,
       legs: [{ a: s * .98 + .2, k: .28 + max(0, k) * 1.55 }, { a: -s * .98 + .2, k: .28 + max(0, -k) * 1.55 }],
       arms: [{ a: -s * 1.05 - .1, k: 1.55 }, { a: s * 1.05 - .1, k: 1.55 }] });
+    case 'carry': return S({ // 창을 어깨 위로 들고 달리기. 창은 화면에서 그린다. 손은 늘 (-.05, -.77)
+      hip: [0, -.37 - abs(k) * .03], lean: .16, head: .02, arms: [{ to: [-.05, -.77], bend: -1 }, { a: s * .8 + .1, k: 1.3 }], legs: [{ a: s * .95 + .2, k: .28 + max(0, k) * 1.45 }, { a: -s * .95 + .2, k: .28 + max(0, -k) * 1.45 }] });
+    case 'pull': return S({ // 창을 뒤로 당긴 채 달리기. 손은 늘 (-.27, -.6)
+      hip: [0, -.365 - abs(k) * .025], lean: -.2, head: .2, reach: 1.1, arms: [{ to: [-.27, -.6], bend: 1 }, { a: 1.85, k: .1 }], legs: [{ a: s * .8 + .15, k: .25 + max(0, k) * 1.1 }, { a: -s * .8 + .15, k: .25 + max(0, -k) * 1.1 }] });
     case 'set': return S({ hip: [-.1, -.4], lean: 1.25, head: .35, legs: [{ a: 1.05, k: 1.6, foot: .5 }, { a: -.15, k: .55, foot: .6 }], arms: [{ to: [.24, -.03], bend: -1 }, { to: [.17, -.03], bend: -1 }], reach: 1.12 });
     case 'trip': return S({ rot: 1.2, lift: -.03, hip: [-.1, -.32], head: -.2, legs: [{ a: .5, k: .9 }, { a: -.5, k: .4 }], arms: [{ a: 2.4, k: .3 }, { a: 2, k: .4 }] });
     case 'cheer': { const w = sin(t * 2) * .16; return S({ hip: [0, -.37 - abs(s) * .09], arms: [{ a: -2.55 - w, k: -.25 }, { a: 2.55 + w, k: .25 }], legs: [{ a: -.2, k: abs(s) * .7 }, { a: .22, k: abs(s) * .5 }], reach: 1.12 }); }
@@ -105,7 +109,7 @@ function kit(sp: Sport, k: Look): Kit {
     default: return { sleeve: 0, leg: .72, legC: pants, feet: 'shoe' };
   }
 }
-export const SPORT_OF: Record<Pose, Sport> = { run: 'track', set: 'track', stand: 'track', cheer: 'track', trip: 'track', jump: 'track', javelin: 'track', swim: 'swim', glide: 'swim', tuck: 'swim', archery: 'archery', bar: 'bar', hang: 'bar', land: 'bar', fence: 'fence', kick: 'tkd' };
+export const SPORT_OF: Record<Pose, Sport> = { run: 'track', set: 'track', stand: 'track', cheer: 'track', trip: 'track', jump: 'track', javelin: 'track', carry: 'track', pull: 'track', swim: 'swim', glide: 'swim', tuck: 'swim', archery: 'archery', bar: 'bar', hang: 'bar', land: 'bar', fence: 'fence', kick: 'tkd' };
 
 /* ---------- 그리기 ---------- */
 export function drawAthlete(c: C, look: Look, pose: Pose, ph = 0, face: Face = 'go', sport: Sport = SPORT_OF[pose]) {

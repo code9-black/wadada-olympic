@@ -20,7 +20,7 @@ function target(c: C, x: number, y: number, R: number) {
   c.fillStyle = 'rgba(38,54,95,.5)'; c.fillRect(x - R * .025, y - R * .005, R * .05, R * .01); c.fillRect(x - R * .005, y - R * .025, R * .01, R * .05);
 }
 /** 깃발: 바람이 셀수록 높이 펴지고 빨리 펄럭인다. (x, y)는 깃대의 꼭대기 */
-function flag(x: number, y: number, len: number, wind: number, ck: number, col = TRACK, pole = 0) {
+export function flag(x: number, y: number, len: number, wind: number, ck: number, col = TRACK, pole = 0) {
   const s = wind < 0 ? -1 : 1, w = abs(wind), a = [.06, .42, .86, 1.24, 1.6], i = min(3, floor(w)), ang = a[i] + (a[i + 1] - a[i]) * min(1, w - i), wide = len * .64, n = 9, fast = calm ? 0 : ck * (2 + w * 3.4), up: [number, number][] = [], dn: [number, number][] = [];
   if (pole) { box(x - len * .035, y - len * .06, len * .07, pole, len * .035, '#ffffff'); g.fillStyle = SUN; g.beginPath(); g.arc(x, y - len * .08, len * .075, 0, 7); g.fill(); }
   /* 천의 윗변은 바람 방향으로 뻗고, 아랫변은 바람이 약할수록 깃대 쪽으로 늘어진다 */
