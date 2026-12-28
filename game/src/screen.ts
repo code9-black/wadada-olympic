@@ -1,5 +1,5 @@
 /* 캔버스 하나에 모든 화면을 그린다. 글자, 카드, 누를 수 있는 버튼 */
-import { INK, type Look, type Pose, type Face } from './athlete.ts';
+import { INK, type Look, type Pose, type Face, type Sport } from './athlete.ts';
 import { stamp } from './sprite.ts';
 import fontUrl from './jua-lite.woff2';
 
@@ -13,7 +13,7 @@ export function mount() {
   const page = { position: 'fixed', inset: '0', margin: '0', overflow: 'hidden', overscrollBehavior: 'none', background: '#7fd2fa', touchAction: 'none', userSelect: 'none', webkitUserSelect: 'none', webkitTouchCallout: 'none' };
   Object.assign(document.body.style, page);
   Object.assign(cv.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block', touchAction: 'none' });
-  cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', '와다다 올림픽 100m 달리기');
+  cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', '와다다 올림픽');
   document.body.append(cv);
   new FontFace('JuaLite', `url(${fontUrl})`).load().then(f => document.fonts.add(f)).catch(() => {});
 }
@@ -52,8 +52,8 @@ export function path(x: number, y: number, w: number, h: number, r: number) {
   g.beginPath();
   g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
 }
-export function athlete(look: Look, x: number, y: number, h: number, pose: Pose, ph = 0, face: Face = 'go', flip = false) {
-  stamp(g, look, pose, ph, face, x, y, h, view.D, flip);
+export function athlete(look: Look, x: number, y: number, h: number, pose: Pose, ph = 0, face: Face = 'go', flip = false, sport?: Sport) {
+  stamp(g, look, pose, ph, face, x, y, h, view.D, flip, sport);
 }
 
 /* ----- 버튼: 그릴 때마다 누를 자리를 새로 적어 둔다 ----- */

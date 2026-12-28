@@ -85,6 +85,13 @@ export const sfx = {
   step(left: boolean) { noise(.05, left ? 700 : 1000, .3); tone(left ? 130 : 160, .07, .3, 'sine', 0, 70); },
   ding(n: number) { const f = PENTA[Math.min(8, n / 3 | 0)]; tone(f, .22, .16, 'sine'); tone(f * 2, .12, .05, 'sine'); },
   bad() { tone(200, .14, .22, 'triangle', 0, 130); },
+  /** 첨벙. 크기 0~1 */
+  splash(size: number) { noise(.13 + size * .3, 900 + size * 500, .16 + size * .3); noise(.08 + size * .2, 2400, .05 + size * .08, 'bandpass'); },
+  /** 푸하! 숨을 내쉬고 들이마신다 */
+  breath() { noise(.3, 1300, .3, 'bandpass'); [440, 660].forEach((f, i) => tone(f, .16, .16, 'sine', i * .07, f * 1.3)); },
+  /** 벽을 차고 나간다 */
+  push(good: boolean) { tone(good ? 110 : 80, .22, .6, 'sine', 0, 42); noise(.4, 700, .35); if (good) [784, 1047, 1568].forEach((f, i) => tone(f, .26, .14, 'sine', .04 + i * .06)); },
+  bubble() { tone(300 + Math.random() * 200, .09, .1, 'sine', 0, 800); },
   tick(left: boolean) { tone(left ? 520 : 660, .07, .2, 'triangle'); },
   ready() { tone(440, .18, .25, 'triangle'); },
   heart() { tone(70, .12, .5, 'sine', 0, 45); tone(60, .12, .35, 'sine', .14, 40); },

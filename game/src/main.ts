@@ -1,11 +1,13 @@
 /* 와다다 올림픽 100m: 출발 대기 → 출발 → 달리기 → 피니시 → 시상식 → 재경기 */
 import { RULE, STAGES, TAKE, FriendRunner, LocalRunner, SampledRunner, clamp, lineup, planNpc, seeded, shuffle, takeover, takeoverFin, type Kind, type Side } from './rules.ts';
 import { INK, SHIRTS, type Face, type Look, type Pose } from './athlete.ts';
-import { save, store, myLook } from './save.ts';
+import { save, store, myLook, rec } from './save.ts';
 import { sfx, roar, unlock, setOn, pause, music, claps } from './sound.ts';
 import { prepare, prepareSome } from './sprite.ts';
 import { cv, g, view, quality, mount, fit, text, width, box, path, athlete, button, clearSpots, click, enter, hold, SUN, PAPER, TRACK, BLUE, FONT } from './screen.ts';
-import { dash, drum, drawTitle, drawPick, drawLocker, type Home } from './home.ts';
+import { dash, drum, drawTitle, drawSports, drawPick, drawLocker, type Home } from './home.ts';
+import { SPORTS, sportOf } from './sports.ts';
+import type { Game } from './play.ts';
 import { net, type Start } from './net.ts';
 import { back, digit, drawFriends, drawJoin, drawLobby, invited, lookOf, profile, start } from './room.ts';
 
@@ -24,7 +26,8 @@ interface Race {
 /** 친구와 함께 달리는 경기. gun은 총소리가 나는 순간(performance.now 기준), watch면 구경만 한다 */
 interface Live { race: Start; track: number; gun: number; watch: boolean; sent: { t: number; x: number; v: number }; settled: boolean }
 
-let mode: 'title' | 'pick' | 'locker' | 'friends' | 'join' | 'lobby' | 'race' | 'result' = 'title', R: Race, cam = 0, clock = 0, shake = 0, parts: Part[] = [], prev = 0;
+let E: Game | null = null; // 100m가 아닌 종목. mode가 'event'일 때만 쓴다
+let mode: 'title' | 'sports' | 'event' | 'pick' | 'locker' | 'friends' | 'join' | 'lobby' | 'race' | 'result' = 'title', R: Race, cam = 0, clock = 0, shake = 0, parts: Part[] = [], prev = 0;
 let taps = { touch: 0, key: 0 }, bars: [number, Kind][] = [];
 const ui = { big: '', say: '', judge: '', jc: '#fff', q: 0, next: null as Side | null, L: 0, R: 0, clock: '0.00', place: '' };
 let ME = 4; // 화면 가운데에 두는 레인. 혼자 달릴 때는 늘 5번 레인
@@ -35,7 +38,7 @@ let SH = 0, PAD = 0, laneH = 0, top0 = 0, ppm = 40, tileW = 0, tile: HTMLCanvasE
 function layout() {
   fit(); const { W, H } = view, tall = H > W;
   PAD = mode === 'race' && R.live?.watch ? 0 : tall ? Math.max(H * .34, H - W * 1.15) : clamp(H * .36, 128, 300);
-  SH = mode === 'race' ? H - PAD : H;
+  SH = mode === 'race' || mode === 'event' ? H - PAD : H;
   top0 = SH * .33; laneH = SH * .64 / 8; ppm = Math.max(W / 17, SH * .08); makeTile();
 }
 /* 관중석은 한 번만 그려 두고 이어 붙인다 */
@@ -71,6 +74,12 @@ function newRace() {
     const n = npc.pop()!; run.push({ name: n.name, id: n.id, look: n.look, src: planNpc(n, save.stage, save.recent), ph: i });
   }
   begin(run, mine, 1 + Math.random() * 1.1, null);
+}
+/* 고른 종목을 시작한다 */
+function play() {
+  const s = sportOf(save.sport); if (!s.make) { newRace(); return; }
+  mode = 'event'; music(false); nick.hidden = true; nick.blur(); parts = []; ui.big = ''; layout();
+  E = s.make(() => home.go('sports'), () => { unlock(save.sound); wipe = clock; play(); });
 }
 /* ----- 친구와 함께 달리기 ----- */
 /* 출발 신호를 받았다. 내 조에서 달리고, 구경하기로 했으면 1조를 본다 */
@@ -150,17 +159,20 @@ function cheerOn(kind: Kind, combo: number, side: Side) {
 const KEYS: Record<string, Side> = { ArrowLeft: 'L', KeyF: 'L', KeyA: 'L', ArrowRight: 'R', KeyJ: 'R', KeyL: 'R' };
 addEventListener('keydown', e => {
   if (mode === 'race') { const s = KEYS[e.code]; if (s) { e.preventDefault(); if (!e.repeat) press(s, e.timeStamp, 'key'); } return; }
+  if (mode === 'event' && E?.playing) { const s = KEYS[e.code]; if (s) { e.preventDefault(); if (!e.repeat) E.press(s, (e.timeStamp - prev) / 1000, 'key'); } return; }
   if (e.target === nick) { if (e.key === 'Enter' && !e.isComposing) nick.blur(); return; }
   wake(); if (e.key === 'Enter' && !e.repeat) enter(); else if (e.key === 'Escape' && mode !== 'title') { if (net.inside) back(home); else menu(); }
   if (mode === 'join') { digit(e.key, home); return; }
   const s = KEYS[e.code]; if (!s || e.repeat) return;
-  if (mode === 'title') dash(); else if (mode === 'pick') { save.stage = clamp(save.stage + (s === 'L' ? -1 : 1), 0, 2); store(); sfx.tick(s === 'L'); }
+  if (mode === 'title') dash(); else if (mode === 'pick') { const r = rec(save.sport); r.stage = clamp(r.stage + (s === 'L' ? -1 : 1), 0, 2); store(); sfx.tick(s === 'L'); }
+  else if (mode === 'sports') { save.sport = SPORTS[clamp(SPORTS.indexOf(sportOf(save.sport)) + (s === 'L' ? -1 : 1), 0, SPORTS.length - 1)].id; store(); sfx.tick(s === 'L'); }
 });
 // 달리는 동안에는 화면의 왼쪽 절반, 오른쪽 절반이 모두 버튼이다
-cv.addEventListener('pointerdown', e => { if (mode === 'race' && !R.live?.watch) press(e.clientX < innerWidth / 2 ? 'L' : 'R', e.timeStamp, 'touch'); else hold({ x: e.clientX / view.Z, y: e.clientY / view.Z }); });
+cv.addEventListener('pointerdown', e => { if (mode === 'race' && !R.live?.watch) press(e.clientX < innerWidth / 2 ? 'L' : 'R', e.timeStamp, 'touch'); else if (mode === 'event' && E?.playing) { E.press(e.clientX < innerWidth / 2 ? 'L' : 'R', (e.timeStamp - prev) / 1000, 'touch'); eaten = true; } else { eaten = false; hold({ x: e.clientX / view.Z, y: e.clientY / view.Z }); } });
 for (const n of ['pointerup', 'pointercancel'] as const) addEventListener(n, () => hold(null));
-cv.addEventListener('click', e => { if (mode !== 'race' || R.live?.watch) { wake(); nick.blur(); const x = e.clientX / view.Z, y = e.clientY / view.Z; if (!click(x, y) && mode === 'title') dash(x, y); } });
-cv.addEventListener('touchstart', e => { if (mode === 'race' && !R.live?.watch && e.cancelable) e.preventDefault(); }, { passive: false });
+let eaten = false; // 경기 중에 눌렀다가 시상식에서 뗀 손가락은 버튼을 누른 것이 아니다
+cv.addEventListener('click', e => { if (mode === 'event' && (E?.playing || eaten)) { eaten = false; return; } if (mode !== 'race' || R.live?.watch) { wake(); nick.blur(); const x = e.clientX / view.Z, y = e.clientY / view.Z; if (!click(x, y) && mode === 'title') dash(x, y); } });
+cv.addEventListener('touchstart', e => { if (mode === 'race' && !R.live?.watch && e.cancelable) e.preventDefault(); if (mode === 'event' && E?.playing && e.cancelable) e.preventDefault(); }, { passive: false });
 for (const n of ['contextmenu', 'gesturestart']) addEventListener(n, e => e.preventDefault());
 
 /* ----- 좌표와 입자 ----- */
@@ -174,6 +186,7 @@ function update(dt: number) {
   clock += dt; shake = Math.max(0, shake - dt); fx.pop = Math.max(0, fx.pop - dt * 5); fx.ring = Math.max(0, fx.ring - dt * 3.2);
   for (const p of parts) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.r += dt * 5; }
   parts = parts.filter(p => p.life > 0);
+  if (mode === 'event') { E!.update(dt); return; }
   if (mode === 'result' && clock - R.at > 4) { claps(0); roar(.1); }
   if (mode === 'result' && R.live) { follow(R.live); return; } // 아직 달리는 친구의 기록을 기다린다
   if (mode !== 'race') return;
@@ -417,19 +430,20 @@ function drawResult() {
 /* ----- 처음 화면들 사이 오가기 ----- */
 let wipe = -9; // 화면이 바뀔 때 색 띠가 휙 지나간다
 const social = () => mode === 'friends' || mode === 'join' || mode === 'lobby';
-const hall = () => { if (mode === 'race' || mode === 'result') return; roar(social() ? 0 : .08); claps(0); music(true, social()); };
+const hall = () => { if (mode === 'race' || mode === 'result' || mode === 'event') return; roar(social() ? 0 : .08); claps(0); music(true, social()); };
 const wake = () => { unlock(save.sound); hall(); };
 let after: 'title' | 'friends' | 'join' | 'lobby' = 'title'; // 꾸미기를 마치면 돌아갈 곳
 const FUN = ['번개토끼', '씩씩한곰', '날쌘여우', '웃는고래', '용감한콩', '쌩쌩거북', '통통감자', '반짝별', '와다닭', '빠른만두'];
 const home: Home = {
   clock: 0, crowd: [], full: document.fullscreenEnabled ? () => void full() : null, friends: () => home.go('friends'),
+  sports: SPORTS, get sport() { return sportOf(save.sport); }, choose(id) { save.sport = id; store(); },
   sound() { save.sound = !save.sound; store(); unlock(save.sound); setOn(save.sound); },
   done() { home.go(after); },
   go(to) {
     // 친구를 만나기 전에 별명부터 짓는다
     if (mode === 'locker') { if (after !== 'title' && !save.nick) { save.nick = nick.value = FUN[Math.random() * FUN.length | 0]; store(); } if (net.inside) net.profile(profile()); }
     if (to === 'locker') after = net.inside ? 'lobby' : 'title'; else if ((to === 'friends' || to === 'join') && !save.nick) { after = to; to = 'locker'; }
-    wipe = clock; if (to === 'race') newRace(); else { mode = to; nick.hidden = true; parts = []; ui.big = ''; hall(); layout(); } }
+    wipe = clock; if (to === 'race') play(); else { mode = to; E = null; nick.hidden = true; parts = []; ui.big = ''; hall(); layout(); } }
 };
 function menu() { home.go('title'); wake(); }
 function drawWipe() {
@@ -440,7 +454,7 @@ function drawWipe() {
 let slow = 0, seen = 0, warm = 0;
 function watch(gap: number) { // 처음 화면들에서 초당 30장을 못 그리면 화질을 한 단계 낮춘다
   if (mode === 'race' && R.phase === 'run' && gap < .4) { fx.slow += (gap - fx.slow) * .05; if (fx.slow > 1 / 32) fx.lite = true; } // 달리는 중에 버벅이면 반짝임을 줄인다
-  if (mode === 'race' || gap > .4 || ++warm < 90) { slow = seen = 0; return; }
+  if (mode === 'race' || mode === 'event' || gap > .4 || ++warm < 90) { slow = seen = 0; return; }
   slow += gap; if (++seen < 24) return; if (slow / seen > 1 / 30 && quality.q > .5) { quality.q -= .25; layout(); } slow = seen = 0;
 }
 function frame(now: number) {
@@ -448,7 +462,7 @@ function frame(now: number) {
   const dt = clamp((now - prev) / 1000, 0, .1); prev = now; update(dt);
   g.setTransform(view.D, 0, 0, view.D, 0, 0); clearSpots();
   home.clock = clock; home.crowd = tile;
-  if (mode === 'title') drawTitle(home); else if (mode === 'pick') drawPick(home); else if (mode === 'friends') drawFriends(home); else if (mode === 'join') drawJoin(home); else if (mode === 'lobby') drawLobby(home); else if (mode === 'race') drawRace(); else if (mode === 'result') drawResult();
+  if (mode === 'title') drawTitle(home); else if (mode === 'sports') drawSports(home); else if (mode === 'event') E!.draw({ SH, PAD, crowd: tile }); else if (mode === 'pick') drawPick(home); else if (mode === 'friends') drawFriends(home); else if (mode === 'join') drawJoin(home); else if (mode === 'lobby') drawLobby(home); else if (mode === 'race') drawRace(); else if (mode === 'result') drawResult();
   else { const s = drawLocker(home); nick.hidden = false; Object.assign(nick.style, { left: s.x * view.Z + 'px', top: s.y * view.Z + 'px', width: s.w + 'px', transform: `scale(${view.Z})`, transformOrigin: '0 0' }); }
   for (const p of parts) if (p.kind === 'paper') { g.save(); g.translate(p.x, p.y); g.rotate(p.r); g.fillStyle = p.c; g.fillRect(-6, -4, 12, 8); g.restore(); }
   drawWipe(); requestAnimationFrame(frame);

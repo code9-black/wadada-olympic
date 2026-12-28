@@ -17,9 +17,11 @@ export type Side = 'L' | 'R';
 export type Kind = 'first' | 'perfect' | 'good' | 'off' | 'fast' | 'same';
 export interface Tap { kind: Kind; dt: number; start?: boolean }
 
+/* 종목마다 알맞은 박자가 다르다. 주지 않으면 달리기의 박자 */
+export type Tempo = Pick<typeof RULE, 'topRate' | 'fastGap' | 'perfect' | 'good' | 'base'>;
 export class Beat {
-  last: Side | null; t: number; avg: number; q: number; combo: number; n: number;
-  constructor() { this.last = null; this.t = -9; this.avg = 0; this.q = .5; this.combo = 0; this.n = 0; }
+  last: Side | null; t: number; avg: number; q: number; combo: number; n: number; readonly k: Tempo;
+  constructor(k: Tempo = RULE) { this.k = k; this.last = null; this.t = -9; this.avg = 0; this.q = .5; this.combo = 0; this.n = 0; }
   tap(side: Side, t: number): Tap {
     const dt = t - this.t;
     if (side === this.last) { this.q = Math.max(0, this.q - .15); this.combo = 0; return { kind: 'same', dt }; }
@@ -27,10 +29,10 @@ export class Beat {
     this.last = side; this.t = t; this.n++;
     if (first) { this.avg = 0; this.combo = 0; return { kind: 'first', dt: 0 }; }
     let kind: Kind, s: number;
-    if (dt < RULE.fastGap) { kind = 'fast'; s = 0; if (!this.avg) this.avg = .2; }
+    if (dt < this.k.fastGap) { kind = 'fast'; s = 0; if (!this.avg) this.avg = .2; }
     else {
       const e = this.avg ? Math.abs(dt - this.avg) / this.avg : .2;
-      if (e <= RULE.perfect) { kind = 'perfect'; s = 1; } else if (e <= RULE.good) { kind = 'good'; s = .65; } else { kind = 'off'; s = .1; }
+      if (e <= this.k.perfect) { kind = 'perfect'; s = 1; } else if (e <= this.k.good) { kind = 'good'; s = .65; } else { kind = 'off'; s = .1; }
       this.avg = this.avg ? this.avg + (dt - this.avg) * .35 : dt;
     }
     this.q += (s - this.q) * .28;
@@ -40,9 +42,9 @@ export class Beat {
   /* 지금 박자로 낼 수 있는 속도 비율 0~1 */
   power(t: number) {
     if (this.last === null) return 0;
-    const gap = this.avg || .3, cad = Math.pow(clamp(1 / gap / RULE.topRate, 0, 1), .6);
+    const gap = this.avg || .3, cad = Math.pow(clamp(1 / gap / this.k.topRate, 0, 1), .6);
     const idle = t - this.t - Math.max(.35, gap * 1.7);
-    return cad * (RULE.base + (1 - RULE.base) * this.q) * (idle > 0 ? Math.exp(-idle / .45) : 1);
+    return cad * (this.k.base + (1 - this.k.base) * this.q) * (idle > 0 ? Math.exp(-idle / .45) : 1);
   }
 }
 

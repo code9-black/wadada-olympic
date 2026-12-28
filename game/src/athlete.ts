@@ -5,7 +5,7 @@ export interface Look { hair: number; hairC: string; shirt: string; skin: string
 /** 사람이 기본이고, 같은 몸에 동물 머리를 끼울 수 있다 */
 export type Kind = 'kid' | 'hamster' | 'frog' | 'dog'
 export type Sport = 'track' | 'swim' | 'archery' | 'bar' | 'fence' | 'tkd';
-export type Pose = 'run' | 'set' | 'stand' | 'cheer' | 'trip' | 'swim' | 'archery' | 'bar' | 'jump' | 'javelin' | 'fence' | 'kick';
+export type Pose = 'run' | 'set' | 'stand' | 'cheer' | 'trip' | 'swim' | 'glide' | 'tuck' | 'archery' | 'bar' | 'jump' | 'javelin' | 'fence' | 'kick';
 export type Face = 'go' | 'joy' | 'ouch';
 export const INK = '#26365f';
 export const HAIRS = ['짧은 머리', '뾰족 머리', '묶은 머리', '동글 머리', '단발머리', '양갈래'];
@@ -51,6 +51,10 @@ function rig(pose: Pose, t: number): Rig {
       rot: PI / 2 - .06, pivot: [0, -.55], head: -.62, reach: 1.22, lean: sin(t) * .03,
       arms: [{ a: PI - t, k: .15 + max(0, sin(t)) * .9 }, { a: -t, k: .15 + max(0, -sin(t)) * .9 }],
       legs: [{ a: sin(t * 3) * .24, k: .14 + max(0, k) * .16, foot: -.9 }, { a: -sin(t * 3) * .24, k: .2, foot: -.9 }] });
+    case 'glide': return S({ // 물속에서 두 팔을 모아 뻗고 돌고래처럼 다리를 찬다
+      rot: PI / 2 - .06, pivot: [0, -.55], head: -.3, reach: 1.25, arms: [{ a: PI - .1, k: .04 }, { a: PI - .02, k: .04 }],
+      legs: [{ a: sin(t) * .16, k: .08 + max(0, s) * .3, foot: -.9 }, { a: sin(t) * .16 - .05, k: .08 + max(0, s) * .3, foot: -.9 }] });
+    case 'tuck': return S({ hip: [-.02, -.4], lean: .75, head: .5, arms: [{ a: .75, k: .7 }, { a: .6, k: .7 }], legs: [{ a: 1.75, k: 2.25 }, { a: 1.6, k: 2.25 }] });
     case 'archery': { // 0~.55 당기기, .55~.75 겨누기, .75 놓기
       const d = key(t, 0, 0, .1, 0, .5, 1, .76, 1, .8, 1.12, 1, .2);
       return S({ lean: -.05, head: .02, reach: 1.1, arms: [{ to: [mix(.29, .02, d), mix(-.63, -.655, d)], bend: 1 }, { to: [.35, -.63], bend: 1 }], legs: [{ a: -.32, k: .04, foot: 0 }, { a: .3, k: .06, foot: 0 }] }); }
@@ -90,7 +94,7 @@ function kit(sp: Sport, k: Look): Kit {
     default: return { sleeve: 0, leg: .72, legC: pants, feet: 'shoe' };
   }
 }
-export const SPORT_OF: Record<Pose, Sport> = { run: 'track', set: 'track', stand: 'track', cheer: 'track', trip: 'track', jump: 'track', javelin: 'track', swim: 'swim', archery: 'archery', bar: 'bar', fence: 'fence', kick: 'tkd' };
+export const SPORT_OF: Record<Pose, Sport> = { run: 'track', set: 'track', stand: 'track', cheer: 'track', trip: 'track', jump: 'track', javelin: 'track', swim: 'swim', glide: 'swim', tuck: 'swim', archery: 'archery', bar: 'bar', fence: 'fence', kick: 'tkd' };
 
 /* ---------- 그리기 ---------- */
 export function drawAthlete(c: C, look: Look, pose: Pose, ph = 0, face: Face = 'go', sport: Sport = SPORT_OF[pose]) {
