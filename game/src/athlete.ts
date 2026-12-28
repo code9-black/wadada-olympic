@@ -7,10 +7,10 @@ export type Kind = 'kid' | 'hamster' | 'frog' | 'dog'
 export type Sport = 'track' | 'swim' | 'archery' | 'bar' | 'fence' | 'tkd';
 export type Pose = 'run' | 'set' | 'stand' | 'cheer' | 'trip' | 'swim' | 'archery' | 'bar' | 'jump' | 'javelin' | 'fence' | 'kick';
 export type Face = 'go' | 'joy' | 'ouch';
-export const INK = '#22203a';
+export const INK = '#26365f';
 export const HAIRS = ['짧은 머리', '뾰족 머리', '묶은 머리', '동글 머리', '단발머리', '양갈래'];
 export const ACCS = ['없음', '머리띠', '안경', '모자', '토끼 귀', '거북 등딱지', '왕관'];
-export const SHIRTS = ['#e8402a', '#1e78d6', '#ffd23f', '#34a853', '#ff7ab0', '#8b5cd6'];
+export const SHIRTS = ['#ff4b3a', '#3d7dff', '#ffc62e', '#35b56a', '#ff7ab0', '#9068ea'];
 
 type P = [number, number];
 type C = CanvasRenderingContext2D;
@@ -18,7 +18,9 @@ type C = CanvasRenderingContext2D;
 interface Limb { a?: number; k?: number; to?: P; bend?: number; foot?: number }
 interface Rig { hip: P; lean: number; head: number; arms: [Limb, Limb]; legs: [Limb, Limb]; reach?: number; rot?: number; pivot?: P; lift?: number }
 
-const L = .014, TAU = Math.PI * 2, { sin, cos, PI, max, abs, hypot, atan2 } = Math;
+/** 외곽선: 굵은 검정 대신 색마다 한 톤 짙은 얇은 선 */
+export const LINE = { w: .008 };
+const TAU = Math.PI * 2, { sin, cos, PI, max, abs, hypot, atan2 } = Math;
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const ease = (t: number) => { t = max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 /** 시각표(시각, 값, 시각, 값...)를 부드럽게 잇는다 */
@@ -94,16 +96,17 @@ export const SPORT_OF: Record<Pose, Sport> = { run: 'track', set: 'track', stand
 export function drawAthlete(c: C, look: Look, pose: Pose, ph = 0, face: Face = 'go', sport: Sport = SPORT_OF[pose]) {
   const r = rig(pose, ph), kt = kit(sport, look), skin = look.skin || '#f7cfa5', hairC = look.hairC || '#3a2a2a', reach = r.reach ?? 1, kind = look.kind ?? 'kid', beast = kind === 'hamster' || kind === 'frog' || kind === 'dog';
   /* 굵은 외곽선 + 그늘 한 겹 */
-  const part = (col: string, path: () => void, sx = .014, sy = -.012, line = L) => {
-    c.beginPath(); path(); c.lineJoin = c.lineCap = 'round'; c.strokeStyle = INK; c.lineWidth = line * 2; c.stroke();
-    c.fillStyle = dark(col); c.fill(); c.save(); c.clip(); c.translate(sx, sy); c.beginPath(); path(); c.fillStyle = col; c.fill(); c.restore();
+  const part = (col: string, path: () => void, sx = .014, sy = -.012, line = LINE.w) => {
+    line = Math.min(line, LINE.w);
+    c.beginPath(); path(); c.lineJoin = c.lineCap = 'round'; c.strokeStyle = dark(col, .5); c.lineWidth = line * 2; c.stroke();
+    c.fillStyle = dark(col, .84); c.fill(); c.save(); c.clip(); c.translate(sx, sy); c.beginPath(); path(); c.fillStyle = col; c.fill(); c.restore();
   };
   const cap = (p: P, r1: number, q: P, r2: number) => {
     const a = atan2(q[1] - p[1], q[0] - p[0]); c.moveTo(p[0] + cos(a + PI / 2) * r1, p[1] + sin(a + PI / 2) * r1);
     c.arc(p[0], p[1], r1, a + PI / 2, a + PI * 1.5); c.arc(q[0], q[1], r2, a - PI / 2, a + PI / 2); c.closePath();
   };
   const line = (w: number, col: string, ...pts: P[]) => { c.beginPath(); c.lineWidth = w; c.strokeStyle = col; c.lineCap = c.lineJoin = 'round'; pts.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.stroke(); };
-  const inked = (w: number, col: string, ...pts: P[]) => { line(w + L * 2, INK, ...pts); line(w, col, ...pts); };
+  const inked = (w: number, col: string, ...pts: P[]) => { line(w + LINE.w * 2, dark(col, .5), ...pts); line(w, col, ...pts); };
 
   c.save();
   const pv = r.pivot ?? [0, 0]; c.translate(0, r.lift ?? 0);
@@ -133,9 +136,9 @@ export function drawAthlete(c: C, look: Look, pose: Pose, ph = 0, face: Face = '
     if (sport === 'track' || sport === 'fence') part('#ffffff', () => cap(along(n, f, sport === 'fence' ? .25 : .62), .036, f, .032));
     c.save(); c.translate(f[0], f[1]); c.rotate(foot ?? -s + .12);
     if (kt.feet === 'shoe') {
-      const col = look.shoe ?? '#ff7a2f';
+      const col = look.shoe ?? '#ffffff';
       part(col, () => { c.moveTo(-.045, -.03); c.quadraticCurveTo(0, -.045, .03, -.028); c.quadraticCurveTo(.06, -.008, .098, .002); c.quadraticCurveTo(.118, .016, .108, .036); c.lineTo(-.05, .036); c.quadraticCurveTo(-.062, 0, -.045, -.03); c.closePath(); });
-      line(.016, '#fff', [-.046, .033], [.104, .033]); line(.011, '#fff', [.02, -.018], [.036, .004]); line(.011, '#fff', [.04, -.011], [.056, .009]);
+      line(.016, '#ff7a5c', [-.046, .031], [.102, .031]); line(.011, '#fff', [.02, -.018], [.036, .004]); line(.011, '#fff', [.04, -.011], [.056, .009]);
     } else part(kt.footC ?? skin, () => { c.moveTo(-.034, -.02); c.lineTo(.024, -.02); c.quadraticCurveTo(.05, .004, .088, .008); c.quadraticCurveTo(.104, .034, .08, .034); c.lineTo(-.03, .034); c.quadraticCurveTo(-.05, .01, -.034, -.02); c.closePath(); });
     c.restore();
     const col = kt.legC!, wide = sport === 'tkd' ? .014 : 0;
