@@ -15,7 +15,9 @@ type C = CanvasRenderingContext2D;
 export interface Home {
   clock: number; crowd: HTMLCanvasElement[]; go(to: 'title' | 'sports' | 'pick' | 'locker' | 'race' | 'friends' | 'join' | 'lobby'): void; done(): void; sound(): void; full: (() => void) | null;
   sports: Sport[]; sport: Sport; choose(id: string): void;
-  /** 친구랑 달리기로 들어가는 함수. 없으면 버튼을 보여 주지 않는다 */
+  /** 방 안에서 종목을 고르는 중인지 */
+  room: boolean;
+  /** 함께하기로 들어가는 함수. 없으면 버튼을 보여 주지 않는다 */
   friends: (() => void) | null;
 }
 
@@ -115,22 +117,22 @@ export function drawTitle(h: Home) {
   const mine = (w: number, hh: number) => (dy: number) => { const q = hh * .4; g.save(); g.beginPath(); g.arc(q + hh * .14, dy + hh / 2, q, 0, 7); g.fillStyle = '#ffe27a'; g.fill(); g.clip(); athlete(myLook(), q + hh * .08, dy + hh * 1.72, hh * 1.66, 'stand', 0, 'joy'); g.restore(); const x = q * 2 + hh * .3; text(save.nick || '내 선수', x, dy + hh / 2 + 1, clamp(hh * .4, 18, 24), INK, 'left', 0, w - x - 66); text('꾸미기', w - 14, dy + hh / 2 + 1, 15, '#ff5a4c', 'right'); };
   if (land) {
     const x = l + 28, w = clamp(W * .245, 196, 270), f = !!h.friends, gap = 9, free = H - b - 14 - (t + px * 2.16), n = f ? 3.05 : 2.05, u = clamp((free - gap * (f ? 2 : 1)) / n, 42, 66); let y = H - b - 16 - u * n - gap * (f ? 2 : 1);
-    pill(f ? '혼자 하기' : '출발!', x, y, w, u * 1.15, () => h.go(h.sports.length > 1 ? 'sports' : 'pick'), { ...CORAL, main: true, t: ck, px: u * .5 }); y += u * 1.15 + gap;
-    if (h.friends) { pill('친구랑 달리기', x, y, w, u, h.friends, { ...SKY, px: u * .46 }); y += u + gap; }
+    pill(f ? '혼자하기' : '출발!', x, y, w, u * 1.15, () => h.go(h.sports.length > 1 ? 'sports' : 'pick'), { ...CORAL, main: true, t: ck, px: u * .5 }); y += u * 1.15 + gap;
+    if (h.friends) { pill('함께하기', x, y, w, u, h.friends, { ...SKY, px: u * .46 }); y += u + gap; }
     pill('', x, y, w, u * .9, () => h.go('locker'), { draw: mine(w, u * .9) });
   } else {
     const x = W * .1, w = W * .8; let y = H - b - 20 - 62 - 12 - 84 - (h.friends ? 84 : 0);
-    pill(h.friends ? '혼자 하기' : '출발!', x, y, w, 84, () => h.go(h.sports.length > 1 ? 'sports' : 'pick'), { ...CORAL, main: true, t: ck, px: 36 }); y += 94; if (h.friends) { pill('친구랑 달리기', x, y, w, 74, h.friends, { ...SKY, px: 31 }); y += 84; } pill('', x, y, w, 62, () => h.go('locker'), { draw: mine(w, 62) });
+    pill(h.friends ? '혼자하기' : '출발!', x, y, w, 84, () => h.go(h.sports.length > 1 ? 'sports' : 'pick'), { ...CORAL, main: true, t: ck, px: 36 }); y += 94; if (h.friends) { pill('함께하기', x, y, w, 74, h.friends, { ...SKY, px: 31 }); y += 84; } pill('', x, y, w, 62, () => h.go('locker'), { draw: mine(w, 62) });
   }
   const top = t + 10; round(save.sound ? 'sound' : 'mute', W - r - 56 - (h.full ? 52 : 0), top, h.sound); if (h.full) round('full', W - r - 56, top, h.full);
 }
 
 /* ----- 종목 고르기: 종목이 늘면 카드가 줄지어 늘어난다 ----- */
 export function drawSports(h: Home) {
-  const { W, H, l, r, t, b } = view, land = W > H, ck = h.clock, n = h.sports.length; scene('pick', c => sky(c, CLOUDS)); round('back', l + 10, t + 10, () => h.go('title')); text('어떤 종목을 할래?', W / 2, t + 36, land ? clamp(H * .095, 32, 46) : 34, '#fff', 'center', 8, W - 130);
+  const list = h.room ? h.sports.filter(s => s.board) : h.sports; const { W, H, l, r, t, b } = view, land = W > H, ck = h.clock, n = list.length; scene('pick', c => sky(c, CLOUDS)); round('back', l + 10, t + 10, () => h.go(h.room ? 'lobby' : 'title')); text(h.room ? '다 같이 뭐 할까?' : '어떤 종목을 할래?', W / 2, t + 36, land ? clamp(H * .095, 32, 46) : 34, '#fff', 'center', 8, W - 130);
   const cols = land ? (n > 4 ? Math.ceil(n / 2) : n) : n > 3 ? 2 : 1, lines = Math.ceil(n / cols), pad = land ? max(l, r) + 20 : 20, gap = land ? 18 : 20, y0 = t + (land ? H * .24 : 96), free = H - y0 - b - 24, cw = min((W - pad * 2 - gap * (cols - 1)) / cols, land ? 330 : 460), ch = min((free - gap * (lines - 1)) / lines, 300), x0 = (W - cw * cols - gap * (cols - 1)) / 2, oy = max(0, (free - ch * lines - gap * (lines - 1)) / 2);
-  h.sports.forEach((s, i) => {
-    const x = x0 + (i % cols) * (cw + gap), y = y0 + oy + floor(i / cols) * (ch + gap), on = h.sport.id === s.id, down = tap(x, y, cw, ch, () => { h.choose(s.id); h.go('pick'); }, on), z = down ? .97 : 1, up = on && !calm ? sin(ck * 4) * 3 : 0, foot = clamp(ch * .27, 44, 74), fh = ch - foot - 8;
+  list.forEach((s, i) => {
+    const x = x0 + (i % cols) * (cw + gap), y = y0 + oy + floor(i / cols) * (ch + gap), on = h.sport.id === s.id, down = tap(x, y, cw, ch, () => { h.choose(s.id); h.go(h.room ? 'lobby' : 'pick'); }, on), z = down ? .97 : 1, up = on && !calm ? sin(ck * 4) * 3 : 0, foot = clamp(ch * .27, 44, 74), fh = ch - foot - 8;
     g.save(); g.translate(x + cw / 2, y + ch / 2 + up); g.scale(z, z); g.translate(-cw / 2, -ch / 2); path(4, 10, cw - 8, ch, 28); g.fillStyle = 'rgba(30,70,130,.17)'; g.fill(); if (on) box(-5, -5, cw + 10, ch + 10, 32, '#ff6b58'); box(0, 0, cw, ch, 27, '#fff');
     path(8, 8, cw - 16, fh, 21); g.fillStyle = lin(g, 0, 8, 0, fh, s.colors[0], s.colors[1]); g.fill(); g.save(); g.clip(); const wet = s.id === 'swim', kh = min(fh * (wet ? 1.05 : .86), cw * .7), fy = wet ? 8 + fh * .5 + kh * .55 : fh - 2;
     if (s.id === 'bar') { const by = 8 + fh * .16, bh = fh * .78, a = calm ? .3 : sin(ck * 2.6) * .75; g.strokeStyle = '#fff'; g.lineWidth = 6; g.lineCap = 'round'; g.beginPath(); for (const q of [-1, 1]) { g.moveTo(cw / 2 + q * cw * .36, by); g.lineTo(cw / 2 + q * cw * .36, fh + 20); } g.stroke(); g.strokeStyle = '#ff6b58'; g.beginPath(); g.moveTo(cw * .1, by); g.lineTo(cw * .9, by); g.stroke(); g.save(); g.translate(cw / 2, by); g.rotate(-a); athlete(myLook(), 0, bh, bh, 'hang', (clamp(floor(4 + cos(ck * 2.6) * 4), 0, 8) + .5) / 16 * PI * 2, 'joy', false, 'bar'); g.restore(); }

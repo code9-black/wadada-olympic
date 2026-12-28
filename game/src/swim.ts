@@ -1,28 +1,39 @@
 /* 수영 50m: 출발대 → 뛰어들기 → 헤엄과 숨쉬기 → 턴 → 돌아와 손끝 터치 → 시상식 */
 import { clamp, shuffle, type Kind, type Side } from './rules.ts';
-import { BREATH_LEN, DIST, HIT, LIMIT, NEAR, NpcSwim, POOL, SWIMMERS, SWIM_STAGES, Swimmer, swimLineup, type State, type SwimNpc } from './swim-rules.ts';
+import { BREATH_LEN, DIST, FriendSwim, STATES, TAKE, carry, carryFin, HIT, LIMIT, NEAR, NpcSwim, POOL, SWIMMERS, SWIM_STAGES, Swimmer, swimLineup, type State, type SwimNpc } from './swim-rules.ts';
 import { INK, type Face, type Look, type Pose } from './athlete.ts';
 import { rec, save, store, myLook } from './save.ts';
 import { sfx, roar, claps } from './sound.ts';
 import { prepareList, prepareSome, stamp } from './sprite.ts';
 import { cv, g, view, text, width, box, SUN, TRACK } from './screen.ts';
-import { Drops, HEAT, bars, buzz, calm, heat, pads, podium, topBar, type Area, type Game, type Result, type Sport } from './play.ts';
+import { Drops, HEAT, bars, buzz, calm, heat, pads, podium, topBar, type Area, type Game, raceOrder, type Result, type Sport } from './play.ts';
+import type { News, Party } from './party.ts';
 
 const { sin, cos, PI, max, min, abs, floor } = Math;
-interface Lane { name: string; look: Look; npc: NpcSwim | null; id?: string; ph: number; was: State; wake: number }
+interface Lane { name: string; look: Look; /** 비어 있으면 나 */ npc: NpcSwim | FriendSwim | null; id?: string; ph: number; was: State; wake: number }
 const STEPS = [4, 9, 16, 26]; // 젓기는 달리기보다 느려서 단계도 빨리 오른다
 const SIZE = 2.75; // 레인 폭에 견준 선수의 키
 const CORAL = '#ff5a4c', WATER = '#35bfe8';
 const JUDGE: Record<Kind, [string, string]> = { perfect: ['완벽!', CORAL], good: ['좋아!', INK], off: ['박자가 흔들려', '#7d90b8'], fast: ['천천히, 길게!', '#7d90b8'], same: ['번갈아 저어요', '#7d90b8'], first: ['저어요!', INK] };
 
-function swim(leave: () => void, again: () => void): Game {
-  const R = rec('swim'), st = R.stage, S = SWIM_STAGES[st], ME = 4, mine = new Swimmer(), body = mine.body, npcs = shuffle(swimLineup(st), Math.random);
-  const lanes: Lane[] = Array.from({ length: 8 }, (_, i) => { const n: SwimNpc | null = i === ME ? null : npcs.pop()!; return { name: n?.name ?? (save.nick || '나'), id: n?.id, look: n?.look ?? myLook(), npc: n && new NpcSwim(n, st, R.recent), ph: i, was: 'block', wake: 0 }; });
-  const drops = new Drops(), lit = { L: 0, R: 0 }, taps = { touch: 0, key: 0 }, said = new Set<string>(), hist: [number, Kind][] = [], setLen = 1 + Math.random() * 1.1;
+function swim(leave: () => void, again: () => void, party?: Party): Game {
+  const R = rec('swim'), st = party?.st ?? R.stage, S = SWIM_STAGES[st], ME = party?.me ?? 4, rnd = party?.rnd() ?? Math.random, mine = new Swimmer(), body = mine.body, npcs = shuffle(swimLineup(st), rnd);
+  const lanes: Lane[] = Array.from({ length: 8 }, (_, i) => { const f = party?.seats[i]; if (f && !f.me) return { name: f.name, look: f.look, npc: new FriendSwim(), ph: i, was: 'block', wake: 0 }; const n: SwimNpc | null = i === ME ? null : npcs.pop()!; return { name: n?.name ?? (save.nick || '나'), id: n?.id, look: n?.look ?? myLook(), npc: n && new NpcSwim(n, st, party ? [] : R.recent, rnd), ph: i, was: 'block', wake: 0 }; });
+  const drops = new Drops(), lit = { L: 0, R: 0 }, taps = { touch: 0, key: 0 }, said = new Set<string>(), hist: [number, Kind][] = [], setLen = 1 + (party?.rnd(9) ?? Math.random)() * 1.1;
   let phase: 'mark' | 'set' | 'swim' | 'end' | 'result' = 'mark', clock = 0, pt = 0, t = 0, scale = 1, freeze = 0, shake = 0, cam = 0, side = .4, early = false;
   let big = '제자리에', word = '', wordAt = -9, judge = '', jc = INK, next: Side | null = null, strokes = 0, pop = 0, ring = 0, combo = 0, level = 0, demo = 0, beatAt = 0;
   let say = '', sayT = -9, place = 8, close: { d: number; n: string } | null = null, snap = false, shot: HTMLCanvasElement | null = null, photo = false, wait = 2.4, res: Result | null = null, resAt = 0, ready = '', wall = 0;
   let SH = 0, top0 = 0, laneH = 0, ppm = 60, dir = 1;
+  const isNpc = (l: Lane) => l.npc instanceof NpcSwim || (l.npc instanceof FriendSwim && l.npc.auto);
+  /* ----- 친구들과: 소식을 듣고, 0.1초마다 내 자리를 알린다 ----- */
+  let sent = { t: 0, x: 0, v: 0 }, ready2 = !party?.back, settled = false; const newsOf = (n: News) => ({ t: n.t, x: clamp(n.value, 0, DIST), v: clamp(Number(n.more[0]) || 0, 0, 6), s: STATES[Number(n.more[1])] ?? 'swim', tired: n.more[2] === '1' });
+  if (party) {
+    const hear = (id: string, n: News) => { const f = lanes[party.seats.findIndex(s => s?.id === id)]?.npc; if (f instanceof FriendSwim) f.push(newsOf(n), n.fin); }; party.news.forEach((n, id) => hear(id, n)); party.onNews = hear;
+    if (party.back) void party.past().then(all => { const b = Object.values(all).find(x => x.length > 4); if (b) { sent = { t: Number(b[1]), x: Number(b[0]), v: Number(b[3]) || 0 }; if (b[2] === '1') mine.resumeAt(DIST, sent.t, sent.t); } if (body.fin === null) regain(); }).catch(() => {}).finally(() => { ready2 = true; });
+  }
+  /** 화면을 껐다 켰거나 새로 고쳤을 때 */
+  function regain() { const n = { ...sent, s: 'swim' as State, tired: false }, now = party!.t; if (now - sent.t < TAKE) { mine.resumeAt(sent.x, now, null); return; } const x = carry(n, now); mine.resumeAt(x, now, x >= DIST ? Number(carryFin(n).toFixed(3)) : null); big = ''; }
+  function report(end: boolean) { if (!party || !ready2 || (body.fin !== null && !end)) return; if (!end && t - sent.t < (body.v > .1 ? .1 : .5)) return; if (!end) sent = { t, x: body.pos, v: body.v }; party.tell(body.pos, end ? body.fin! : t, end, body.v.toFixed(2), STATES.indexOf(body.state), t - body.tired < 1.8 ? 1 : 0); }
   const posOf = (l: Lane) => l.npc ? l.npc.pos : body.pos, stateOf = (l: Lane) => l.npc ? l.npc.state : body.state, vOf = (l: Lane) => l.npc ? l.npc.v : body.v;
   const world = (p: number) => p <= POOL ? p : DIST - p, tell = (s: string, c = INK) => { judge = s; jc = c; };
   const talk = (s: string) => { say = s; sayT = clock; }, once = (k: string, c: boolean, s: () => string) => { if (!said.has(k) && c) { said.add(k); talk(s()); } };
@@ -72,6 +83,7 @@ function swim(leave: () => void, again: () => void): Game {
   /* ----- 진행 ----- */
   function update(dt: number) {
     clock += dt; pt += dt; pop = max(0, pop - dt * 4); ring = max(0, ring - dt * 2.6); shake = max(0, shake - dt); drops.step(dt);
+    if (party) { const now = party.t; if (phase === 'mark') pt = now + setLen + 3.7; else if (phase === 'set') pt = now + setLen; if (phase === 'result') { t = now; for (const l of lanes) { l.npc?.step(t, dt); l.ph += dt * 9; } } }
     if (phase === 'result') { if (clock - resAt > 4) { claps(0); roar(.1); } return; }
     if (phase === 'mark') { // 조작판이 스스로 눌리며 두 가지 조작을 보여 준다: 번갈아 젓기, 신호가 뜨면 함께
       prepareSome(); prepareSome(); const n = floor((pt - .4) / .32); if (n >= demo && n < 5) { demo = n + 1; const l = n % 2 === 0; lit[l ? 'L' : 'R'] = clock + .16; sfx.tick(l); tell('번갈아 저어요'); }
@@ -80,9 +92,11 @@ function swim(leave: () => void, again: () => void): Game {
     }
     if (phase === 'set') { if (pt > setLen) { phase = 'swim'; pt = 0; big = '탕!'; sfx.gun(); buzz(60); shake = .15; roar(.5); if (!early) tell('뛰어요!', CORAL); } return; }
     if (freeze > 0) { freeze -= dt; return; }
-    for (let left = dt * scale; left > 1e-6;) { const h = min(left, 1 / 120); left -= h; t += h; mine.step(h, t); }
+    if (party && body.fin === null && party.t - t > TAKE) { if (ready2 && t > 0) regain(); t = party.t; }
+    for (let left = party ? party.t - t : dt * scale; left > 1e-6;) { const h = min(left, 1 / 120); left -= h; t += h; mine.step(h, t); }
+    report(false);
     lanes.forEach((l, i) => {
-      l.npc?.step(t); const s = stateOf(l), v = vOf(l), me = i === ME, h = laneH * SIZE;
+      l.npc?.step(t, dt); const s = stateOf(l), v = vOf(l), me = i === ME, h = laneH * SIZE;
       l.ph += l.npc ? (s === 'swim' ? v * 2.9 : 9) * dt * scale : s === 'swim' ? clamp((strokes * PI - l.ph) * 9, 0, 22) * dt * scale : 9 * dt * scale;
       if (!l.npc && s !== 'swim') strokes = Math.ceil(l.ph / PI);
       if (s === 'dive') l.wake = clock; else if (l.wake && l.was === 'dive') { const x = middle(l, i, h) + h * .3; if (x > -60 && x < view.W + 60) splash(x, ly(i), me ? 26 : 9, me ? 1.3 : .9); if (me) { sfx.splash(1); shake = .1; } }
@@ -99,7 +113,7 @@ function swim(leave: () => void, again: () => void): Game {
       if (p > .84 && clock > beatAt) { beatAt = clock + .5; sfx.heart(); }
       if (early && t > mine.hold && body.state === 'block') tell('지금 뛰어요!', CORAL); chatter();
       if (body.fin !== null) finish(); else if (t > LIMIT) { phase = 'end'; pt = 0; wait = .2; }
-    } else if (phase === 'end') { if (pt > .8) scale = 1; if (pt > wait) { if (close && !photo) { photo = true; big = ''; wait += 2.2; sfx.ready(); } else results(); } }
+    } else if (phase === 'end') { if (pt > .8) { scale = 1; if (party && !settled) settle(); } if (pt > wait) { if (close && !photo) { photo = true; big = ''; wait += 2.2; sfx.ready(); } else results(); } }
     if (say && clock - sayT > 2.2) say = '';
   }
   function chatter() {
@@ -112,23 +126,31 @@ function swim(leave: () => void, again: () => void): Game {
     once('back', body.pos > POOL + 4, () => (save.nick || '나') + ' 선수, 돌아오면서 ' + rank() + '등!'); once('last', body.pos > 43, () => '손끝 터치만 남았습니다!');
   }
   const rank = () => 1 + lanes.filter(l => l.npc && l.npc.pos > body.pos).length;
-  const table = () => lanes.map(l => ({ l, t: l.npc ? l.npc.fin : body.fin ?? Infinity })).sort((a, b) => a.t - b.t);
+  const table = () => lanes.map(l => ({ l, t: (l.npc ? l.npc.fin : body.fin) ?? Infinity })).sort((a, b) => a.t - b.t);
   function finish() {
-    phase = 'end'; pt = 0; body.fin = Number(body.fin!.toFixed(3)); const my = body.fin, T = table(); place = T.findIndex(x => !x.l.npc) + 1; big = place + '등!'; next = null; buzz(80); shake = .15; scale = calm ? 1 : .25;
-    tell('터치!', CORAL); talk(place === 1 ? '가장 먼저 터치했습니다!' : '터치! 끝까지 잘 헤엄쳤습니다!'); claps(1); roar(.9); sfx.splash(1); if (place === 1) { sfx.win(); drops.paper(SH); } else sfx.done();
-    for (const x of T) if (x.l.npc) { const d = abs(x.t - my); if (d < .12 && (!close || d < close.d)) close = { d, n: x.l.name }; } snap = !!close;
+    phase = 'end'; pt = 0; body.fin = Number(body.fin!.toFixed(3)); next = null; tell('터치!', CORAL);
+    if (party) { report(true); wait = 3; big = '터치!'; buzz(80); shake = .15; claps(1); roar(.9); sfx.splash(1); sfx.cheer(1); return; } settle(); // 거의 함께 들어온 친구의 기록이 올 때까지 잠깐 기다린다
   }
+  function settle() {
+    settled = true; const my = body.fin!, T = table(); place = T.findIndex(x => !x.l.npc) + 1; big = place + '등!'; if (!party) { buzz(80); shake = .15; scale = calm ? 1 : .25; claps(1); roar(.9); sfx.splash(1); }
+    talk(place === 1 ? '가장 먼저 터치했습니다!' : '터치! 끝까지 잘 헤엄쳤습니다!'); if (place === 1) { sfx.win(); drops.paper(SH); } else sfx.done();
+    if (!party) for (const x of T) if (x.l.npc) { const d = abs(x.t - my); if (d < .12 && (!close || d < close.d)) close = { d, n: x.l.name }; } snap = !!close;
+  }
+  const rows = () => table().map(x => ({ name: x.l.name, look: x.l.look, me: !x.l.npc, npc: isNpc(x.l), out: !isFinite(x.t), score: isFinite(x.t) ? x.t.toFixed(2) + '초' : party && x.l.npc && t < LIMIT ? '헤엄치는 중' : '기록 없음' }));
+  /** 늦게 들어오는 친구까지 순위에 바로 보여 준다 */
+  function live() { if (!party || !res) return; res.rows = rows(); res.place = res.rows.findIndex(r => r.me) + 1; res.title = `${party.group ? party.group + ' ' : ''}${res.place}등, ${body.fin === null ? '기록 없음' : body.fin.toFixed(2) + '초'}`; }
   function results() {
     const T = table(), my = body.fin, by = taps.touch >= taps.key ? 'touch' : 'key', notes: string[] = []; place = T.findIndex(x => !x.l.npc) + 1;
     if (my !== null) {
       const old = R.best[by]; if (old === null) { notes.push('첫 기록이 생겼어요!'); R.best[by] = my; } else if (my < old - .004) { notes.push(`내 기록 깨기 메달! ${(old - my).toFixed(2)}초 빨라졌어요.`); R.best[by] = my; } else notes.push(`내 최고 기록은 ${old.toFixed(2)}초.`);
       R.recent = [...R.recent, my].slice(-5);
     }
-    if (place === 1 && !R.badges.includes(st)) { R.badges.push(st); notes.unshift(S.badge + ' 뱃지를 땄어요!'); }
+    if (party) { if (place > 1) notes.push(mine.missed ? '물방울이 뜨면 두 버튼을 함께 눌러요.' : '똑같은 박자로 저으면 더 빨라요.'); }
+    else if (place === 1 && !R.badges.includes(st)) { R.badges.push(st); notes.unshift(S.badge + ' 뱃지를 땄어요!'); }
     else if (place > 1) notes.push(mine.missed ? '물방울이 뜨면 두 버튼을 함께 눌러요.' : ready === 'late' ? '벽에 닿기 전에 두 버튼을 함께 눌러요.' : ready === 'early' ? '벽에 조금 더 가까이 가서 턴해 보세요.' : mine.beat.q < .6 ? '빨리보다 똑같은 박자로 저어 보세요.' : '젓는 박자가 고르게 이어졌어요.');
-    const up = place <= 3 && my !== null && st < 2 ? st + 1 : st; resAt = clock; phase = 'result'; big = ''; roar(.25);
-    res = { title: `${S.name} ${place}등, ${my === null ? '기록 없음' : my.toFixed(2) + '초'}`, notes, place, next: up !== st ? SWIM_STAGES[up].name + '으로!' : '한 판 더!', age: 0, clock: 0, kit: 'swim', rows: T.map(x => ({ name: x.l.name, look: x.l.look, me: !x.l.npc, npc: !!x.l.npc, out: !isFinite(x.t), score: isFinite(x.t) ? x.t.toFixed(2) + '초' : '기록 없음' })) };
-    R.stage = up; store();
+    const up = !party && place <= 3 && my !== null && st < 2 ? st + 1 : st; resAt = clock; phase = 'result'; big = ''; roar(.25);
+    res = { title: `${S.name} ${place}등, ${my === null ? '기록 없음' : my.toFixed(2) + '초'}`, notes, place, next: up !== st ? SWIM_STAGES[up].name + '으로!' : '한 판 더!', age: 0, clock: 0, kit: 'swim', party, rows: rows() };
+    if (!party) R.stage = up; store(); party?.done();
   }
 
   /* ----- 그리기 ----- */
@@ -219,7 +241,7 @@ function swim(leave: () => void, again: () => void): Game {
   let shape = '';
   function draw(a: Area) {
     const { W, H, D } = view; SH = a.SH; if (phase === 'result') SH += a.PAD; top0 = SH * .3; laneH = SH * .68 / 8; ppm = max(W / 11.5, SH * .13);
-    if (phase === 'result') { side = .5; cam = 6; ppm = W / 14; pool(a); res!.age = clock - resAt; res!.clock = clock; podium(res!, leave, again); drops.draw(true); return; }
+    if (phase === 'result') { side = .5; cam = 6; ppm = W / 14; pool(a); live(); res!.age = clock - resAt; res!.clock = clock; podium(res!, leave, again); drops.draw(true); return; }
     const id = [W, H, D].map(n => n.toFixed(2)).join(); if (id !== shape) { shape = id; 
       prepareList(lanes.flatMap((l, i) => { const d = fine(i), one = (p: Pose, ph: number, f: Face = 'go'): [Look, Pose, number, Face, number] => [l.look, p, ph, f, d]; return [one('stand', 0), one('set', 0), one('tuck', 0), ...[0, 1, 2, 3].map(k => one('glide', slowly(k * PI / 2 + .01))), ...Array.from({ length: 16 }, (_, k) => one('swim', (k + .5) / 16 * PI * 2))]; }).reverse(), laneH * SIZE, 'swim'); }
     dir = body.pos > POOL || (body.pos === POOL && body.state === 'glide') ? -1 : 1; const aim = W > H ? .42 : .68, was = lx(0, ME); side += ((dir > 0 ? aim : 1 - aim) - side) * .05; const target = world(body.pos) + (body.state === 'block' ? .9 : 0); cam += (target - cam) * (phase === 'mark' ? 1 : .16); drops.shift(lx(0, ME) - was);
@@ -228,8 +250,8 @@ function swim(leave: () => void, again: () => void): Game {
     pool(a); lanes.forEach(swimmer); drops.draw(false);
     if (snap) { snap = false; const c = document.createElement('canvas'); c.width = 840; c.height = 420; const sw = min(W, laneH * 14), sh = min(SH, sw / 2); c.getContext('2d')!.drawImage(cv, clamp(lx(0, ME) - sw * .3, 0, W - sw) * D, clamp(ly(ME) - sh * .55, 0, SH - sh) * D, sw * D, sh * D, 0, 0, 840, 420); shot = c; }
     g.restore();
-    const land = W > H, fs = clamp(laneH * .56, 11, land ? 22 : 14), right = dir < 0; lanes.forEach((l, i) => { const y = top0 + (i + .5) * laneH, w = fs * (land ? 5.4 : 4.4), x = right ? W - view.r - w : view.l; box(right ? x : -12, y - laneH * .4, w + 12 + (right ? 0 : view.l), laneH * .8, 9, i === ME ? SUN : 'rgba(255,255,255,.88)'); text(i + 1 + ' ' + l.name, x + 7, y, fs, INK, 'left', 0, fs * (i === ME ? 4.8 : 3.6)); if (l.npc && land) text('NPC', x + w - 6, y, fs * .55, '#7d90b8', 'right'); });
-    topBar(t.toFixed(2), phase === 'swim' ? rank() + '등' : phase === 'end' ? place + '등' : '50m', lanes.map((l, i) => ({ p: posOf(l) / DIST, c: l.look.shirt, me: i === ME })), [.5, 1], say);
+    const land = W > H, fs = clamp(laneH * .56, 11, land ? 22 : 14), right = dir < 0; lanes.forEach((l, i) => { const y = top0 + (i + .5) * laneH, w = fs * (land ? 5.4 : 4.4), x = right ? W - view.r - w : view.l; box(right ? x : -12, y - laneH * .4, w + 12 + (right ? 0 : view.l), laneH * .8, 9, i === ME ? SUN : 'rgba(255,255,255,.88)'); text(i + 1 + ' ' + l.name, x + 7, y, fs, INK, 'left', 0, fs * (i === ME ? 4.8 : 3.6)); if (isNpc(l) && land) text('NPC', x + w - 6, y, fs * .55, '#7d90b8', 'right'); });
+    topBar(t.toFixed(2), phase === 'swim' ? rank() + '등' : phase === 'end' && (!party || settled) ? place + '등' : party?.group || '50m', lanes.map((l, i) => ({ p: posOf(l) / DIST, c: l.look.shirt, me: i === ME })), [.5, 1], say);
     const z = clock - wordAt; if (z < 1 && phase !== 'end') { const k = z < .18 && !calm ? .5 + z / .18 * .65 : 1 + max(0, .15 - (z - .18)), px = clamp(W * .055, 28, 64) * k, x = W * (W > H ? (dir > 0 ? .74 : .28) : .5), y = SH * (W > H ? .42 : .29) - z * 10, w = width(word, px) + px, bad = word === '쿵!' || word === '부정 출발!'; g.globalAlpha = clamp((1 - z) * 4, 0, 1); box(x - w / 2, y - px * .8, w, px * 1.6, px, bad ? '#7d90b8' : TRACK, 5); text(word, x, y + 1, px, '#fff', 'center'); g.globalAlpha = 1; }
     if (big) text(big, W * (W > H ? .68 : .5), SH * (W > H ? .44 : .24), clamp(W * .11, 50, 120), '#fff', 'center', 14);
     const both = phase === 'swim' ? mine.cue !== null || (mine.near !== null && mine.near < NEAR) || body.state === 'bump' : phase === 'mark' && pt > 2.2, go = phase === 'swim' && body.state === 'block' && t > mine.hold;
@@ -241,4 +263,4 @@ function swim(leave: () => void, again: () => void): Game {
 }
 
 const look = (id: string) => SWIMMERS.find(n => n.id === id)!.look;
-export const SWIM: Sport = { id: 'swim', name: '수영 50m', ask: '누구랑 헤엄칠래?', colors: ['#a8ecff', '#38b6ea'], kit: 'swim', pose: 'swim', rivals: [['jelly', 'duck'], ['dolphin', 'frog'], ['champ']].map(a => a.map(look)), make: swim };
+export const SWIM: Sport = { id: 'swim', name: '수영 50m', ask: '누구랑 헤엄칠래?', colors: ['#a8ecff', '#38b6ea'], kit: 'swim', pose: 'swim', rivals: [['jelly', 'duck'], ['dolphin', 'frog'], ['champ']].map(a => a.map(look)), make: swim, board: { full: DIST, text: n => n.fin ? n.t.toFixed(2) + '초' : floor(n.value) + 'm', order: raceOrder } };

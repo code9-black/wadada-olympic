@@ -88,6 +88,11 @@ export class Swimmer {
   }
   /** 벽까지 남은 거리. 벽 앞이 아니면 null */
   get near(): number | null { const b = this.body, left = (b.pos >= POOL ? DIST : POOL) - b.pos; return (b.state === 'swim' || b.state === 'glide') && left <= 5 ? left : null; }
+  /** 화면이 멈춰 있던 동안 NPC가 대신 간 자리에서 이어 헤엄친다 */
+  resumeAt(x: number, t: number, fin: number | null) {
+    const b = this.body; if (fin !== null) { b.pos = DIST; b.v = 0; b.fin = fin; b.state = 'done'; return; } if (x <= b.pos) return;
+    b.pos = x; b.v = 1.4; b.state = 'swim'; b.since = t; if (x >= POOL) b.turn ??= 'late'; this.cue = null; while (this.next < BREATHS.length && x >= BREATHS[this.next]) this.next++;
+  }
   step(dt: number, t: number) {
     const b = this.body;
     if (this.next < BREATHS.length && b.pos >= BREATHS[this.next]) { this.next++; this.cue = t; }
@@ -143,5 +148,31 @@ export class NpcSwim {
   step(t: number) {
     const f = Math.max(0, t * HZ), i = Math.min(this.log.length - 1, f | 0), a = this.log[i], b = this.log[Math.min(this.log.length - 1, i + 1)];
     this.pos = a.x + (b.x - a.x) * Math.min(1, f - i); this.v = a.v; this.state = a.s; this.tired = a.tired;
+  }
+}
+
+/* ===== 함께하기 ===== */
+/** 소식에 상태를 숫자로 적는 순서 */
+export const STATES: State[] = ['block', 'dive', 'glide', 'swim', 'flip', 'bump', 'reach', 'done'];
+export interface SwimNews { t: number; x: number; v: number; s: State; tired: boolean }
+const AHEAD = .7, PACE = 1.55;
+export const TAKE = 2.5; // 이만큼 소식이 없으면 NPC가 이어 헤엄친다
+/** 끊긴 자리를 NPC가 이어 헤엄친 곳. 마지막 소식만으로 정해져서 모든 기기에서 같다 */
+export function carry(n: SwimNews, t: number) { return Math.min(DIST - .3, n.x + n.v * AHEAD) + PACE * Math.max(0, t - n.t - TAKE); }
+export const carryFin = (n: SwimNews) => n.t + TAKE + (DIST - Math.min(DIST - .3, n.x + n.v * AHEAD)) / PACE;
+/** 다른 기기에서 헤엄치는 친구 */
+export class FriendSwim {
+  pos = 0; v = 0; state: State = 'block'; tired = false; fin: number | null = null; auto = false; private last: SwimNews = { t: 0, x: 0, v: 0, s: 'block', tired: false }; private done = false;
+  push(n: SwimNews, fin: boolean) {
+    if (this.done) return; if (fin) { this.done = true; this.auto = false; this.fin = n.t; return; } if (n.t < this.last.t) return; this.last = n;
+    if (this.fin !== null) { this.fin = null; this.pos = n.x; }
+  }
+  step(t: number, dt = 1 / 60) {
+    const l = this.last, age = t - l.t; if (!this.done) { this.auto = age > TAKE; if (this.auto && t >= carryFin(l)) this.fin = carryFin(l); }
+    if (this.fin !== null) { this.pos += (DIST - this.pos) * Math.min(1, dt * 14); if (DIST - this.pos < .05 || t - this.fin > .4) { this.pos = DIST; this.state = 'done'; } this.v = 0; return; }
+    // 벽을 도는 동안에는 벽을 넘겨짚지 않는다
+    const wall = l.x < POOL ? POOL : DIST, aim = this.auto ? carry(l, t) : Math.min(wall - .02, l.x + l.v * clamp(age, 0, AHEAD)), v = this.auto ? PACE : age < AHEAD ? l.v : 0;
+    this.v += (v - this.v) * Math.min(1, dt * 10); const next = this.pos + v * dt; this.pos = Math.max(this.pos, Math.min(DIST - .1, next + (Math.max(aim, this.pos) - next) * Math.min(1, dt * 7)));
+    this.state = this.auto ? 'swim' : l.s; this.tired = l.tired && !this.auto;
   }
 }

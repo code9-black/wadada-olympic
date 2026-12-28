@@ -1,11 +1,11 @@
 /* 친구들과 만나는 화면들: 방 만들기, 번호로 들어가기, 대기실 */
-import { RULE, clamp } from './rules.ts';
+import { clamp } from './rules.ts';
 import { SHIRTS, INK, type Look } from './athlete.ts';
 import { save } from './save.ts';
 import { sfx } from './sound.ts';
 import { g, view, text, width, box, athlete, button, tap, SUN } from './screen.ts';
 import { CORAL, SKY, pill, roomSky, round, shade, type Home } from './home.ts';
-import { net, NetError, MOST, type Profile, type Trouble } from './net.ts';
+import { net, gameOf, NetError, MOST, type Profile, type Trouble } from './net.ts';
 import qrcode from 'qrcode-generator';
 
 const { min, max, ceil } = Math;
@@ -45,7 +45,7 @@ function cover(h: Home) {
   const w = min(480, W - 28), hh = 236, x = W / 2 - w / 2, y = H / 2 - hh / 2, [a, b] = WHY[trouble!], stuck = trouble !== 'empty' && trouble !== 'full';
   box(x, y, w, hh, 30, '#fff', 6); text(a, W / 2, y + 48, 27, INK, 'center', 0, w - 36); text(b, W / 2, y + 86, 20, '#6b7ba6', 'center', 0, w - 36);
   const bw = (w - 54) / 2; button(stuck ? '다시 해 보기' : '알겠어!', x + 18, y + hh - 92, stuck ? bw : w - 36, 68, () => { const again = retry; trouble = null; if (stuck) again(); }, { px: 21, big: !stuck, fill: stuck ? '#eaf3fd' : SUN });
-  if (stuck) button('혼자 달리기!', x + 36 + bw, y + hh - 92, bw, 68, () => { trouble = null; h.go('pick'); }, { px: 23, big: true, fill: CORAL.fill, col: '#fff' });
+  if (stuck) button('혼자 하기!', x + 36 + bw, y + hh - 92, bw, 68, () => { trouble = null; h.go('sports'); }, { px: 23, big: true, fill: CORAL.fill, col: '#fff' });
 }
 
 /* ----- 방 만들기, 들어가기 ----- */
@@ -99,7 +99,9 @@ export function drawLobby(h: Home) {
   text(invite().replace(/^https?:\/\//, '').replace(/\/?#.*/, ''), mx, py + ph - (land ? 16 : 24), 15, INK, 'center', 0, land ? pw - 18 : pw - q - 44);
   // 모인 친구들
   const gx = land ? px + pw + 14 : 14, gw = W - r - 14 - gx, gy = land ? t + 62 : py + ph + 44, foot = land ? 84 : 158, gh = H - b - foot - 14 - gy;
-  text(runners ? runners + '명 모였다!' : '달릴 친구 모여라!', land ? gx + (gw - 182) / 2 : W / 2, land ? t + 33 : gy - 20, 30, '#fff', 'center', 9, land ? gw - 200 : W - 40); // 오른쪽 위는 NPC 버튼 자리
+  const sport = h.sports.find(s => s.id === net.game), named = sport?.name ?? '', sw = land ? min(210, gw * .37) : W * .5, sx = land ? W - r - 12 - 140 - 8 - sw : W - r - 14 - sw, sy = land ? t + 10 : gy - 44;
+  text(runners ? runners + '명 모였다!' : '친구들 모여라!', land ? (gx + sx) / 2 : (14 + sx) / 2, land ? t + 33 : gy - 22, 28, '#fff', 'center', 9, sx - gx - 12); // 오른쪽은 종목과 NPC 자리
+  if (host) button(named + ' ▾', sx, sy, sw, 44, () => { sfx.tick(true); h.go('sports'); }, { px: 22, fill: SUN }); else { box(sx, sy, sw, 40, 20, '#fff', 3); text(named, sx + sw / 2, sy + 21, 22, '#ff5a4c', 'center', 0, sw - 16); }
   let cols = 1, cell = 0; for (let c = 1; c <= 11; c++) { const s = min(gw / c, gh / ceil(max(list.length, 4) / c) / 1.25); if (s > cell) { cell = s; cols = c; } } cell = min(cell, 118);
   const rows = ceil(list.length / cols), oy = gy + (gh - rows * cell * 1.25) / 2;
   list.forEach((m, i) => {
@@ -110,16 +112,16 @@ export function drawLobby(h: Home) {
     if (m.watch) { const v = width('구경', f) + f; box(x - v / 2, y - cell * .3, v, f * 1.45, f, '#5b8cff'); text('구경', x, y - cell * .3 + f * .76, f, '#fff', 'center'); }
   });
   // 아래 버튼
-  const by = H - b - foot, half = land ? gw * .27 : (gw - 10) / 2, y2 = land ? by + 6 : by, bh = land ? 62 : 54, race = net.race, on = !!race && net.now() < race.at + RULE.limit * 1000 && !net.free;
-  button(net.watch ? '구경할래' : '달릴래', gx, y2, half, bh, () => { sfx.tick(true); net.setWatch(!net.watch); }, { px: 21, sub: '누르면 바뀌어요', fill: net.watch ? '#d5e6fb' : '#fff' });
+  const by = H - b - foot, half = land ? gw * .27 : (gw - 10) / 2, y2 = land ? by + 6 : by, bh = land ? 62 : 54, race = net.race, on = !!race && net.now() < race.at + gameOf(race.g).limit * 1000 && !net.free;
+  button(net.watch ? '구경할래' : '같이 할래', gx, y2, half, bh, () => { sfx.tick(true); net.setWatch(!net.watch); }, { px: 21, sub: '누르면 바뀌어요', fill: net.watch ? '#d5e6fb' : '#fff' });
   button('꾸미기', gx + half + 10, y2, land ? half * .72 : half, bh, () => { sfx.tick(true); h.go('locker'); }, { px: 21, fill: '#fff' });
   const x3 = land ? gx + half * 1.72 + 20 : gx, w3 = gx + gw - x3, y3 = land ? by - 2 : by + 64, h3 = land ? 78 : 84;
   if (on && !race!.tracks.some(k => k.includes(net.id))) pill('구경하기!', x3 + 4, y3, w3 - 8, h3, () => net.onRace(race!), { main: true, t: ck, ...SKY });
-  else if (host && !on) pill(runners ? '출발!' : '달릴 친구가 없어요', x3 + 4, y3, w3 - 8, h3, () => { if (runners) start(); }, { main: runners > 0, t: ck, px: runners ? undefined : 20, ...(runners ? CORAL : { fill: '#a9b8d4', edge: '#8fa0c2' }) });
-  else { box(x3, y3 + 6, w3, h3 - 10, 24, '#fff', 3); text(on ? '친구들이 아직 달리는 중!' : '방장이 곧 출발시켜요!', x3 + w3 / 2, y3 + 1 + h3 / 2, 21, INK, 'center', 0, w3 - 20); }
+  else if (host && !on) pill(runners ? '시작!' : '할 친구가 없어요', x3 + 4, y3, w3 - 8, h3, () => { if (runners) start(); }, { main: runners > 0, t: ck, px: runners ? undefined : 20, ...(runners ? CORAL : { fill: '#a9b8d4', edge: '#8fa0c2' }) });
+  else { box(x3, y3 + 6, w3, h3 - 10, 24, '#fff', 3); text(on ? '친구들이 아직 경기 중!' : '방장이 곧 시작해요!', x3 + w3 / 2, y3 + 1 + h3 / 2, 21, INK, 'center', 0, w3 - 20); }
   // NPC 실력은 방장이 고른다. 레인이 꽉 차면 NPC가 없다
-  const lw = 172, lx = W - r - 12 - lw, ly = t + 12, label = 'NPC ' + LEVEL[net.npc];
-  if (host) button(label, land ? lx : W - r - 12 - lw, ly, lw, 40, () => { sfx.tick(false); net.setNpc((net.npc + 1) % 3); }, { px: 19, fill: '#fff' }); else text(label, W - r - 20, ly + 20, 18, INK, 'right');
+  const lw = 140, lx = W - r - 12 - lw, ly = t + 12, label = 'NPC ' + LEVEL[net.npc];
+  if (host) button(label, lx, ly, lw, 40, () => { sfx.tick(false); net.setNpc((net.npc + 1) % 3); }, { px: 17, fill: '#fff' }); else text(label, W - r - 20, ly + 20, 17, INK, 'right');
   if (!net.online) { box(W / 2 - 130, H / 2 - 26, 260, 52, 26, '#fff', 5); text('다시 잇는 중이에요…', W / 2, H / 2, 21, '#ff5a4c', 'center'); }
   if (list.length >= MOST) text('방이 꽉 찼어요', land ? gx + gw / 2 : W / 2, gy + 4, 16, '#fff', 'center', 5);
 }

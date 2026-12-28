@@ -8,7 +8,9 @@ import { cv, g, view, quality, mount, fit, text, width, box, path, athlete, butt
 import { dash, drum, drawTitle, drawSports, drawPick, drawLocker, type Home } from './home.ts';
 import { SPORTS, sportOf } from './sports.ts';
 import type { Game } from './play.ts';
-import { net, type Start } from './net.ts';
+import { gameOf, net, type Start } from './net.ts';
+import { Party } from './party.ts';
+import { watch as watching } from './watch.ts';
 import { back, digit, drawFriends, drawJoin, drawLobby, invited, lookOf, profile, start } from './room.ts';
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -84,9 +86,15 @@ function play() {
 /* ----- 친구와 함께 달리기 ----- */
 /* 출발 신호를 받았다. 내 조에서 달리고, 구경하기로 했으면 1조를 본다 */
 function called(r: Start) {
-  if (net.now() > r.at + RULE.limit * 1000) return; // 이미 끝난 경기
+  if (net.now() > r.at + gameOf(r.g).limit * 1000) return; // 이미 끝난 경기
   const track = r.tracks.findIndex(t => t.includes(net.id));
+  if (r.g !== 'run') { if (track >= 0 ? (net.mine?.done ?? 0) < r.n : net.watch || mode === 'lobby') together(r, Math.max(0, track), track < 0); return; }
   if (track >= 0) callUp(r, track, false); else if (net.watch) callUp(r, 0, true); // 도중에 들어온 친구는 대기실에서 기다린다
+}
+/* 100m가 아닌 종목을 친구들과 한다 */
+function together(r: Start, track: number, look: boolean) {
+  const s = SPORTS.find(k => k.id === r.g); if (!s?.make || !s.board) return; const p = new Party(r, track, look), leave = () => { net.unfollow(); home.go('lobby'); };
+  unlock(save.sound); wipe = clock; mode = 'event'; downs.clear(); eaten = false; music(false); claps(0); nick.hidden = true; nick.blur(); parts = []; ui.big = ''; layout(); E = look ? watching(p, s, leave) : s.make(leave, leave, p); layout();
 }
 function callUp(race: Start, track: number, watch: boolean) {
   const rnd = seeded(race.seed + track * 7919), setLen = 1 + seeded(race.seed)() * 1.1, npc = shuffle(lineup(race.st), rnd), mine = new LocalRunner(), ids = race.tracks[track], late = net.now() - race.at, run: Runner[] = ids.map((id, i) => {
@@ -174,7 +182,7 @@ addEventListener('keydown', e => {
   if (mode === 'join') { digit(e.key, home); return; }
   const s = KEYS[e.code]; if (!s || e.repeat) return;
   if (mode === 'title') dash(); else if (mode === 'pick') { const r = rec(save.sport); r.stage = clamp(r.stage + (s === 'L' ? -1 : 1), 0, 2); store(); sfx.tick(s === 'L'); }
-  else if (mode === 'sports') { save.sport = SPORTS[clamp(SPORTS.indexOf(sportOf(save.sport)) + (s === 'L' ? -1 : 1), 0, SPORTS.length - 1)].id; store(); sfx.tick(s === 'L'); }
+  else if (mode === 'sports' && !net.inside) { save.sport = SPORTS[clamp(SPORTS.indexOf(sportOf(save.sport)) + (s === 'L' ? -1 : 1), 0, SPORTS.length - 1)].id; store(); sfx.tick(s === 'L'); }
 });
 // 달리는 동안에는 화면의 왼쪽 절반, 오른쪽 절반이 모두 버튼이다
 cv.addEventListener('pointerdown', e => { if (mode === 'race' && !R.live?.watch) press(e.clientX < innerWidth / 2 ? 'L' : 'R', e.timeStamp, 'touch'); else if (mode === 'event' && E?.playing) { const s = e.clientX < innerWidth / 2 ? 'L' : 'R'; downs.set('p' + e.pointerId, s); E.press(s, (e.timeStamp - prev) / 1000, 'touch'); eaten = true; } else { eaten = false; hold({ x: e.clientX / view.Z, y: e.clientY / view.Z }); } });
@@ -438,14 +446,14 @@ function drawResult() {
 }
 /* ----- 처음 화면들 사이 오가기 ----- */
 let wipe = -9; // 화면이 바뀔 때 색 띠가 휙 지나간다
-const social = () => mode === 'friends' || mode === 'join' || mode === 'lobby';
+const social = () => mode === 'friends' || mode === 'join' || mode === 'lobby' || net.inside;
 const hall = () => { if (mode === 'race' || mode === 'result' || mode === 'event') return; roar(social() ? 0 : .08); claps(0); music(true, social()); };
 const wake = () => { unlock(save.sound); hall(); };
 let after: 'title' | 'friends' | 'join' | 'lobby' = 'title'; // 꾸미기를 마치면 돌아갈 곳
 const FUN = ['번개토끼', '씩씩한곰', '날쌘여우', '웃는고래', '용감한콩', '쌩쌩거북', '통통감자', '반짝별', '와다닭', '빠른만두'];
 const home: Home = {
   clock: 0, crowd: [], full: document.fullscreenEnabled ? () => void full() : null, friends: () => home.go('friends'),
-  sports: SPORTS, get sport() { return sportOf(save.sport); }, choose(id) { save.sport = id; store(); },
+  sports: SPORTS, get room() { return net.inside; }, get sport() { return sportOf(net.inside ? net.game : save.sport); }, choose(id) { if (net.inside) net.setGame(id); else { save.sport = id; store(); } },
   sound() { save.sound = !save.sound; store(); unlock(save.sound); setOn(save.sound); },
   done() { home.go(after); },
   go(to) {

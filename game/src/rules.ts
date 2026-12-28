@@ -155,6 +155,11 @@ export function makeTracks(ids: string[], rnd = Math.random): string[][] {
   return tracks.map(t => { const lanes = Array<string>(8).fill(''); t.forEach((id, i) => { lanes[[4, 3, 5, 6, 2, 7, 1, 0][i]] = id; }); return lanes; });
 }
 
+/* 둘씩 짝을 짓는다. 혼자 남으면 빈칸('')이고 NPC와 겨룬다 */
+export function makePairs(ids: string[], rnd = Math.random): string[][] {
+  const l = shuffle([...ids], rnd), out: string[][] = []; for (let i = 0; i < l.length; i += 2) out.push([l[i], l[i + 1] ?? '']); return out;
+}
+
 export interface Sample { t: number; x: number; v: number }
 const AHEAD = .8, PACE = 5.1, EASE = .9; // 소식이 늦어도 이만큼은 달리던 속도로 이어 준다 / NPC가 이어 달리는 속도
 export const TAKE = 2.5; // 이만큼 소식이 없으면 NPC가 이어 달린다
