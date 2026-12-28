@@ -1,0 +1,30 @@
+/* 철봉 모의 경기: 때를 맞추면 점수가 오르고 마구 누르면 못 이기는지, 아무것도 안 눌러도 끝나는지, 단계별 난이도가 맞는지 본다 */
+import { Routine, barLineup, npcScore, BAR_STAGES } from '../src/bar-rules.ts';
+import type { Side } from '../src/rules.ts';
+const N = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(6.2832 * Math.random());
+interface Kid { sd: number; bias?: number; wrong?: number; skip?: number; both?: number; mash?: number }
+const bad = (s: string) => { console.log('실패:', s); process.exitCode = 1; };
+let len = 0, pumps = 0, clean = 0;
+function play(k: Kid) {
+  const r = new Routine(); let plan: { n: unknown; e: number; side: Side | 'B'; skip: boolean } | null = null, next = .2, s = 0; const later: [number, Side][] = [];
+  for (let i = 0; i < 120 * 90 && r.phase !== 'done'; i++) {
+    r.step(1 / 120); r.ev.length = 0;
+    if (k.mash) { while (next <= r.t) { r.tap(s++ % 2 ? 'R' : 'L'); next += (1 / k.mash) * (1 + .15 * N()); } continue; }
+    while (later.length && later[0][0] <= r.t) r.tap(later.shift()![1]);
+    const n = r.note; if (!n) continue;
+    if (plan?.n !== n) plan = { n, e: (k.bias ?? 0) + k.sd * N(), side: n.side !== 'B' && Math.random() < (k.wrong ?? 0) ? (n.side === 'L' ? 'R' : 'L') : n.side, skip: Math.random() < (k.skip ?? 0) };
+    if (!plan.skip && -r.eta(n) >= plan.e) { plan.skip = true; if (plan.side !== 'B') r.tap(plan.side); else { r.tap('L'); if (Math.random() < (k.both ?? 1)) later.push([r.t + .03, 'R']); } }
+  }
+  if (r.phase !== 'done') bad('안 끝남'); len = r.t; pumps = r.pumps.length; clean = r.clean.filter(Boolean).length; return r.total;
+}
+const people: [string, Kid][] = [['완벽', { sd: 0 }], ['잘하는 아이', { sd: .05 }], ['보통 아이', { sd: .085, wrong: .04 }], ['서툰 아이', { sd: .13, wrong: .1, skip: .08, both: .7 }], ['늘 조금 늦음', { sd: .06, bias: .07 }], ['안 누름', { sd: 0, skip: 1 }], ['막 5번', { sd: 0, mash: 5 }], ['막 9번', { sd: 0, mash: 9 }], ['막 14번', { sd: 0, mash: 14 }]];
+const got: Record<string, number> = {};
+for (const [n, k] of people) {
+  let sum = 0, L = 0, P = 0, C = 0; const M = 300, all: number[] = []; for (let i = 0; i < M; i++) { const x = play(k); all.push(x); sum += x; L += len; P += pumps; C += clean; } got[n] = sum / M;
+  const odds = BAR_STAGES.map((_, s) => { let w = 0, p = 0; for (const x of all) { const b = barLineup(s).filter(o => npcScore(o, s, []) > x).length; if (!b) w++; if (b < 3) p++; } return `${w / M * 100 | 0}%/${p / M * 100 | 0}%`; });
+  console.log(n, got[n].toFixed(2) + '점', (L / M).toFixed(1) + '초', '흔들기', (P / M).toFixed(1), '깨끗한 기술', (C / M).toFixed(1), '1등/3등안', odds.join('  '));
+}
+if (got['완벽'] < 9.9) bad('완벽한 연기가 10점이 아님');
+for (const [a, b] of [['완벽', '잘하는 아이'], ['잘하는 아이', '보통 아이'], ['보통 아이', '서툰 아이'], ['서툰 아이', '안 누름'], ['서툰 아이', '막 5번'], ['서툰 아이', '막 9번'], ['서툰 아이', '막 14번']]) if (got[a] <= got[b]) bad(`${a}이(가) ${b}보다 낮음`);
+/* 기술의 버튼 순서에는 늘 왼쪽과 오른쪽이 다 나온다 */
+for (let i = 0; i < 500; i++) { const r = new Routine(); while (r.phase === 'swing') r.step(1 / 60); for (const k of [0, 1, 2]) if (new Set(r.notes.filter(n => n.k === k).map(n => n.side)).size < 2) { bad('한쪽 버튼만 나옴'); i = 999; break; } }
