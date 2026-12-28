@@ -169,7 +169,7 @@
         },
         "best": {
           "$sport": {
-            ".validate": "$sport.matches(/^(run|swim|archery|bar|jump|javelin|fence|tkd)$/)",
+            ".validate": "$sport.matches(/^(run|swim|archery|bar|jump|javelin|fence|tkd|omok)$/)",
             "$id": {
               ".write": "newData.exists() && root.child('classes/' + $c + '/kids/' + $id).exists() && newData.child('at').val() === now && (!data.exists() || ($sport.matches(/^(run|swim)$/) ? newData.child('v').val() < data.child('v').val() : newData.child('v').val() > data.child('v').val()))",
               ".validate": "newData.hasChildren(['v','at'])",
