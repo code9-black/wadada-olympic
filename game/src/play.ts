@@ -19,6 +19,10 @@ export interface Game {
   press(side: Side, late: number, by: 'touch' | 'key'): void;
   /** 버튼에서 손을 떼는 순간. '꾹 누르기'가 있는 종목만 만든다. ok가 false면 뗀 것이 아니라 끊긴 것(알림 창, 화면 전환) */
   release?(side: Side, late: number, ok: boolean): void;
+  /** 판을 직접 누르는 종목(오목). 받아 썼으면 true. 그러면 버튼은 눌리지 않는다. 좌표는 view의 W, H 기준 */
+  point?(kind: 'down' | 'move' | 'up' | 'cancel', x: number, y: number, touch: boolean): boolean;
+  /** playing이 false인 종목이 직접 쓰는 키. 받아 썼으면 true */
+  key?(code: string): boolean;
   update(dt: number): void; draw(a: Area): void;
 }
 /** 종목 고르기와 상대 고르기 화면에 보여 줄 것 */
@@ -34,6 +38,8 @@ export interface Sport {
   /** party가 있으면 친구들과 함께 하는 경기 */
   make: ((leave: () => void, again: () => void, party?: Party) => Game) | null;
   /** 구경 화면에서 소식을 보여 주는 법. 없으면 아직 혼자 하기만 되는 종목이다. order는 앞선 쪽이 음수 */
+  /** 구경 화면을 직접 그리는 종목 */
+  watch?: (p: Party, leave: () => void) => Game;
   board?: { full: number; text: (n: News) => string; order: (a: News | null, b: News | null) => number };
 }
 

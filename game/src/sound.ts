@@ -108,6 +108,8 @@ export const sfx = {
   /** 태권도: 전자호구 퍽!, 막기 탁! */
   pop(big: boolean) { tone(big ? 170 : 130, .18, .7, 'sine', 0, 45); noise(.09, big ? 1400 : 900, .55); if (big) [784, 1175, 1568].forEach((f, i) => tone(f, .24, .14, 'sine', .06 + i * .06)); else tone(784, .2, .14, 'sine', .06); },
   block() { tone(240, .09, .4, 'triangle', 0, 120); noise(.05, 1100, .4); },
+  /** 바둑돌을 나무판에 딱! */
+  stone(white: boolean) { noise(.035, 2600, .5, 'bandpass'); tone(white ? 1250 : 1080, .05, .3, 'triangle', 0, 640); tone(white ? 240 : 205, .1, .42, 'sine', 0, 110); },
   tick(left: boolean) { tone(left ? 520 : 660, .07, .2, 'triangle'); },
   ready() { tone(440, .18, .25, 'triangle'); },
   heart() { tone(70, .12, .5, 'sine', 0, 45); tone(60, .12, .35, 'sine', .14, 40); },

@@ -9,7 +9,8 @@ export const duelMark = (stage: number, score: number) => (stage * 100) + Math.m
 export const RULES: Record<string, Rule> = {
   run: { low: true, text: v => v.toFixed(2) + '초' }, swim: { low: true, text: v => v.toFixed(2) + '초' },
   archery: { text: v => v + '점' }, bar: { text: v => v.toFixed(2) + '점' }, jump: { text: v => v.toFixed(2) + 'm' }, javelin: { text: v => v.toFixed(2) + 'm' },
-  fence: { text: v => `${STAGE[v / 100 | 0]} ${v % 100}점 차` }, tkd: { text: v => `${STAGE[v / 100 | 0]} ${v % 100}점` }
+  fence: { text: v => `${STAGE[v / 100 | 0]} ${v % 100}점 차` }, tkd: { text: v => `${STAGE[v / 100 | 0]} ${v % 100}점` },
+  omok: { text: v => `${STAGE[v / 100 | 0]} ${100 - v % 100}수 승리` }
 };
 export const better = (sport: string, a: number, b: number) => RULES[sport].low ? a < b : a > b;
 /** 화면에 보이는 자리까지만 남겨서, 같아 보이는 기록은 정말 같다 */

@@ -73,7 +73,7 @@ export const klass = {
   /** 명단에서 자기를 골랐다. 선생님이 별명만 넣어 두었고 아직 캐릭터를 만든 적이 없으면(모습이 세 자리) true */
   pick(k: Kid): boolean {
     klass.making = false; my.kid = { id: k.id, at: k.at }; klass.guest = false; keep(); use(slotOf(k.id, k.at)); save.nick = k.name; save.look = readLook(k.look);
-    for (const [s, l] of Object.entries(klass.board.best)) { const b = l.find(x => x.id === k.id); if (b && s !== 'fence' && s !== 'tkd') { const r = rec(s); r.best.touch ??= b.v; r.best.key ??= b.v; } } // 다른 기기에서 세운 기록도 내 최고 기록이다
+    for (const [s, l] of Object.entries(klass.board.best)) { const b = l.find(x => x.id === k.id); if (b && s !== 'fence' && s !== 'tkd' && s !== 'omok') { const r = rec(s); r.best.touch ??= b.v; r.best.key ??= b.v; } } // 다른 기기에서 세운 기록도 내 최고 기록이다
     store(); return k.look.length < 7;
   },
   asGuest() { klass.making = false; my.kid = null; klass.guest = true; keep(); use(''); },

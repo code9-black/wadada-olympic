@@ -19,7 +19,7 @@ export type Profile = Looks & { name: string };
 /** at은 총소리가 나는 서버 시각, tracks는 조마다 여덟 레인의 참가자 번호('' = NPC) */
 export interface Start { n: number; at: number; seed: number; st: number; tracks: string[][]; /** 종목 */ g: string }
 /** 함께 할 수 있는 종목. 순서가 곧 번호라서 뒤에만 더한다. limit은 출발 신호부터 모두 끝났다고 보는 시간(초) */
-export const GAMES: { id: string; limit: number; pair?: boolean }[] = [{ id: 'run', limit: RULE.limit }, { id: 'swim', limit: 75 }, { id: 'archery', limit: 75 }, { id: 'bar', limit: 45 }, { id: 'jump', limit: 95 }, { id: 'javelin', limit: 95 }, { id: 'fence', limit: 110, pair: true }, { id: 'tkd', limit: 80, pair: true }];
+export const GAMES: { id: string; limit: number; pair?: boolean }[] = [{ id: 'run', limit: RULE.limit }, { id: 'swim', limit: 75 }, { id: 'archery', limit: 75 }, { id: 'bar', limit: 45 }, { id: 'jump', limit: 95 }, { id: 'javelin', limit: 95 }, { id: 'fence', limit: 110, pair: true }, { id: 'tkd', limit: 80, pair: true }, { id: 'omok', limit: 900, pair: true }];
 export const gameOf = (id: string) => GAMES.find(k => k.id === id) ?? GAMES[0];
 /* 방장이 고른 종목과 NPC 실력을 숫자 하나로 적는다. 데이터베이스가 0에서 2 사이의 숫자만 받기 때문이다. 가까운 정수가 실력, 벗어난 만큼이 종목 */
 const pack = (st: number, g: string) => { const k = Math.max(0, GAMES.findIndex(x => x.id === g)) / 100; return st === 2 ? 2 - k : st + k; };

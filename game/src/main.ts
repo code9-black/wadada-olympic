@@ -99,7 +99,7 @@ function together(r: Start, track: number, look: boolean) {
   unlock(save.sound); wipe = clock; mode = 'event'; downs.clear(); eaten = false; music(false); claps(0); nick.hidden = true; nick.blur(); parts = []; ui.big = ''; layout(); 
   const need: Record<string, number> = { archery: 38, bar: 38, jump: 38, javelin: 38, ...(p.seats.includes(null) && { fence: 95, tkd: 58 }) }; // 친구와 겨루던 중이면 경기가 되살아난다
   if (p.back && p.limit - p.t < (need[r.g] ?? 0)) { p.done(); leave(); return; } // 새로 고침하고 돌아왔는데 처음부터 다시 하기에는 늦었다
-  E = look ? watching(p, s, leave) : s.make(leave, leave, p); layout();
+  E = look ? (s.watch ?? ((q: Party, out: () => void) => watching(q, s, out)))(p, leave) : s.make(leave, leave, p); layout();
 }
 function callUp(race: Start, track: number, watch: boolean) {
   const rnd = seeded(race.seed + track * 7919), setLen = 1 + seeded(race.seed)() * 1.1, npc = shuffle(lineup(race.st), rnd), mine = new LocalRunner(), ids = race.tracks[track], late = net.now() - race.at, run: Runner[] = ids.map((id, i) => {
@@ -182,6 +182,7 @@ addEventListener('blur', letGo);
 addEventListener('keydown', e => {
   if (mode === 'race') { const s = KEYS[e.code]; if (s) { e.preventDefault(); if (!e.repeat) press(s, e.timeStamp, 'key'); } return; }
   if (mode === 'event' && E?.playing) { const s = KEYS[e.code]; if (s) { e.preventDefault(); if (!e.repeat) { downs.set(e.code, s); E.press(s, (e.timeStamp - prev) / 1000, 'key'); } } return; }
+  if (mode === 'event' && E?.key && !typing()) { if (E.key(e.code)) { e.preventDefault(); wake(); return; } }
   if (e.target === nick) { if (e.key === 'Enter' && !e.isComposing) nick.blur(); return; } if (typing()) return;
   wake(); if (e.key === 'Enter' && !e.repeat) enter(); else if (e.key === 'Escape' && mode !== 'title') { if (net.inside) back(home); else menu(); }
   if (mode === 'join') { digit(e.key, home); return; } if (mode === 'code') { classDigit(e.key, home); return; }
@@ -190,8 +191,11 @@ addEventListener('keydown', e => {
   else if (mode === 'sports' && !net.inside) { save.sport = SPORTS[clamp(SPORTS.indexOf(sportOf(save.sport)) + (s === 'L' ? -1 : 1), 0, SPORTS.length - 1)].id; store(); sfx.tick(s === 'L'); }
 });
 // 달리는 동안에는 화면의 왼쪽 절반, 오른쪽 절반이 모두 버튼이다
-cv.addEventListener('pointerdown', e => { if (mode === 'race' && !R.live?.watch) press(e.clientX < innerWidth / 2 ? 'L' : 'R', e.timeStamp, 'touch'); else if (mode === 'event' && E?.playing) { const s = e.clientX < innerWidth / 2 ? 'L' : 'R'; downs.set('p' + e.pointerId, s); E.press(s, (e.timeStamp - prev) / 1000, 'touch'); eaten = true; } else { eaten = false; hold({ x: e.clientX / view.Z, y: e.clientY / view.Z }); } });
-for (const n of ['pointerup', 'pointercancel'] as const) addEventListener(n, e => { hold(null); lift('p' + e.pointerId, e.timeStamp, n === 'pointerup'); });
+cv.addEventListener('pointerdown', e => { if (mode === 'race' && !R.live?.watch) press(e.clientX < innerWidth / 2 ? 'L' : 'R', e.timeStamp, 'touch'); else if (mode === 'event' && E?.playing) { const s = e.clientX < innerWidth / 2 ? 'L' : 'R'; downs.set('p' + e.pointerId, s); E.press(s, (e.timeStamp - prev) / 1000, 'touch'); eaten = true; } else {
+  const x = e.clientX / view.Z, y = e.clientY / view.Z; if (mode === 'event' && E?.point && finger === null && E.point('down', x, y, e.pointerType !== 'mouse')) { finger = e.pointerId; eaten = true; wake(); } else if (finger === null) { eaten = false; hold({ x, y }); } } });
+let finger: number | null = null; // 판을 누르고 있는 손가락. 다른 손가락은 못 본 척한다
+addEventListener('pointermove', e => { if (e.pointerId === finger && mode === 'event') E?.point?.('move', e.clientX / view.Z, e.clientY / view.Z, e.pointerType !== 'mouse'); });
+for (const n of ['pointerup', 'pointercancel'] as const) addEventListener(n, e => { hold(null); if (e.pointerId === finger) { finger = null; if (mode === 'event') E?.point?.(n === 'pointerup' ? 'up' : 'cancel', e.clientX / view.Z, e.clientY / view.Z, e.pointerType !== 'mouse'); } lift('p' + e.pointerId, e.timeStamp, n === 'pointerup'); });
 let eaten = false; // 경기 중에 눌렀다가 시상식에서 뗀 손가락은 버튼을 누른 것이 아니다
 cv.addEventListener('click', e => { if (mode === 'event' && (E?.playing || eaten)) { eaten = false; return; } if (mode !== 'race' || R.live?.watch) { wake(); nick.blur(); const x = e.clientX / view.Z, y = e.clientY / view.Z; if (!click(x, y) && mode === 'title') dash(x, y); } });
 cv.addEventListener('touchstart', e => { if (mode === 'race' && !R.live?.watch && e.cancelable) e.preventDefault(); if (mode === 'event' && E?.playing && e.cancelable) e.preventDefault(); }, { passive: false });
