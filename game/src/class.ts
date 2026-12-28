@@ -1,0 +1,131 @@
+/* 우리 반: 명단과 최고 기록을 기기 사이에 모은다. 화면은 모른다.
+   반 번호를 아는 사람은 명단과 기록을 보고, 새 친구를 더하고, 자기 기록을 낼 수 있다.
+   별명을 고치거나 확인하고, 기록을 지우는 일은 선생님 열쇠가 있어야 하고, 그것은 데이터베이스 규칙이 지킨다 */
+import { type Unsubscribe, get, onValue, ref, serverTimestamp, set, update } from 'firebase/database';
+import { net, server, within, NetError, type Trouble } from './net.ts';
+import { better, freeIds, praise, tidy, type Board, type Kid } from './class-rules.ts';
+import { anyLook, packLook, readLook } from './look.ts';
+import { rec, save, store, use } from './save.ts';
+
+const KEY = 'wadada.class';
+interface Kept { code: string; kid: { id: string; at: number } | null; keys: Record<string, string>; /** 마지막으로 본 판. 인터넷이 막혀도 보여 준다 */ board: Board | null; /** 아직 보내지 못한 기록 */ wait: { code: string; id: string; at: number; sport: string; v: number }[] }
+const my: Kept = { code: '', kid: null, keys: {}, board: null, wait: [] };
+try { Object.assign(my, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* 처음 상태로 시작 */ }
+const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(my)); } catch { /* 저장 없이 계속 */ } };
+const NONE: Board = { kids: [], best: {} };
+const letters = 'abcdefghjkmnpqrstuvwxyz23456789', slotOf = (id: string, at: number) => `${my.code}.${id}.${at}`;
+const root = (path = '') => ref(server(), path || undefined), here = (path: string) => `classes/${my.code}/${path}`;
+let off: Unsubscribe | null = null, live = false, turn = 0;
+
+/** 서버의 판을 읽는다. 이상한 값은 버린다 */
+function read(v: { kids?: Record<string, { n: string; l: string; ok: boolean; c: number }>; best?: Record<string, Record<string, { v: number; at: number }>> }): Board {
+  const kids: Kid[] = Object.entries(v.kids ?? {}).filter(([, k]) => k).map(([id, k]) => ({ id, name: String(k.n), look: String(k.l), ok: k.ok === true, at: Number(k.c) })).sort((a, b) => Number(a.id) - Number(b.id)), best: Board['best'] = {};
+  for (const [s, m] of Object.entries(v.best ?? {})) best[s] = Object.entries(m).filter(([, x]) => x && isFinite(x.v)).map(([id, x]) => ({ id, v: Number(x.v), at: Number(x.at) }));
+  return { kids, best };
+}
+const fail = (e: unknown): NetError => e instanceof NetError ? e : new NetError(/permission/i.test(String(e)) ? 'closed' : 'offline');
+
+export const klass = {
+  /** 서버와 이어져 지금 판을 보고 있는지 */
+  get live() { return live; }, get code() { return my.code; }, get on() { return my.code !== ''; }, get board() { return my.board ?? NONE; }, /** 한 번이라도 판을 읽었는지 */ get known() { return my.board !== null; },
+  get teacher() { return !!my.keys[my.code]; }, get key() { return my.keys[my.code] ?? ''; },
+  get kid(): Kid | null { const k = my.kid; return k ? klass.board.kids.find(x => x.id === k.id && x.at === k.at) ?? null : null; },
+  /** 이번에는 손님으로 하는 중 */
+  guest: false, /** 처음 온 아이가 별명과 캐릭터를 만드는 중 */ making: false, trouble: null as Trouble | null,
+  /** 하기 전에 누구인지 물어야 하는지 */
+  get ask() { return klass.on && !my.kid && !klass.guest; },
+
+  /** 켤 때, 그리고 반에 들어간 뒤에 부른다. 실패해도 게임은 그대로 된다 */
+  async open() {
+    if (!my.code) return; const t = ++turn; klass.trouble = null; off?.(); off = null; live = false;
+    try {
+      await net.connect(); if (t !== turn) return;
+      await new Promise<void>((ok, no) => {
+        const slow = setTimeout(() => no(new NetError('offline')), 9000);
+        off = onValue(root(`classes/${my.code}`), s => {
+          clearTimeout(slow); if (t !== turn) return; const v = s.val(); if (!v?.made) { live = false; no(new NetError('empty')); klass.trouble = 'empty'; return; }
+          live = true; klass.trouble = null; my.board = read(v); keep(); const k = klass.kid; if (k && save.nick !== k.name) { save.nick = k.name; store(); } flush(); ok();
+        }, e => { clearTimeout(slow); live = false; no(fail(e)); });
+      });
+    } catch (e) { if (t === turn) klass.trouble = fail(e).kind; throw fail(e); }
+  },
+  /** 반 번호로 들어간다. 없는 반이면 원래대로 돌아간다 */
+  async join(code: string, key?: string) {
+    const was = { code: my.code, kid: my.kid, board: my.board }; if (code !== my.code) { my.code = code; my.kid = null; my.board = null; } klass.guest = false;
+    try { await klass.open(); if (key) { my.keys[code] = key; try { await admin({}); } catch (e) { delete my.keys[code]; throw e; } } if (code !== was.code) use(''); keep(); }
+    catch (e) { if (code !== was.code) { Object.assign(my, was); turn++; off?.(); off = null; live = false; void klass.open().catch(() => {}); } keep(); throw fail(e); }
+  },
+  /** 새 반을 만들고 이 기기를 선생님 기기로 삼는다 */
+  async create() {
+    await net.connect(); const pick = (n: number, s: string) => Array.from(crypto.getRandomValues(new Uint32Array(n)), x => s[x % s.length]).join('');
+    for (let i = 0; i < 6; i++) {
+      const code = String(1 + Math.floor(Math.random() * 9)) + pick(7, '0123456789'), key = pick(20, letters);
+      try { if ((await within(get(root(`classes/${code}/made`)), 9000, 'offline')).exists()) continue; await within(update(root(), { [`keys/${code}`]: key, [`admin/${code}/${key}/at`]: serverTimestamp(), [`classes/${code}/made`]: serverTimestamp() }), 9000, 'offline'); }
+      catch (e) { throw fail(e); }
+      my.keys[code] = key; await klass.join(code); return;
+    }
+    throw new NetError('full');
+  },
+  /** 이 기기를 반에서 뺀다. 서버의 반은 그대로다 */
+  quit() { turn++; off?.(); off = null; live = false; my.code = ''; my.kid = null; my.board = null; klass.guest = false; klass.trouble = null; use(''); keep(); },
+
+  /* ----- 아이 ----- */
+  /** 명단에서 자기를 골랐다. 선생님이 별명만 넣어 두었고 아직 캐릭터를 만든 적이 없으면(모습이 세 자리) true */
+  pick(k: Kid): boolean {
+    klass.making = false; my.kid = { id: k.id, at: k.at }; klass.guest = false; keep(); use(slotOf(k.id, k.at)); save.nick = k.name; save.look = readLook(k.look);
+    for (const [s, l] of Object.entries(klass.board.best)) { const b = l.find(x => x.id === k.id); if (b && s !== 'fence' && s !== 'tkd') { const r = rec(s); r.best.touch ??= b.v; r.best.key ??= b.v; } } // 다른 기기에서 세운 기록도 내 최고 기록이다
+    store(); return k.look.length < 7;
+  },
+  asGuest() { klass.making = false; my.kid = null; klass.guest = true; keep(); use(''); },
+  /** 다른 아이가 하려고 한다 */
+  letGo() { klass.making = false; my.kid = null; klass.guest = false; keep(); use(''); },
+  /** 처음 온 아이가 별명과 모습을 만들 빈 자리 */
+  blank() { klass.making = true; my.kid = null; klass.guest = true; use('new', true); save.nick = ''; save.look = { ...anyLook(), acc: 0, shoe: 0, tall: 1, build: 1 }; },
+  /** 만든 별명과 모습으로 명단에 들어간다. 여럿이 한꺼번에 와도 번호가 겹치지 않게 막히면 다음 번호로 다시 한다 */
+  async enroll() {
+    const name = save.nick, l = { ...save.look }; if (!live) throw new NetError('offline');
+    for (let i = 0; i < 8; i++) {
+      const ids = freeIds(klass.board, 1 + i * 3); if (!ids.length) throw new NetError('full'); const id = ids[Math.random() * ids.length | 0];
+      try { await within(set(root(here('kids/' + id)), { n: name, l: packLook(l), ok: false, c: serverTimestamp() }), 9000, 'offline'); } catch (e) { if (fail(e).kind === 'closed') continue; throw fail(e); }
+      const at = Number((await within(get(root(here(`kids/${id}/c`))), 9000, 'offline')).val()); klass.pick({ id, name, look: packLook(l), ok: false, at }); return;
+    }
+    throw new NetError('full');
+  },
+  /** 꾸미기를 마쳤다. 별명은 선생님이 확인하기 전까지만 아이가 바꿀 수 있다 */
+  dress() {
+    const k = klass.kid; if (!k || !live) return; const l = packLook(save.look);
+    if (!k.ok && save.nick && save.nick !== k.name) void set(root(here('kids/' + k.id)), { n: save.nick, l, ok: false, c: k.at }).catch(() => {}); else if (l !== k.look) void set(root(here(`kids/${k.id}/l`)), l).catch(() => {});
+  },
+  /** 경기가 끝났다. 우리 반 순위에 대해 해 줄 말이 있으면 돌려준다 */
+  record(sport: string, value: number): string | null {
+    const k = klass.kid; if (!k || !isFinite(value) || value <= 0) return null; const v = tidy(value), word = praise(klass.board, sport, k.id, v); if (!word) return null;
+    const old = my.wait.find(w => w.code === my.code && w.id === k.id && w.at === k.at && w.sport === sport); if (old) { if (!better(sport, v, old.v)) return null; old.v = v; } else my.wait.push({ code: my.code, id: k.id, at: k.at, sport, v }); keep(); flush(); return word;
+  },
+
+  /* ----- 선생님 ----- */
+  add(names: string[]) { const ids = freeIds(klass.board, names.length), p: Record<string, unknown> = {}; ids.forEach((id, i) => { p['kids/' + id] = { n: names[i], l: packLook({ ...anyLook(), acc: 0 }).slice(0, 3), ok: true, c: serverTimestamp() }; }); return admin(p); },
+  rename(id: string, name: string) { return admin({ [`kids/${id}/n`]: name, [`kids/${id}/ok`]: true }); },
+  approveAll() { return admin(Object.fromEntries(klass.board.kids.filter(k => !k.ok).map(k => [`kids/${k.id}/ok`, true]))); },
+  remove(id: string) { return admin({ [`kids/${id}`]: null, ...Object.fromEntries(Object.keys(klass.board.best).map(s => [`best/${s}/${id}`, null])) }); },
+  wipe(sport: string, id: string) { return admin({ [`best/${sport}/${id}`]: null }); },
+  /** 명단은 두고 기록만 모두 지운다 */
+  wipeAll() { return admin({ best: null }); },
+  async destroy() { await admin({ '': null }); delete my.keys[my.code]; klass.quit(); }
+};
+/* 선생님 열쇠를 함께 보내야 서버가 받아 준다. 열쇠가 맞는지는 데이터베이스 규칙이 본다 */
+async function admin(patch: Record<string, unknown>) {
+  const p: Record<string, unknown> = { [`admin/${my.code}/${klass.key}/at`]: serverTimestamp() }; for (const [k, v] of Object.entries(patch)) p[k ? here(k) : `classes/${my.code}`] = v;
+  try { await within(update(root(), p), 9000, 'offline'); } catch (e) { throw fail(e); }
+}
+let sending = false;
+/* 밀린 기록을 보낸다. 서버의 기록보다 낫지 않거나 명단에서 빠진 아이의 것은 버린다 */
+function flush() {
+  if (!live || sending || !my.wait.length) return; const b = klass.board;
+  my.wait = my.wait.filter(w => w.code !== my.code || (b.kids.some(k => k.id === w.id && k.at === w.at) && !(b.best[w.sport] ?? []).some(x => x.id === w.id && !better(w.sport, w.v, x.v)))); const w = my.wait.find(x => x.code === my.code); keep(); if (!w) return; sending = true;
+  const v = w.v; void set(root(here(`best/${w.sport}/${w.id}`)), { v, at: serverTimestamp() }).then(() => true, () => false).then(() => { sending = false; if (w.v === v) my.wait = my.wait.filter(x => x !== w); keep(); flush(); });
+}
+if (my.kid) use(slotOf(my.kid.id, my.kid.at));
+/** 주소로 들어왔을 때: #teacher=번호-열쇠, #class=번호. 방 QR에 반 번호가 붙어 있으면 아직 반이 없는 기기만 들어간다 */
+export function classLink(): { code: string; key?: string } | null {
+  const h = location.hash, t = h.match(/teacher=(\d{8})-([a-z0-9]{20})/), c = h.match(/class=(\d{8})(?!\d)/); if (t) return { code: t[1], key: t[2] }; if (c && !(h.includes('room=') && my.code)) return { code: c[1] }; return null;
+}

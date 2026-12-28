@@ -3,6 +3,8 @@ import { clamp, type Side } from './rules.ts';
 import { INK, type Face, type Look, type Pose, type Sport as Kit } from './athlete.ts';
 import { rec, save, store, myLook } from './save.ts';
 import { sfx, roar, claps } from './sound.ts';
+import { klass } from './class.ts';
+import { duelMark } from './class-rules.ts';
 import { prepareList, prepareSome, stamp } from './sprite.ts';
 import { g, view, text, width, box, path, SUN, PAPER, TRACK } from './screen.ts';
 import { Drops, buzz, calm, podium, type Area, type Result } from './play.ts';
@@ -77,6 +79,7 @@ export class Duel {
     const R = rec(id), st = R.stage, by = this.taps.touch >= this.taps.key ? 'touch' : 'key', old = R.best[by], notes: string[] = [], S = stages[st];
     if (won && !R.badges.includes(st)) { R.badges.push(st); notes.push(S.badge + ' 뱃지를 땄어요!'); }
     if (value <= 0) { /* 이긴 적이 없으면 남길 기록이 없다 */ } else if (old === null) { notes.push('첫 기록이 생겼어요!'); R.best[by] = value; } else if (value > old) { notes.push(`내 기록 깨기 메달! ${unit} ${value}점.`); R.best[by] = value; } else notes.push(`내 최고 기록은 ${unit} ${old}점.`);
+    const word = won ? klass.record(id, duelMark(st, id === 'fence' ? score[0] - score[1] : score[0])) : null; if (word) notes.unshift(word);
     if (!won) notes.push(tips[st]); R.recent = [...R.recent, score[0] - score[1]].slice(-5); const up = won && st < 2 ? st + 1 : st;
     const rows = [{ name: this.me.name, look: this.me.look, me: true, score: score[0] + '점' }, { name: this.foe.name, look: this.foe.look, npc: true, score: score[1] + '점' }]; if (!won) rows.reverse();
     this.res = { title: `${S.name} ${won ? '승리' : '도전'}! ${score[0]} 대 ${score[1]}`, notes, rows, place: won ? 1 : 2, next: up !== st ? stages[up].name + '으로!' : '한 판 더!', age: 0, clock: 0, kit: this.kit }; R.stage = up; store(); this.resAt = this.clock; roar(.25);

@@ -6,7 +6,7 @@
     "dev": "rsbuild dev",
     "build": "rsbuild build",
     "check": "tsc --noEmit",
-    "test": "node --experimental-strip-types test/balance.ts && node --experimental-strip-types test/friends.ts && node --experimental-strip-types test/swim.ts && node --experimental-strip-types test/archery.ts && node --experimental-strip-types test/bar.ts && node --experimental-strip-types test/field.ts && node --experimental-strip-types test/duel.ts && node --experimental-strip-types test/versus.ts"
+    "test": "node --experimental-strip-types test/balance.ts && node --experimental-strip-types test/friends.ts && node --experimental-strip-types test/swim.ts && node --experimental-strip-types test/archery.ts && node --experimental-strip-types test/bar.ts && node --experimental-strip-types test/field.ts && node --experimental-strip-types test/duel.ts && node --experimental-strip-types test/versus.ts && node --experimental-strip-types test/class.ts"
   },
   "devDependencies": {
     "@rsbuild/core": "^2.3.10",

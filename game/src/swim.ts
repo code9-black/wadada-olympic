@@ -4,6 +4,7 @@ import { BREATH_LEN, DIST, FriendSwim, STATES, TAKE, carry, carryFin, HIT, LIMIT
 import { INK, type Face, type Look, type Pose } from './athlete.ts';
 import { rec, save, store, myLook } from './save.ts';
 import { sfx, roar, claps } from './sound.ts';
+import { klass } from './class.ts';
 import { prepareList, prepareSome, stamp } from './sprite.ts';
 import { cv, g, view, text, width, box, SUN, TRACK } from './screen.ts';
 import { Drops, HEAT, bars, buzz, calm, heat, pads, podium, topBar, type Area, type Game, raceOrder, type Result, type Sport } from './play.ts';
@@ -143,7 +144,7 @@ function swim(leave: () => void, again: () => void, party?: Party): Game {
     const T = table(), my = body.fin, by = taps.touch >= taps.key ? 'touch' : 'key', notes: string[] = []; place = T.findIndex(x => !x.l.npc) + 1;
     if (my !== null) {
       const old = R.best[by]; if (old === null) { notes.push('첫 기록이 생겼어요!'); R.best[by] = my; } else if (my < old - .004) { notes.push(`내 기록 깨기 메달! ${(old - my).toFixed(2)}초 빨라졌어요.`); R.best[by] = my; } else notes.push(`내 최고 기록은 ${old.toFixed(2)}초.`);
-      R.recent = [...R.recent, my].slice(-5);
+      R.recent = [...R.recent, my].slice(-5); const word = klass.record('swim', my); if (word) notes.unshift(word);
     }
     if (party) { if (place > 1) notes.push(mine.missed ? '물방울이 뜨면 두 버튼을 함께 눌러요.' : '똑같은 박자로 저으면 더 빨라요.'); }
     else if (place === 1 && !R.badges.includes(st)) { R.badges.push(st); notes.unshift(S.badge + ' 뱃지를 땄어요!'); }

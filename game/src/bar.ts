@@ -5,6 +5,7 @@ import { AIR, BAR_STAGES, GYMNASTS, LET_GO, Routine, TRICKS, barLineup, npcScore
 import { INK, type Face, type Look, type Pose } from './athlete.ts';
 import { rec, save, store, myLook } from './save.ts';
 import { sfx, roar, claps } from './sound.ts';
+import { klass } from './class.ts';
 import { prepareList, prepareSome, stamp } from './sprite.ts';
 import { g, view, text, width, box, SUN, TRACK, BLUE } from './screen.ts';
 import { Drops, HEAT, buzz, calm, heat, pads, podium, topBar, type Area, type Game, scoreOrder, type Result, type Sport } from './play.ts';
@@ -86,7 +87,7 @@ function bar(leave: () => void, again: () => void, party?: Party): Game {
   function live() { const T = order(); res!.rows = T.map(x => ({ name: x.name, look: x.look, me: x.me, npc: x.npc, score: x.fin ? x.score.toFixed(2) + '점' : party!.wait(x.id) })); res!.place = T.findIndex(x => x.me) + 1; if (party) res!.title = `${party.group ? party.group + ' ' : ''}${res!.place}등, ${r.total.toFixed(2)}점`; }
   function results() {
     const my = r.total, by = taps.touch >= taps.key ? 'touch' : 'key', notes: string[] = [], old = R.best[by], place = order().findIndex(x => x.me) + 1;
-    if (old === null) { notes.push('첫 점수가 생겼어요!'); R.best[by] = my; } else if (my > old + .004) { notes.push(`내 기록 깨기 메달! ${(my - old).toFixed(2)}점 올랐어요.`); R.best[by] = my; } else notes.push(`내 최고 점수는 ${old.toFixed(2)}점.`);
+    if (old === null) { notes.push('첫 점수가 생겼어요!'); R.best[by] = my; } else if (my > old + .004) { notes.push(`내 기록 깨기 메달! ${(my - old).toFixed(2)}점 올랐어요.`); R.best[by] = my; } else notes.push(`내 최고 점수는 ${old.toFixed(2)}점.`); const word = klass.record('bar', my); if (word) notes.unshift(word);
     R.recent = [...R.recent, my].slice(-5); const fail = r.clean.findIndex(c => !c);
     if (!party && place === 1 && !R.badges.includes(st)) { R.badges.push(st); notes.unshift(S.badge + ' 뱃지를 땄어요!'); }
     else if (place > 1) notes.push(fail >= 0 ? `${TRICKS[fail].name}: 표시에 발이 닿을 때 눌러요.` : r.landing !== 'stick' ? '발이 매트에 닿을 때 두 버튼을 함께 눌러요.' : '딱 맞을수록 점수가 더 높아요.');

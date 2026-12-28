@@ -6,6 +6,7 @@ import { Attempt, EASY, EV, FIELD_STAGES, MAXV, NPC, TOP, ZONE, arc, bestOf, lin
 import { INK, type Face, type Look, type Pose } from './athlete.ts';
 import { rec, save, store, myLook } from './save.ts';
 import { sfx, roar, claps } from './sound.ts';
+import { klass } from './class.ts';
 import { prepareList, prepareSome } from './sprite.ts';
 import { g, view, text, width, box, athlete, SUN, TRACK, BLUE } from './screen.ts';
 import { Drops, bars, buzz, calm, pads, podium, topBar, type Area, type Game, scoreOrder, type Result, type Sport } from './play.ts';
@@ -119,7 +120,7 @@ function field(ev: Event, leave: () => void, again: () => void, party?: Party): 
   function live() { const T = order(), b = my(); res!.rows = T.map(x => ({ name: x.name, look: x.look, me: x.me, npc: x.npc, out: !x.m, score: x.fin || !party ? x.m ? m2(x.m) + 'm' : '기록 없음' : (x.m ? m2(x.m) + 'm ' : '') + party.wait(x.id) })); res!.place = T.findIndex(x => x.me) + 1; if (party) res!.title = `${party.group ? party.group + ' ' : ''}${b ? `${res!.place}등, ${m2(b)}m` : '기록 없음'}`; }
   function results() {
     const b = my(), by = taps.touch >= taps.key ? 'touch' : 'key', old = R.best[by], notes: string[] = [], place = order().findIndex(x => x.me) + 1;
-    if (b) { if (old === null) { notes.push('첫 기록이 생겼어요!'); R.best[by] = b; } else if (b > old + .004) { notes.push(`내 기록 깨기 메달! ${m2(b - old)}m 늘었어요.`); R.best[by] = b; } else notes.push(`내 최고 기록은 ${m2(old)}m.`); R.recent = [...R.recent, b].slice(-5); }
+    if (b) { if (old === null) { notes.push('첫 기록이 생겼어요!'); R.best[by] = b; } else if (b > old + .004) { notes.push(`내 기록 깨기 메달! ${m2(b - old)}m 늘었어요.`); R.best[by] = b; } else notes.push(`내 최고 기록은 ${m2(old)}m.`); R.recent = [...R.recent, b].slice(-5); const word = klass.record(ev, b); if (word) notes.unshift(word); }
     if (!party && place === 1 && b && !R.badges.includes(st)) { R.badges.push(st); notes.unshift(S.badge + ' 뱃지를 땄어요!'); } else if (place > 1) notes.push(b ? jump ? '흰 판에 바짝, 바늘은 초록에서!' : '빨간 칸 앞에서, 바늘은 초록에서!' : jump ? '흰 판을 넘기 전에 손을 떼요.' : '빨간 칸을 밟기 전에 손을 떼요.');
     const up = !party && place <= 3 && b && st < 2 ? st + 1 : st; phase = 'result'; resAt = clock; big = ''; roar(.25);
     res = { title: b ? `${S.name} ${place}등, ${m2(b)}m` : `${S.name}, 기록 없음`, notes, place, next: up !== st ? FIELD_STAGES[ev][up].name + '으로!' : '한 판 더!', age: 0, clock: 0, kit: 'track', party, rows: [] }; live(); if (!party) R.stage = up; store(); party?.done();

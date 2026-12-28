@@ -1,0 +1,37 @@
+/* 우리 반의 기록 규칙: 순위, 메달, 최고 선수. 화면도 통신도 모른다 */
+export interface Kid { id: string; name: string; look: string; /** 선생님이 확인한 별명인지 */ ok: boolean; /** 명단에 들어온 시각. 번호를 다시 쓰게 되어도 다른 아이로 알아본다 */ at: number }
+export interface Best { id: string; v: number; at: number }
+export interface Board { kids: Kid[]; best: Record<string, Best[]> }
+interface Rule { low?: boolean; text: (v: number) => string }
+const STAGE = ['예선', '준결승', '결승'];
+/** 대결 종목의 기록: 이긴 단계가 높을수록, 그다음은 점수가 클수록 좋다. 쉬운 상대로 점수를 쌓아도 결승을 이길 수 없다 */
+export const duelMark = (stage: number, score: number) => (stage * 100) + Math.max(1, Math.min(99, score));
+export const RULES: Record<string, Rule> = {
+  run: { low: true, text: v => v.toFixed(2) + '초' }, swim: { low: true, text: v => v.toFixed(2) + '초' },
+  archery: { text: v => v + '점' }, bar: { text: v => v.toFixed(2) + '점' }, jump: { text: v => v.toFixed(2) + 'm' }, javelin: { text: v => v.toFixed(2) + 'm' },
+  fence: { text: v => `${STAGE[v / 100 | 0]} ${v % 100}점 차` }, tkd: { text: v => `${STAGE[v / 100 | 0]} ${v % 100}점` }
+};
+export const better = (sport: string, a: number, b: number) => RULES[sport].low ? a < b : a > b;
+/** 화면에 보이는 자리까지만 남겨서, 같아 보이는 기록은 정말 같다 */
+export const tidy = (v: number) => Math.round(v * 100) / 100;
+/** 좋은 기록부터. 같으면 먼저 세운 아이가 앞선다 */
+export function ranks(b: Board, sport: string): Best[] {
+  const here = new Set(b.kids.map(k => k.id)); return (b.best[sport] ?? []).filter(x => here.has(x.id)).sort((p, q) => p.v === q.v ? p.at - q.at : better(sport, p.v, q.v) ? -1 : 1);
+}
+export interface Star { id: string; medals: [number, number, number] }
+/** 올림픽처럼 금메달, 은메달, 동메달 순서로 견준다. 종목마다 3등까지 메달을 준다 */
+export function stars(b: Board): Star[] {
+  const all = new Map<string, Star & { last: number }>();
+  for (const s of Object.keys(RULES)) ranks(b, s).slice(0, 3).forEach((x, i) => { const o = all.get(x.id) ?? { id: x.id, medals: [0, 0, 0], last: 0 }; o.medals[i]++; o.last = Math.max(o.last, x.at); all.set(x.id, o); });
+  return [...all.values()].sort((p, q) => q.medals[0] - p.medals[0] || q.medals[1] - p.medals[1] || q.medals[2] - p.medals[2] || p.last - q.last);
+}
+/** 새 기록을 넣었을 때 아이에게 해 줄 말. 나아지지 않았으면 null */
+export function praise(b: Board, sport: string, id: string, v: number): string | null {
+  const all = ranks(b, sport), mine = all.find(x => x.id === id); if (mine && !better(sport, v, mine.v)) return null;
+  const rest = all.filter(x => x.id !== id), place = rest.filter(x => !better(sport, v, x.v)).length + 1; if (!rest.length && !mine) return '우리 반 첫 기록이에요!'; if (place === 1) return '우리 반 신기록이에요!'; return `우리 반 ${place}등 기록이에요!`;
+}
+/** 명단에 비어 있는 번호 */
+export function freeIds(b: Board, n: number): string[] { const used = new Set(b.kids.map(k => k.id)), out: string[] = []; for (let i = 1; i < 100 && out.length < n; i++) if (!used.has(String(i))) out.push(String(i)); return out; }
+export const nameOf = (k: Kid | undefined) => !k ? '' : k.ok ? k.name : '새 친구 ' + k.id;
+/** 붙여 넣은 글에서 별명을 골라낸다. 줄바꿈, 쉼표, 탭으로 나누고 여섯 글자까지. 이미 있는 별명은 뺀다 */
+export function readNames(s: string, b: Board): string[] { const had = new Set(b.kids.map(k => k.name)), out: string[] = []; for (const w of s.split(/[\n\r\t,;，、]+/)) { const n = Array.from(w.trim()).slice(0, 6).join('').slice(0, 6); if (n && !had.has(n)) { had.add(n); out.push(n); } } return out; }

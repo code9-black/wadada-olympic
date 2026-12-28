@@ -4,6 +4,7 @@ import { ARCHERS, ARROWS, BOW_STAGES, Bow, CLOCK, FULL, MOST, RIVALS, STEP, plan
 import { INK, type Face, type Look, type Pose } from './athlete.ts';
 import { rec, save, store, myLook } from './save.ts';
 import { sfx, roar, claps } from './sound.ts';
+import { klass } from './class.ts';
 import { prepareList, prepareSome, stamp } from './sprite.ts';
 import { g, view, text, width, box, path, SUN, PAPER, TRACK, BLUE } from './screen.ts';
 import { Drops, buzz, calm, pads, podium, type Area, type Game, scoreOrder, type Result, type Sport } from './play.ts';
@@ -97,14 +98,14 @@ function archery(leave: () => void, again: () => void, party?: Party): Game {
   const order = () => [{ id: '', name: me.name, look: me.look, me: true, npc: false, fin: true, value: worth(mine) }, ...others.map(o => ({ ...o, me: false }))].sort((a, b) => b.value - a.value || Number(b.me) - Number(a.me));
   function live() { const T = order(); res!.rows = T.map(x => ({ name: x.name, look: x.look, me: x.me, npc: x.npc, score: x.fin ? floor(x.value) + '점' : (x.value ? floor(x.value) + '점 ' : '') + party!.wait(x.id) })); res!.place = T.findIndex(x => x.me) + 1; res!.title = `${party!.group ? party!.group + ' ' : ''}${res!.place}등, ${total(mine)}점`; }
   function finish() {
-    const my = total(mine), by = taps.touch >= taps.key ? 'touch' : 'key', old = R.best[by], notes: string[] = []; if (old === null) { notes.push('첫 기록이 생겼어요!'); R.best[by] = my; } else if (my > old) { notes.push(`내 기록 깨기 메달! ${my - old}점 올랐어요.`); R.best[by] = my; } else notes.push(`내 최고 기록은 ${old}점.`);
+    const my = total(mine), by = taps.touch >= taps.key ? 'touch' : 'key', old = R.best[by], notes: string[] = []; if (old === null) { notes.push('첫 기록이 생겼어요!'); R.best[by] = my; } else if (my > old) { notes.push(`내 기록 깨기 메달! ${my - old}점 올랐어요.`); R.best[by] = my; } else notes.push(`내 최고 기록은 ${old}점.`); const word = klass.record('archery', total(mine.slice(0, ARROWS))); if (word) notes.unshift(word);
     notes.push('점수가 같으면 가운데에 가까운 쪽이 앞서요.'); R.recent = [...R.recent, my].slice(-5); res = { title: '', notes, rows: [], place: 1, next: '', age: 0, clock: 0, kit: 'archery', party }; live(); store();
   }
   const over = (won: boolean) => {
     phase = 'end'; pt = 0; n--; say = ''; tip = ''; mood = won ? 'joy' : 'ouch'; foeMood = won ? 'ouch' : 'joy'; shout(won ? '이겼다!' : '아깝다!', won ? TRACK : SOFT); claps(1); roar(.8); if (won) { sfx.win(); drops.paper(SH); shake = .15; buzz(80); } else sfx.done();
     const my = total(mine), it = total(other), by = taps.touch >= taps.key ? 'touch' : 'key', old = R.best[by], notes: string[] = [], extra = mine.length > ARROWS;
     if (extra) notes.push(won ? '한 발 더에서 더 가까이 쐈어요!' : '한 발 더에서 아깝게 졌어요.');
-    if (old === null) { notes.push('첫 기록이 생겼어요!'); R.best[by] = my; } else if (my > old) { notes.push(`내 기록 깨기 메달! ${my - old}점 올랐어요.`); R.best[by] = my; } else notes.push(`내 최고 기록은 ${old}점.`);
+    if (old === null) { notes.push('첫 기록이 생겼어요!'); R.best[by] = my; } else if (my > old) { notes.push(`내 기록 깨기 메달! ${my - old}점 올랐어요.`); R.best[by] = my; } else notes.push(`내 최고 기록은 ${old}점.`); const word = klass.record('archery', total(mine.slice(0, ARROWS))); if (word) notes.unshift(word);
     if (won && !R.badges.includes(st)) { R.badges.push(st); notes.unshift(S.badge + ' 뱃지를 땄어요!'); }
     if (!won) notes.push(st === 2 ? '깃발이 바뀌는 순간을 기다렸다가 쏴 봐요.' : '깃발이 펴진 만큼 반대쪽으로 겨눠요.');
     R.recent = [...R.recent, my].slice(-5); const up = won && st < 2 ? st + 1 : st;

@@ -2,18 +2,23 @@
    움직이지 않는 풍경은 한 장으로 그려 두고 달리는 아이들만 매번 그려서, 오래된 기기에서도 가볍다.
    아직 없는 종목이나 기능은 보여 주지 않는다 */
 import { NPCS, STAGES, clamp } from './rules.ts';
-import { ACCS, HAIRS, INK, SHIRTS } from './athlete.ts';
+import { ACCS, HAIRS, INK, SHIRTS, SHOES, type Look } from './athlete.ts';
 import { save, store, myLook, rec } from './save.ts';
 import type { Sport } from './play.ts';
 import { sfx } from './sound.ts';
-import { g, view, text, width, box, path, athlete, tap, FONT, BLUE } from './screen.ts';
+import { klass } from './class.ts';
+import { classPill } from './classroom.ts';
+import { anyLook } from './look.ts';
+import qrcode from 'qrcode-generator';
+import { g, view, text, width, box, path, athlete, button, tap, FONT, BLUE } from './screen.ts';
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const { sin, cos, PI, floor, max, min } = Math;
 const npc = (id: string) => NPCS.find(n => n.id === id)!;
 type C = CanvasRenderingContext2D;
+export type Screen = 'title' | 'sports' | 'pick' | 'locker' | 'race' | 'friends' | 'join' | 'lobby' | 'class' | 'code' | 'who' | 'best' | 'teacher';
 export interface Home {
-  clock: number; crowd: HTMLCanvasElement[]; go(to: 'title' | 'sports' | 'pick' | 'locker' | 'race' | 'friends' | 'join' | 'lobby'): void; done(): void; sound(): void; full: (() => void) | null;
+  clock: number; crowd: HTMLCanvasElement[]; go(to: Screen): void; /** 누구인지 고른 뒤에 갈 곳 */ then(): Screen; readonly mode: string; /** 별명과 캐릭터를 처음 만드는 중 */ first: boolean; /** 별명은 있고 캐릭터만 처음 만든다 */ dressUp(): void; done(): void; sound(): void; full: (() => void) | null;
   sports: Sport[]; sport: Sport; choose(id: string): void;
   /** 방 안에서 종목을 고르는 중인지 */
   room: boolean;
@@ -71,6 +76,13 @@ export function round(kind: 'back' | 'sound' | 'mute' | 'full', x: number, y: nu
 }
 function bubble(s: string, x: number, y: number, px: number) { const w = width(s, px) + px * 1.5, h = px * 1.9, bx = clamp(x - w / 2, 8, view.W - w - 8); path(bx, y - h + 3, w, h, h / 2); g.fillStyle = 'rgba(30,70,130,.17)'; g.fill(); box(bx, y - h, w, h, h / 2, '#fff'); g.beginPath(); g.moveTo(x - px * .45, y - 1); g.lineTo(x + px * .35, y - 1); g.lineTo(x, y + px * .55); g.fill(); text(s, bx + w / 2, y - h / 2 + 1, px, INK, 'center'); }
 
+/* ----- QR ----- */
+let qrOf = '', qrPic: HTMLCanvasElement | null = null;
+export function qr(url: string) { // QR은 한 번만 그려 둔다
+  if (qrOf === url) return qrPic!; const q = qrcode(0, 'M'); q.addData(url); q.make(); const n = q.getModuleCount(), c = document.createElement('canvas'), k = 8; c.width = c.height = (n + 6) * k; const p = c.getContext('2d')!;
+  p.fillStyle = '#fff'; p.fillRect(0, 0, c.width, c.height); p.fillStyle = '#000'; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) p.fillRect((x + 3) * k, (y + 3) * k, k, k); qrOf = url; return qrPic = c;
+}
+
 /* ----- 섬 운동장. 원점은 섬 가운데, 단위는 1280x640 그림 기준 ----- */
 const HOP = (rx: number, ry: number) => (c: C, y = 0) => { const r = ry * .98; c.beginPath(); c.moveTo(-rx + r, y - ry); c.arcTo(rx, y - ry, rx, y + ry, r); c.arcTo(rx, y + ry, -rx, y + ry, r); c.arcTo(-rx, y + ry, -rx, y - ry, r); c.arcTo(-rx, y - ry, rx, y - ry, r); c.closePath(); };
 function island(c: C) {
@@ -115,16 +127,22 @@ export function drawTitle(h: Home) {
   for (const w of words) { w.life -= dt; g.save(); g.globalAlpha = clamp(w.life * 3, 0, 1); g.translate(w.x, w.y - (.7 - w.life) * H * .2); g.rotate(w.r); const z = 1 + max(0, w.life - .55) * 4; g.scale(z, z); text(w.s, 0, 0, land ? H * .11 : 52, '#fff', 'center', 8); g.restore(); } words = words.filter(w => w.life > 0);
   // 버튼
   const mine = (w: number, hh: number) => (dy: number) => { const q = hh * .4; g.save(); g.beginPath(); g.arc(q + hh * .14, dy + hh / 2, q, 0, 7); g.fillStyle = '#ffe27a'; g.fill(); g.clip(); athlete(myLook(), q + hh * .08, dy + hh * 1.72, hh * 1.66, 'stand', 0, 'joy'); g.restore(); const x = q * 2 + hh * .3; text(save.nick || '내 선수', x, dy + hh / 2 + 1, clamp(hh * .4, 18, 24), INK, 'left', 0, w - x - 66); text('꾸미기', w - 14, dy + hh / 2 + 1, 15, '#ff5a4c', 'right'); };
+  // 우리 반에 들어온 기기는 여러 아이가 쓰므로, 누구인지 바꾸는 버튼과 꾸미기를 나눈다
+  const who = (x: number, y: number, w: number, hh: number) => {
+    if (!klass.on) { pill('', x, y, w, hh, () => h.go('locker'), { draw: mine(w, hh) }); return; } const w2 = clamp(w * .33, 66, 110), w1 = w - w2 - 8, q = hh * .36, f = clamp(hh * .4, 17, 23), out = klass.ask || klass.guest;
+    pill('', x, y, w1, hh, () => { klass.letGo(); h.go('who'); }, { draw: dy => { if (!out) { g.save(); g.beginPath(); g.arc(q + hh * .12, dy + hh / 2, q, 0, 7); g.fillStyle = '#ffe27a'; g.fill(); g.clip(); athlete(myLook(), q + hh * .06, dy + hh * 1.72, hh * 1.66, 'stand', 0, 'joy'); g.restore(); } const a = out ? 14 : q * 2 + hh * .24; text(klass.ask ? '나는 누구?' : klass.guest ? '손님' : save.nick, a, dy + hh / 2 + 1, f, INK, 'left', 0, w1 - a - 24); text('▾', w1 - 12, dy + hh / 2 + 1, 17, '#ff5a4c', 'right'); } });
+    pill('꾸미기', x + w1 + 8, y, w2, hh, () => h.go('locker'), { col: '#ff5a4c', px: 17 });
+  };
   if (land) {
     const x = l + 28, w = clamp(W * .245, 196, 270), f = !!h.friends, gap = 9, free = H - b - 14 - (t + px * 2.16), n = f ? 3.05 : 2.05, u = clamp((free - gap * (f ? 2 : 1)) / n, 42, 66); let y = H - b - 16 - u * n - gap * (f ? 2 : 1);
     pill(f ? '혼자하기' : '출발!', x, y, w, u * 1.15, () => h.go(h.sports.length > 1 ? 'sports' : 'pick'), { ...CORAL, main: true, t: ck, px: u * .5 }); y += u * 1.15 + gap;
     if (h.friends) { pill('함께하기', x, y, w, u, h.friends, { ...SKY, px: u * .46 }); y += u + gap; }
-    pill('', x, y, w, u * .9, () => h.go('locker'), { draw: mine(w, u * .9) });
+    who(x, y, w, u * .9);
   } else {
     const x = W * .1, w = W * .8; let y = H - b - 20 - 62 - 12 - 84 - (h.friends ? 84 : 0);
-    pill(h.friends ? '혼자하기' : '출발!', x, y, w, 84, () => h.go(h.sports.length > 1 ? 'sports' : 'pick'), { ...CORAL, main: true, t: ck, px: 36 }); y += 94; if (h.friends) { pill('함께하기', x, y, w, 74, h.friends, { ...SKY, px: 31 }); y += 84; } pill('', x, y, w, 62, () => h.go('locker'), { draw: mine(w, 62) });
+    pill(h.friends ? '혼자하기' : '출발!', x, y, w, 84, () => h.go(h.sports.length > 1 ? 'sports' : 'pick'), { ...CORAL, main: true, t: ck, px: 36 }); y += 94; if (h.friends) { pill('함께하기', x, y, w, 74, h.friends, { ...SKY, px: 31 }); y += 84; } who(x, y, w, 62);
   }
-  const top = t + 10; round(save.sound ? 'sound' : 'mute', W - r - 56 - (h.full ? 52 : 0), top, h.sound); if (h.full) round('full', W - r - 56, top, h.full);
+  const top = t + 10; round(save.sound ? 'sound' : 'mute', W - r - 56 - (h.full ? 52 : 0), top, h.sound); if (h.full) round('full', W - r - 56, top, h.full); classPill(h, W - r - 64 - (h.full ? 52 : 0), top);
 }
 
 /* ----- 종목 고르기: 종목이 늘면 카드가 줄지어 늘어난다 ----- */
@@ -172,23 +190,34 @@ export function drawPick(h: Home) {
   });
 }
 
-/* ----- 내 선수 꾸미기 ----- */
+/* ----- 내 선수 꾸미기 -----
+   처음에는 별명과 몸(성별, 머리, 키, 체형)만 고른다. 옷, 액세서리, 운동화는 나중에 '옷' 쪽에서. 모두 겉모습일 뿐 실력은 같다 */
 export interface Slot { x: number; y: number; w: number; h: number }
-let hopTill = 0;
+let hopTill = 0, tab = 0, hairSet = false;
 export function drawLocker(h: Home): Slot {
-  const { W, H, l, r, t, b } = view, land = W > H, ck = h.clock, cx = land ? l + (W - l) * .24 : W / 2, kh = land ? H * .62 : min(H * .28, 290), foot = land ? H * .8 : t + 60 + kh * 1.1;
+  const { W, H, l, r, t, b } = view, land = W > H, ck = h.clock, cx = land ? l + (W - l) * .24 : W / 2, kh = land ? H * .54 : min(H * .24, 250), foot = land ? H * .82 : t + 76 + kh * 1.12, L = save.look; if (h.first) tab = 0;
   scene('locker', c => { sky(c, CLOUDS); blot(c, cx, foot + kh * .2, kh * .55, .3, '30,90,150'); drum(cx, foot + kh * .2, kh * .42, kh * .17, '#ffc331', c); });
-  athlete(myLook(), cx, foot + kh * .03, kh, ck < hopTill ? 'cheer' : 'stand', ck * 9, 'joy'); round('back', l + 10, t + 10, h.done);
+  athlete(myLook(), cx, foot + kh * .03, kh, ck < hopTill ? 'cheer' : 'stand', ck * 9, 'joy');
+  if (h.first) { if (klass.making) round('back', l + 10, t + 10, () => { klass.letGo(); h.go('who'); }); text('내 선수 만들기', land ? cx + (klass.making ? 20 : 0) : W / 2, t + 34, 30, '#fff', 'center', 9, land ? W * .36 : W - 130); }
+  else { round('back', l + 10, t + 10, h.done); ['몸', '옷'].forEach((s, i) => button(s, l + 68 + i * 88, t + 11, 80, 44, () => { tab = i; sfx.tick(true); }, { px: 21, fill: tab === i ? '#ff6b58' : '#fff', col: tab === i ? '#fff' : INK })); }
   const m = 16, x = (land ? W * .47 : 14) + m, w = min(W - r - 14 - m - x, 460), n = 7, gap = 6, s = min(52, (w - gap * (n - 1)) / n), step = land ? min(s + 9, (H - 172) / 3) : s + 11, need = 46 + 10 + step * 3 + 58, top = land ? (H - need) / 2 : min(foot + kh * .36, H - b - need - 24);
   box(x - m, top - m + 2, w + m * 2, need + m * 2 - 4, 30, '#fff', 6);
-  const ch = () => { store(); hopTill = h.clock + .8; sfx.ding(hits++ % 24); };
-  const tiles = (row: number, count: number, now: number, set: (i: number) => void, art: (i: number, x: number, y: number) => void) => { for (let i = 0; i < count; i++) {
-    const tx = x + i * (s + gap), ty = top + 56 + row * step, on = i === now, d = tap(tx, ty, s, step, () => { set(i); ch(); }) ? 2 : 0; if (on) box(tx - 3, ty + d - 3, s + 6, s + 6, 17, '#ff6b58'); box(tx, ty + d, s, s, 14, on ? '#ffe9b0' : '#eaf3fd'); g.save(); g.clip(); art(i, tx, ty + d); g.restore(); } };
-  const face = (acc: number, hair: number, a: number, c: number) => athlete({ ...myLook(), acc, hair }, a + s * .46, c + s * (acc === 4 || acc === 6 ? 2.2 : 2.05), s * 1.82, 'stand', 0, 'joy');
-  tiles(0, HAIRS.length, save.look.hair, i => { save.look.hair = i; }, (i, a, c) => face(0, i, a, c));
-  tiles(1, SHIRTS.length, save.look.col, i => { save.look.col = i; }, (i, a, c) => { g.fillStyle = g.strokeStyle = SHIRTS[i]; const q = s / 2; g.lineWidth = 4; g.lineJoin = 'round'; g.beginPath(); for (const [p, v] of [[-.15, -.3], [-.34, -.17], [-.26, -.02], [-.18, -.05], [-.18, .3], [.18, .3], [.18, -.05], [.26, -.02], [.34, -.17], [.15, -.3], [0, -.2]]) g.lineTo(a + q + p * s, c + q + v * s); g.closePath(); g.stroke(); g.fill(); });
-  tiles(2, ACCS.length, save.look.acc, i => { save.look.acc = i; }, (i, a, c) => { if (i === 5) athlete({ ...myLook(), acc: 5 }, a + s * .62, c + s * 1.35, s * 1.55, 'stand', 0, 'joy'); else if (i) face(i, save.look.hair, a, c); else { g.strokeStyle = '#9fb0cf'; g.lineWidth = 5; g.lineCap = 'round'; g.beginPath(); g.moveTo(a + s * .34, c + s * .34); g.lineTo(a + s * .66, c + s * .66); g.moveTo(a + s * .66, c + s * .34); g.lineTo(a + s * .34, c + s * .66); g.stroke(); } });
-  const by = top + 56 + step * 3, any = () => { const pick = (k: number) => Math.random() * k | 0; Object.assign(save.look, { hair: pick(HAIRS.length), col: pick(SHIRTS.length), acc: pick(ACCS.length) }); ch(); };
+  const ch = () => { store(); hopTill = h.clock + .8; sfx.ding(hits++ % 24); }, one = min(s, step - 7);
+  const tiles = (row: number, count: number, now: number, set: (i: number) => void, art: (i: number, x: number, y: number, w: number) => void, x0 = x, tw = s) => { for (let i = 0; i < count; i++) {
+    const tx = x0 + i * (tw + gap), ty = top + 56 + row * step, on = i === now, d = tap(tx, ty, tw, step, () => { set(i); ch(); }) ? 2 : 0; if (on) box(tx - 3, ty + d - 3, tw + 6, one + 6, 17, '#ff6b58'); box(tx, ty + d, tw, one, 14, on ? '#ffe9b0' : '#eaf3fd'); g.save(); g.clip(); art(i, tx, ty + d, tw); g.restore(); } };
+  const face = (o: Partial<Look>, a: number, c: number) => athlete({ ...myLook(), acc: 0, tall: 1, ...o }, a + s * .46, c + one * (o.acc === 4 || o.acc === 6 ? 2.2 : 2.05), one * 1.82, 'stand', 0, 'joy');
+  if (tab === 0) {
+    const half = (w - gap) / 2, third = (half - 8 - gap * 2) / 3, f = min(19, one * .4);
+    tiles(0, 2, L.sex, i => { L.sex = i; if (h.first && !hairSet) L.hair = i ? 4 : 0; }, (i, a, c, tw) => { face({ girl: i === 1, hair: i ? 4 : 0 }, a + tw * .16, c); text(i ? '여자' : '남자', a + tw * .62, c + one / 2 + 1, f * 1.1, INK, 'center'); }, x, half);
+    tiles(1, HAIRS.length, L.hair, i => { L.hair = i; hairSet = true; }, (i, a, c) => face({ hair: i }, a, c));
+    const whole = (o: Partial<Look>, a: number, c: number, tw: number, k: number) => athlete({ ...myLook(), acc: 0, tall: 1, ...o }, a + tw / 2, c + one * .95, one * k, 'stand', 0, 'joy');
+    tiles(2, 3, L.tall, i => { L.tall = i; }, (i, a, c, tw) => whole({}, a, c, tw, [.52, .66, .8][i]), x, third); tiles(2, 3, L.build, i => { L.build = i; }, (i, a, c, tw) => whole({ build: i }, a, c + one * .42, tw, 1.18), x + w - third * 3 - gap * 2, third);
+  } else {
+    tiles(0, SHIRTS.length, L.col, i => { L.col = i; }, (i, a, c) => { g.fillStyle = g.strokeStyle = SHIRTS[i]; const q = s / 2; g.lineWidth = 4; g.lineJoin = 'round'; g.beginPath(); for (const [p, v] of [[-.15, -.3], [-.34, -.17], [-.26, -.02], [-.18, -.05], [-.18, .3], [.18, .3], [.18, -.05], [.26, -.02], [.34, -.17], [.15, -.3], [0, -.2]]) g.lineTo(a + q + p * one, c + one / 2 + v * one); g.closePath(); g.stroke(); g.fill(); });
+    tiles(1, ACCS.length, L.acc, i => { L.acc = i; }, (i, a, c) => { if (i === 5) athlete({ ...myLook(), acc: 5, tall: 1 }, a + s * .62, c + one * 1.35, one * 1.55, 'stand', 0, 'joy'); else if (i) face({ acc: i }, a, c); else { g.strokeStyle = '#9fb0cf'; g.lineWidth = 5; g.lineCap = 'round'; g.beginPath(); g.moveTo(a + s * .34, c + one * .34); g.lineTo(a + s * .66, c + one * .66); g.moveTo(a + s * .66, c + one * .34); g.lineTo(a + s * .34, c + one * .66); g.stroke(); } });
+    tiles(2, SHOES.length, L.shoe, i => { L.shoe = i; }, (i, a, c) => { g.save(); g.translate(a + s * .4, c + one * .5); g.scale(one * 4.6, one * 4.6); g.beginPath(); g.moveTo(-.045, -.03); g.quadraticCurveTo(0, -.045, .03, -.028); g.quadraticCurveTo(.06, -.008, .098, .002); g.quadraticCurveTo(.118, .016, .108, .036); g.lineTo(-.05, .036); g.quadraticCurveTo(-.062, 0, -.045, -.03); g.closePath(); g.lineWidth = .012; g.lineJoin = 'round'; g.strokeStyle = '#8fa3c8'; g.stroke(); g.fillStyle = SHOES[i]; g.fill(); g.lineCap = 'round'; g.lineWidth = .014; g.strokeStyle = '#ff7a5c'; g.beginPath(); g.moveTo(-.046, .031); g.lineTo(.102, .031); g.stroke(); g.restore(); });
+  }
+  const by = top + 56 + step * 3, any = () => { const o = anyLook(); Object.assign(L, tab ? { col: o.col, acc: o.acc, shoe: o.shoe } : { hair: o.hair, tall: o.tall, build: o.build }); hairSet = true; ch(); };
   pill('아무거나!', x, by, w * .43, 56, any, { ...SKY, px: 22 }); pill('좋았어!', x + w * .43 + 10, by, w * .57 - 10, 56, h.done, { ...CORAL, main: true, t: ck, px: 25 });
-  return { x, y: top, w, h: 46 };
+  const k = klass.kid; if (k?.ok) { box(x, top, w, 46, 23, '#eaf3fd'); text(k.name, x + w / 2, top + 24, 21, INK, 'center'); } return { x, y: top, w, h: k?.ok ? 0 : 46 };
 }

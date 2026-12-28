@@ -1,18 +1,17 @@
 /* 친구들과 만나는 화면들: 방 만들기, 번호로 들어가기, 대기실 */
 import { clamp } from './rules.ts';
-import { SHIRTS, INK, type Look } from './athlete.ts';
-import { save } from './save.ts';
+import { INK } from './athlete.ts';
+import { look, save } from './save.ts';
 import { sfx } from './sound.ts';
 import { g, view, text, width, box, athlete, button, tap, SUN } from './screen.ts';
-import { CORAL, SKY, pill, roomSky, round, shade, type Home } from './home.ts';
+import { CORAL, SKY, pill, qr, roomSky, round, shade, type Home } from './home.ts';
 import { net, gameOf, NetError, MOST, type Profile, type Trouble } from './net.ts';
-import qrcode from 'qrcode-generator';
+import { klass } from './class.ts';
 
 const { min, max, ceil } = Math;
 /** 출발 신호를 보내고 총소리가 날 때까지(초). 늦게 받는 기기도 '제자리에'부터 볼 수 있는 시간 */
 export const LEAD = 6;
-const SKINS = ['#f7cfa5', '#f3c092', '#e9b98a'];
-export const lookOf = (m: { hair: number; col: number; acc: number }): Look => ({ hair: m.hair % 6, hairC: '#3b2a20', shirt: SHIRTS[m.col % 6], skin: SKINS[0], acc: m.acc % 7 });
+export const lookOf = look;
 export const profile = (): Profile => ({ name: save.nick, ...save.look });
 export const start = () => { sfx.ready(); net.start(LEAD); };
 
@@ -20,8 +19,10 @@ let typed = '', busy = '', trouble: Trouble | null = null, retry: () => void = (
 /** 주소에 방 번호가 있으면(QR로 들어왔으면) 번호를 채워 둔다 */
 export function invited() { const m = location.hash.match(/room=(\d{4})(?!\d)/); if (m) typed = m[1]; return !!m; }
 const mark = (code: string) => { try { history.replaceState(null, '', code ? '#room=' + code : location.pathname + location.search); } catch { /* 주소를 못 바꾸는 곳 */ } };
-const invite = () => location.href.split('#')[0].replace(/index\.html$/, '') + '#room=' + net.code;
+const invite = () => location.href.split('#')[0].replace(/index\.html$/, '') + '#room=' + net.code + (klass.on ? '&class=' + klass.code : ''); // 처음 온 친구는 QR 한 번으로 우리 반에도 들어온다
 
+/** QR로 들어와 꾸미기를 마친 친구를 그 방으로 바로 데려간다 */
+export function goInvited(h: Home) { if (typed.length === 4) void enter(h, typed); }
 async function enter(h: Home, code: string | null) {
   if (busy) return; retry = () => void enter(h, code); trouble = null; busy = code ? '친구들 찾는 중' : '방 만드는 중';
   try { await net.connect(); if (code) await net.join(code, profile()); else await net.create(profile()); mark(net.code); typed = ''; h.go('lobby'); }
@@ -82,11 +83,6 @@ export function drawJoin(h: Home) {
 }
 
 /* ----- 대기실 ----- */
-let qrOf = '', qr: HTMLCanvasElement | null = null;
-function code(url: string) { // QR은 한 번만 그려 둔다
-  if (qrOf === url) return qr!; const q = qrcode(0, 'M'); q.addData(url); q.make(); const n = q.getModuleCount(), c = document.createElement('canvas'), k = 8; c.width = c.height = (n + 6) * k; const p = c.getContext('2d')!;
-  p.fillStyle = '#fff'; p.fillRect(0, 0, c.width, c.height); p.fillStyle = '#000'; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) p.fillRect((x + 3) * k, (y + 3) * k, k, k); qrOf = url; return qr = c;
-}
 const LEVEL = ['살살', '제대로', '무시무시'];
 export function drawLobby(h: Home) {
   const { W, H, l, r, t, b } = view, land = W > H, ck = h.clock, host = net.host, list = net.mates, runners = list.filter(m => !m.watch).length;
@@ -95,7 +91,7 @@ export function drawLobby(h: Home) {
   const pw = land ? W * .33 : W - 28, px = land ? l + 14 : 14, py = land ? t + 66 : t + 64, ph = land ? H - py - b - 14 : 150, q = land ? min(pw - 34, ph - 128) : 118;
   box(px, py, pw, ph, 24, '#fff', 5); const mx = land ? px + pw / 2 : px + 24 + (pw - q - 50) / 2;
   text('방 번호', mx, py + 24, 18, '#6b7ba6', 'center'); text(net.code, mx, py + (land ? 66 : 76), land ? min(66, pw * .3) : 66, '#ff5a4c', 'center', 0, pw - 20);
-  g.imageSmoothingEnabled = false; g.drawImage(code(invite()), land ? mx - q / 2 : px + pw - q - 16, land ? py + 98 : py + 16, q, q); g.imageSmoothingEnabled = true;
+  g.imageSmoothingEnabled = false; g.drawImage(qr(invite()), land ? mx - q / 2 : px + pw - q - 16, land ? py + 98 : py + 16, q, q); g.imageSmoothingEnabled = true;
   text(invite().replace(/^https?:\/\//, '').replace(/\/?#.*/, ''), mx, py + ph - (land ? 16 : 24), 15, INK, 'center', 0, land ? pw - 18 : pw - q - 44);
   // 모인 친구들
   const gx = land ? px + pw + 14 : 14, gw = W - r - 14 - gx, gy = land ? t + 62 : py + ph + 44, foot = land ? 84 : 158, gh = H - b - foot - 14 - gy;

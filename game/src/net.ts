@@ -6,6 +6,7 @@ import {
   type DataSnapshot, type Database, type Unsubscribe, forceLongPolling, forceWebSockets, get, getDatabase, goOnline,
   onChildAdded, onChildChanged, onDisconnect, onValue, ref, remove, set, update
 } from 'firebase/database';
+import { packLook, readLook, type Looks } from './look.ts';
 import { RULE, makePairs, makeTracks, type Sample } from './rules.ts';
 
 const DB = import.meta.env.PUBLIC_DB || 'https://wadada-olympic-default-rtdb.asia-southeast1.firebasedatabase.app';
@@ -13,8 +14,8 @@ export const MOST = 32; // 한 방에 들어올 수 있는 사람. 8명씩 네 �
 /** offline 인터넷이 끊김, blocked 게임 서버만 막힘, closed 규칙이 아직 안 열림, empty 없는 방, full 꽉 찬 방 */
 export type Trouble = 'offline' | 'blocked' | 'closed' | 'empty' | 'full';
 export class NetError extends Error { constructor(readonly kind: Trouble) { super(kind); } }
-export interface Mate { id: string; name: string; hair: number; col: number; acc: number; watch: boolean; at: number; done: number }
-export type Profile = Pick<Mate, 'name' | 'hair' | 'col' | 'acc'>;
+export interface Mate extends Looks { id: string; name: string; watch: boolean; at: number; done: number }
+export type Profile = Looks & { name: string };
 /** at은 총소리가 나는 서버 시각, tracks는 조마다 여덟 레인의 참가자 번호('' = NPC) */
 export interface Start { n: number; at: number; seed: number; st: number; tracks: string[][]; /** 종목 */ g: string }
 /** 함께 할 수 있는 종목. 순서가 곧 번호라서 뒤에만 더한다. limit은 출발 신호부터 모두 끝났다고 보는 시간(초) */
@@ -39,7 +40,10 @@ function probeSocket() {
 }
 async function internet() { try { await within(fetch(location.href.split('#')[0], { cache: 'no-store' }), 6000, 'offline'); return true; } catch { return false; } }
 
-let db: Database | null = null, base = Date.now() - performance.now(), offset = 0, finished = 0, offs: Unsubscribe[] = [], posOffs: Unsubscribe[] = [], me: Profile | null = null, joined = 0, watching = false, ticket = 0;
+let db: Database | null = null, base = Date.now() - performance.now(), offset = 0, finished = 0, offs: Unsubscribe[] = [], posOffs: Unsubscribe[] = [], me: Profile | null = null, joined = 0, digits = 7, watching = false, ticket = 0;
+/** 다른 화면도 같은 연결을 쓴다. net.connect() 뒤에만 부른다 */
+export const server = () => db!;
+export { within };
 export const net = {
   id: myId(), code: '', online: false, npc: 0, game: 'run', mates: [] as Mate[], race: null as Start | null,
   /** 나간 친구도 경기 중에는 이름과 모습이 남는다 */
@@ -125,7 +129,9 @@ function reset() { net.code = ''; net.mates = []; net.race = null; net.known.cle
 /* 내 자리를 알린다. 끊기면 서버가 지우고, 다시 붙으면 되살린다 */
 async function announce() {
   const spot = at('players/' + net.id); await onDisconnect(spot).remove();
-  await set(spot, { n: me!.name, l: [me!.hair, me!.col, me!.acc].join(''), at: joined, w: watching, d: finished });
+  const put = () => set(spot, { n: me!.name, l: packLook(me!).slice(0, digits), at: joined, w: watching, d: finished });
+  // 규칙을 새로 게시하기 전에는 모습을 세 자리만 받는다. 그때는 머리, 옷, 액세서리만 보낸다
+  try { await put(); } catch (e) { if (digits === 3) throw e; digits = 3; await put(); }
 }
 async function enter(code: string, who: Profile) {
   net.leave(); reset(); me = who; net.code = code; joined = Math.round(net.now()); const my = ++ticket;
@@ -136,7 +142,7 @@ async function enter(code: string, who: Profile) {
   offs = [
     onValue(at('players'), s => {
       const list: Mate[] = [];
-      s.forEach(c => { const v = c.val(), l = String(v.l); list.push({ id: c.key!, name: String(v.n), hair: Number(l[0]) || 0, col: Number(l[1]) || 0, acc: Number(l[2]) || 0, watch: v.w === true, at: Number(v.at), done: Number(v.d) || 0 }); });
+      s.forEach(c => { const v = c.val(); list.push({ ...readLook(v.l), id: c.key!, name: String(v.n), watch: v.w === true, at: Number(v.at), done: Number(v.d) || 0 }); });
       list.sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1)); net.mates = list; for (const m of list) net.known.set(m.id, m);
     }, gone),
     onValue(at('npc'), s => { const v = Math.max(0, Math.min(2, Number(s.val()) || 0)); net.npc = Math.round(v); net.game = GAMES[Math.round(Math.abs(v - net.npc) * 100)]?.id ?? 'run'; }, gone),

@@ -1,7 +1,7 @@
 /* ===== 여러 종목이 함께 쓰는 선수 캐릭터: 체육대회 아이들 =====
    발이 (0,0), 키가 1인 좌표에 오른쪽을 보고 그린다.
    몸은 관절 각도로, 옷과 도구는 종목별 설정으로 갈아 끼운다. */
-export interface Look { hair: number; hairC: string; shirt: string; skin: string; acc: number; pants?: string; shoe?: string; no?: string; kind?: Kind }
+export interface Look { hair: number; hairC: string; shirt: string; skin: string; acc: number; pants?: string; shoe?: string; no?: string; kind?: Kind; /** 키 0~2. 그림을 찍을 때(sprite.ts) 크기만 바꾼다 */ tall?: number; /** 몸 0~2 */ build?: number; girl?: boolean }
 /** 사람이 기본이고, 같은 몸에 동물 머리를 끼울 수 있다 */
 export type Kind = 'kid' | 'hamster' | 'frog' | 'dog'
 export type Sport = 'track' | 'swim' | 'archery' | 'bar' | 'fence' | 'tkd';
@@ -10,6 +10,7 @@ export type Face = 'go' | 'joy' | 'ouch';
 export const INK = '#26365f';
 export const HAIRS = ['짧은 머리', '뾰족 머리', '묶은 머리', '동글 머리', '단발머리', '양갈래'];
 export const ACCS = ['없음', '머리띠', '안경', '모자', '토끼 귀', '거북 등딱지', '왕관'];
+export const SHOES = ['#ffffff', '#ff6b58', '#4a86ff', '#ffc62e', '#35b56a', '#9068ea'];
 export const SHIRTS = ['#ff4b3a', '#3d7dff', '#ffc62e', '#35b56a', '#ff7ab0', '#9068ea'];
 
 type P = [number, number];
@@ -140,7 +141,7 @@ export const SPORT_OF: Record<Pose, Sport> = { run: 'track', set: 'track', stand
 
 /* ---------- 그리기 ---------- */
 export function drawAthlete(c: C, look: Look, pose: Pose, ph = 0, face: Face = 'go', sport: Sport = SPORT_OF[pose]) {
-  const r = rig(pose, ph), kt = kit(sport, look), skin = look.skin || '#f7cfa5', hairC = look.hairC || '#3a2a2a', reach = r.reach ?? 1, kind = look.kind ?? 'kid', beast = kind === 'hamster' || kind === 'frog' || kind === 'dog';
+  const bw = [.85, 1, 1.2][look.build ?? 1], lw = [.9, 1, 1.13][look.build ?? 1], r = rig(pose, ph), kt = kit(sport, look), skin = look.skin || '#f7cfa5', hairC = look.hairC || '#3a2a2a', reach = r.reach ?? 1, kind = look.kind ?? 'kid', beast = kind === 'hamster' || kind === 'frog' || kind === 'dog';
   /* 굵은 외곽선 + 그늘 한 겹 */
   const part = (col: string, path: () => void, sx = .014, sy = -.012, line = LINE.w) => {
     line = Math.min(line, LINE.w);
@@ -170,7 +171,7 @@ export function drawAthlete(c: C, look: Look, pose: Pose, ph = 0, face: Face = '
 
   const arm = (i: number) => {
     const [o, e, h] = arms[i], glove = sport === 'fence' && i === 0;
-    part(skin, () => { cap(o, .036, e, .031); cap(e, .031, h, .025); });
+    part(skin, () => { cap(o, .036 * lw, e, .031 * lw); cap(e, .031 * lw, h, .025 * lw); });
     part(glove ? '#e9e4d6' : skin, () => c.arc(h[0], h[1], .036, 0, TAU));
     if (kt.sleeve) { const col = kt.sleeveC ?? look.shirt, wide = sport === 'tkd' ? .012 : 0;
       part(col, () => { cap(o, .044, along(o, e, Math.min(1, kt.sleeve)), .041 + wide); if (kt.sleeve > 1) cap(e, .041 + wide, along(e, h, (kt.sleeve - 1) * .86), .035 + wide * 1.6); }); }
@@ -178,7 +179,7 @@ export function drawAthlete(c: C, look: Look, pose: Pose, ph = 0, face: Face = '
   };
   const leg = (i: number) => {
     const [o, n, f, foot] = legs[i], s = atan2(f[0] - n[0], f[1] - n[1]), long = kt.leg > 1;
-    part(skin, () => { cap(o, .055, n, .042); cap(n, .042, f, .03); });
+    part(skin, () => { cap(o, .055 * lw, n, .042 * lw); cap(n, .042 * lw, f, .03 * lw); });
     if (sport === 'track' || sport === 'fence') part('#ffffff', () => cap(along(n, f, sport === 'fence' ? .25 : .62), .036, f, .032));
     c.save(); c.translate(f[0], f[1]); c.rotate(foot ?? -s + .12);
     if (kt.feet === 'shoe') {
@@ -188,7 +189,7 @@ export function drawAthlete(c: C, look: Look, pose: Pose, ph = 0, face: Face = '
     } else part(kt.footC ?? skin, () => { c.moveTo(-.034, -.02); c.lineTo(.024, -.02); c.quadraticCurveTo(.05, .004, .088, .008); c.quadraticCurveTo(.104, .034, .08, .034); c.lineTo(-.03, .034); c.quadraticCurveTo(-.05, .01, -.034, -.02); c.closePath(); });
     c.restore();
     const col = kt.legC!, wide = sport === 'tkd' ? .014 : 0;
-    part(col, () => { cap(o, .066, along(o, n, Math.min(1, kt.leg)), (long ? .049 : .06) + wide); if (long) cap(n, .049 + wide, along(n, f, (kt.leg - 1) * .95), .038 + wide * 1.3); });
+    part(col, () => { cap(o, .066 * lw, along(o, n, Math.min(1, kt.leg)), (long ? .049 : .06) * lw + wide); if (long) cap(n, .049 * lw + wide, along(n, f, (kt.leg - 1) * .95), .038 + wide * 1.3); });
     if (sport === 'track') { const p = along(o, n, .1), q = along(o, n, .66); line(.014, look.shirt, p, q); }
   };
 
@@ -208,9 +209,9 @@ export function drawAthlete(c: C, look: Look, pose: Pose, ph = 0, face: Face = '
 
   function torso() {
     const top = kt.top ?? look.shirt, w = sport === 'tkd' || sport === 'fence' ? .006 : 0;
-    part(kt.legC!, () => cap(hip, .078 + w, up(.05), .076 + w));
-    part(top, () => cap(up(sport === 'track' || sport === 'swim' ? .055 : .012), .079 + w, up(.19), .084 + w), .02);
-    c.save(); c.beginPath(); cap(up(.055), .077 + w, up(.19), .084 + w); c.clip(); c.translate(hip[0], hip[1]); c.rotate(r.lean);
+    part(kt.legC!, () => cap(hip, .078 * bw + w, up(.05), .076 * bw + w));
+    part(top, () => cap(up(sport === 'track' || sport === 'swim' ? .055 : .012), .079 * bw + w, up(.19), .084 * bw + w), .02);
+    c.save(); c.beginPath(); cap(up(.055), .077 * bw + w, up(.19), .084 * bw + w); c.clip(); c.translate(hip[0], hip[1]); c.rotate(r.lean); c.scale(bw, 1);
     if (sport === 'track') { c.fillStyle = '#fff'; c.fillRect(-.1, -.09, .2, .014); c.beginPath(); c.arc(.018, -.288, .062, 0, TAU); c.fillStyle = skin; c.fill(); c.lineWidth = .014; c.strokeStyle = '#fff'; c.stroke(); numberPlate(); }
     if (sport === 'archery') { c.fillStyle = '#fff'; c.beginPath(); c.moveTo(-.1, -.27); c.lineTo(.12, -.1); c.lineTo(.12, -.14); c.lineTo(-.05, -.29); c.fill(); }
     if (sport === 'bar' || sport === 'swim') { c.fillStyle = '#fff'; c.beginPath(); c.moveTo(-.1, -.06); c.quadraticCurveTo(.03, -.1, .1, -.24); c.lineTo(.1, -.19); c.quadraticCurveTo(.04, -.06, -.1, -.03); c.fill(); }
@@ -219,7 +220,7 @@ export function drawAthlete(c: C, look: Look, pose: Pose, ph = 0, face: Face = '
     c.restore();
   }
   function numberPlate() { c.fillStyle = '#fff'; c.font = '900 .115px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.save(); c.translate(.018, -.15); c.scale(.01, .01); c.font = '900 11px Arial, sans-serif'; c.fillText(look.no ?? '7', 0, 0); c.restore(); }
-  function belt() { const p = up(.035), n: P = [p[0] + .05, p[1] + .005]; const d: P = [cos(r.lean), sin(r.lean)]; inked(.02, '#2a2a33', [p[0] - d[0] * .072, p[1] - d[1] * .072], [p[0] + d[0] * .072, p[1] + d[1] * .072]); inked(.013, '#2a2a33', n, [n[0] + .012, n[1] + .075]); inked(.013, '#2a2a33', n, [n[0] + .045, n[1] + .062]); }
+  function belt() { const p = up(.035), n: P = [p[0] + .05 * bw, p[1] + .005]; const d: P = [cos(r.lean) * bw, sin(r.lean) * bw]; inked(.02, '#2a2a33', [p[0] - d[0] * .072, p[1] - d[1] * .072], [p[0] + d[0] * .072, p[1] + d[1] * .072]); inked(.013, '#2a2a33', n, [n[0] + .012, n[1] + .075]); inked(.013, '#2a2a33', n, [n[0] + .045, n[1] + .062]); }
   function stick(h: P, a: number, b: number, f: number, col: string) { const p = at(h, a, f), q = at(h, a, -b); inked(.014, col, q, p); line(.02, '#d8dbe6', at(h, a, f - .05), p); line(.026, '#e8402a', at(h, a, -.03), at(h, a, .03)); }
   function foil() { const h = arms[0][2]; if (pose !== 'fence') { sword(h); return; } const g = key(ph, 0, 0, .3, 0, .45, 1, .7, 1, 1, 0), a = mix(1.75, 1.58, g); line(.022, INK, h, at(h, a, .43)); line(.009, '#e4e8f2', h, at(h, a, .425)); part('#e8402a', () => { const p = at(h, a, .43); c.arc(p[0], p[1], .008, 0, TAU); }, 0, 0, .008); }
   /** 장면마다 칼의 방향이 다르다. 닿은 찌르기(10)는 칼이 휜다 */
@@ -293,6 +294,7 @@ export function drawAthlete(c: C, look: Look, pose: Pose, ph = 0, face: Face = '
       else { c.beginPath(); c.ellipse(x, y, .025 * w, .037, 0, 0, TAU); c.fillStyle = INK; c.fill(); c.beginPath(); c.ellipse(x + .003, y + .014, .015 * w, .015, 0, 0, TAU); c.fillStyle = '#7a4a2e'; c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.arc(x + .008 * w, y - .013, .0105, 0, TAU); c.fill(); }
       const d = face === 'go' ? .012 : -.004; line(.014, dark(hairC, .75), [x - .026 * w, y - .058 - (i ? -d : d) * .5], [x + .024 * w, y - .058 + (i ? -d : d) * .5]);
     });
+    if (kind === 'kid' && look.girl) { for (const [x, s] of [[.012, -1], [.151, 1]]) for (const k of [0, 1]) line(.011, INK, [x, y - .012 + k * .016], [x + s * .021, y - .03 + k * .02]); if (sport !== 'swim' && sport !== 'tkd' && !look.acc) { line(.026, '#fff', [-.075, -.115], [-.022, -.135]); line(.016, look.shirt, [-.075, -.115], [-.022, -.135]); } }
     if (kind === 'kid') line(.01, dark(skin, .68), [.094, .058], [.1, .066], [.092, .07]);
     c.beginPath(); c.lineWidth = .012; c.strokeStyle = INK;
     if (face === 'joy') { c.arc(.075, .094, .038, 0, PI); c.closePath(); c.fillStyle = '#a8232e'; c.fill(); c.stroke(); c.beginPath(); c.ellipse(.075, .121, .02, .01, 0, 0, TAU); c.fillStyle = '#ff8a8a'; c.fill(); }
