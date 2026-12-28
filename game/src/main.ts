@@ -1,0 +1,434 @@
+/* 와다다 올림픽 100m: 출발 대기 → 출발 → 달리기 → 피니시 → 시상식 → 재경기 */
+import { RULE, STAGES, TAKE, FriendRunner, LocalRunner, SampledRunner, clamp, lineup, planNpc, seeded, shuffle, takeover, takeoverFin, type Kind, type Side } from './rules.ts';
+import { INK, SHIRTS, type Face, type Look, type Pose } from './athlete.ts';
+import { save, store, myLook } from './save.ts';
+import { sfx, roar, unlock, setOn, pause, music } from './sound.ts';
+import { prepare, prepareSome } from './sprite.ts';
+import { cv, g, view, quality, mount, fit, text, width, box, athlete, button, clearSpots, click, enter, hold, SUN, PAPER, TRACK, BLUE, FONT } from './screen.ts';
+import { dash, drawTitle, drawPick, drawLocker, type Home } from './home.ts';
+import { net, type Start } from './net.ts';
+import { back, digit, drawFriends, drawJoin, drawLobby, invited, lookOf, profile, start } from './room.ts';
+
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const buzz = (ms: number) => { try { navigator.vibrate?.(ms); } catch { /* 진동 없는 기기 */ } };
+
+interface Runner { name: string; id?: string; me?: boolean; look: Look; src: LocalRunner | SampledRunner | FriendRunner; ph: number; told?: boolean }
+interface Row { name: string; me?: boolean; npc: boolean; pos: number; look: Look; t: number }
+interface Part { kind: 'smoke' | 'fire' | 'paper'; life: number; x: number; y: number; vx: number; vy: number; i: number; s: number; c: string; r: number }
+interface Race {
+  run: Runner[]; mine: LocalRunner; phase: 'mark' | 'set' | 'run' | 'end'; pt: number; t: number; scale: number; setLen: number; early: boolean;
+  fins: number; demo: number; hb: number; said: Record<string, boolean>; sayT: number; wait: number; freeze: number;
+  close: { d: number; n: string } | null; snap: boolean; photo: boolean; shot: HTMLCanvasElement | null;
+  place: number; board: Row[]; title: string; notes: string[]; next: number; at: number; live: Live | null;
+}
+/** 친구와 함께 달리는 경기. gun은 총소리가 나는 순간(performance.now 기준), watch면 구경만 한다 */
+interface Live { race: Start; track: number; gun: number; watch: boolean; sent: { t: number; x: number; v: number }; settled: boolean }
+
+let mode: 'title' | 'pick' | 'locker' | 'friends' | 'join' | 'lobby' | 'race' | 'result' = 'title', R: Race, cam = 0, clock = 0, shake = 0, parts: Part[] = [], prev = 0;
+let taps = { touch: 0, key: 0 }, bars: [number, Kind][] = [];
+const ui = { big: '', say: '', judge: '', jc: '#fff', q: 0, next: null as Side | null, L: 0, R: 0, clock: '0.00', place: '' };
+let ME = 4; // 화면 가운데에 두는 레인. 혼자 달릴 때는 늘 5번 레인
+const judge = (s: string, c = '#fff') => { ui.judge = s; ui.jc = c; };
+
+/* ----- 화면 배치 ----- */
+let SH = 0, PAD = 0, laneH = 0, top0 = 0, ppm = 40, tileW = 0, tile: HTMLCanvasElement[] = [];
+function layout() {
+  fit(); const { W, H } = view, tall = H > W;
+  PAD = mode === 'race' && R.live?.watch ? 0 : tall ? Math.max(H * .34, H - W * 1.15) : clamp(H * .36, 128, 300);
+  SH = mode === 'race' ? H - PAD : H;
+  top0 = SH * .33; laneH = SH * .64 / 8; ppm = Math.max(W / 20, SH * .07); makeTile();
+}
+/* 관중석은 한 번만 그려 두고 이어 붙인다 */
+function makeTile() {
+  const h = Math.ceil(SH * .3), D = view.D; tileW = Math.ceil(h * 4);
+  tile = [0, 1].map(fr => {
+    const c = document.createElement('canvas'); c.width = tileW * D; c.height = h * D; const x = c.getContext('2d')!; x.scale(D, D);
+    let s = 7; const r = () => (s = s * 16807 % 2147483647) / 2147483647;
+    const rows = 5, rh = h * .66 / rows, cols = [SUN, '#e8402a', '#fff', BLUE, '#ff7ab0', '#7ed06b'];
+    x.fillStyle = '#5b4a8c'; x.fillRect(0, h * .2, tileW, h);
+    for (let i = 0; i < rows; i++) {
+      x.fillStyle = i % 2 ? '#6a58a0' : '#5b4a8c'; x.fillRect(0, h * .2 + i * rh, tileW, rh);
+      const n = 26, w = tileW / n;
+      for (let k = 0; k < n; k++) {
+        const a = r(), b = r(), col = cols[r() * 6 | 0], px = (k + .5 + (i % 2) * .25) * w, py = h * .2 + (i + .55) * rh - ((k + i) % 2 === fr ? rh * .16 : 0);
+        if (a < .1) continue;
+        x.fillStyle = col; x.beginPath(); x.ellipse(px, py + rh * .5, w * .32, rh * .42, 0, 0, 7); x.fill();
+        if (b > .7) { x.strokeStyle = col; x.lineWidth = w * .13; x.beginPath(); for (const d of [-1, 1]) { x.moveTo(px + d * w * .25, py + rh * .4); x.lineTo(px + d * w * .36, py - rh * .4); } x.stroke(); }
+        x.fillStyle = b > .5 ? '#f7cfa5' : '#c98d5c'; x.beginPath(); x.arc(px, py, rh * .27, 0, 7); x.fill();
+        x.fillStyle = a > .5 ? INK : '#7a4a2b'; x.beginPath(); x.arc(px, py - rh * .05, rh * .28, Math.PI, 0); x.fill();
+      }
+    }
+    return c;
+  });
+}
+
+/* ----- 경기 준비 ----- */
+function newRace() {
+  const npc = shuffle(lineup(save.stage), Math.random); ME = 4;
+  const mine = new LocalRunner(), run: Runner[] = [];
+  for (let i = 0; i < 8; i++) {
+    if (i === ME) { run.push({ name: save.nick || '나', me: true, look: myLook(), src: mine, ph: 0 }); continue; }
+    const n = npc.pop()!; run.push({ name: n.name, id: n.id, look: n.look, src: planNpc(n, save.stage, save.recent), ph: i });
+  }
+  begin(run, mine, 1 + Math.random() * 1.1, null);
+}
+/* ----- 친구와 함께 달리기 ----- */
+/* 출발 신호를 받았다. 내 조에서 달리고, 구경하기로 했으면 1조를 본다 */
+function called(r: Start) {
+  if (net.now() > r.at + RULE.limit * 1000) return; // 이미 끝난 경기
+  const track = r.tracks.findIndex(t => t.includes(net.id));
+  if (track >= 0) callUp(r, track, false); else if (net.watch) callUp(r, 0, true); // 도중에 들어온 친구는 대기실에서 기다린다
+}
+function callUp(race: Start, track: number, watch: boolean) {
+  const rnd = seeded(race.seed + track * 7919), setLen = 1 + seeded(race.seed)() * 1.1, npc = shuffle(lineup(race.st), rnd), mine = new LocalRunner(), ids = race.tracks[track], late = net.now() - race.at, run: Runner[] = ids.map((id, i) => {
+    if (!id) { const n = npc.pop()!; return { name: n.name, id: n.id, look: n.look, src: planNpc(n, race.st, [], rnd), ph: i }; }
+    if (id === net.id && !watch) return { name: save.nick, me: true, look: myLook(), src: mine, ph: 0 };
+    const m = net.known.get(id); return { name: m?.name ?? '친구', look: m ? lookOf(m) : lookOf({ hair: i % 6, col: i % 6, acc: 0 }), src: new FriendRunner(), ph: i };
+  });
+  ME = watch ? 4 : ids.indexOf(net.id); wipe = clock; unlock(save.sound);
+  const live: Live = { race, track, watch, gun: performance.now() - late, sent: { t: 0, x: 0, v: 0 }, settled: false };
+  net.follow(track, race.n, (id, s, fin) => { const r = run[ids.indexOf(id)]; if (r?.src instanceof FriendRunner) r.src.push(s, fin); });
+  begin(run, mine, setLen, live);
+  // 달리다가 새로 고침한 친구는 마지막 자리부터 이어 달린다
+  if (!watch && late > 0) { live.sent.t = -99; void net.lastOf(track, race.n).then(p => { live.sent = p?.s ?? { t: 0, x: 0, v: 0 }; if (p?.fin) { mine.fin = p.s.t; mine.finV = p.s.v; } else regain(live); }).catch(() => { live.sent.t = 0; }); }
+}
+const since = (l: Live) => (prev - l.gun) / 1000;
+/* 출발 전에는 모두가 같은 시계로 제자리에, 차렷을 본다 */
+function sync(l: Live) {
+  const t = since(l); if (R.phase === 'mark') R.pt = t + R.setLen + 2.7; else if (R.phase === 'set') R.pt = t + R.setLen;
+}
+/* 화면을 껐다 켜면 그동안은 NPC가 대신 달린 것으로 친다. 친구들 화면과 같은 자리에서 이어 달린다 */
+function regain(l: Live) {
+  const t = since(l), m = R.mine; if (m.fin !== null || l.sent.t < 0) return;
+  const p = takeover(l.sent, t); if (p.x >= RULE.dist) { m.fin = takeoverFin(l.sent); m.finV = p.v; } else if (t - l.sent.t > TAKE) { m.pos = Math.max(m.pos, p.x); m.v = p.v; judge('NPC가 이어 달려 줬어요!', SUN); } else m.pos = Math.max(m.pos, l.sent.x);
+}
+function follow(l: Live) {
+  const to = since(l); if (!l.watch && to - R.t > TAKE) { regain(l); R.t = to; }
+  while (R.t < to - 1e-6) { const h = Math.min(to - R.t, 1 / 120); R.t += h; for (const r of R.run) advance(r, h); }
+  tell(l, false);
+}
+/* 내 자리를 친구들에게 보낸다. 서 있을 때는 드물게 보낸다 */
+function tell(l: Live, end: boolean) {
+  const m = R.mine; if (l.watch || l.sent.t < 0 || (m.fin !== null && !end)) return;
+  if (end) { net.send(l.track, { t: m.fin!, x: 100, v: m.finV }, true); return; }
+  if (R.t - l.sent.t < (m.v > .1 ? .1 : .5)) return; l.sent = { t: R.t, x: m.pos, v: m.v }; net.send(l.track, l.sent, false);
+}
+function begin(run: Runner[], mine: LocalRunner, setLen: number, live: Live | null) {
+  R = { run, mine, live, phase: 'mark', pt: 0, t: 0, scale: 1, setLen, early: false, fins: 0, demo: 0, hb: 0, said: {}, sayT: -1, wait: 0, freeze: 0, close: null, snap: false, photo: false, shot: null, place: 8, board: [], title: '', notes: [], next: 0, at: 0 };
+  mode = 'race'; music(false); nick.hidden = true; nick.blur(); cam = 0; parts = []; bars = []; taps = { touch: 0, key: 0 };
+  Object.assign(ui, { big: '제자리에', say: '', q: 0, next: null, clock: '0.00', place: !live ? '100m' : live.race.tracks.length > 1 ? live.track + 1 + '조' : live.watch ? '구경' : '100m' }); judge('');
+  layout(); prepare(run.map(r => r.look), laneH * 2.65, view.D); roar(.05); sfx.ready();
+}
+
+/* ----- 두 버튼 ----- */
+const KIND: Record<Kind, [string, string]> = { perfect: ['완벽!', SUN], good: ['좋아!', '#fff'], off: ['박자가 흔들려', '#ffa48f'], fast: ['너무 빨라! 고르게', '#ffa48f'], same: ['번갈아 눌러요', '#ffa48f'], first: ['출발!', '#fff'] };
+function press(side: Side, stamp: number, by: 'touch' | 'key') {
+  if (R.live?.watch) return;
+  ui[side] = clock + .09;
+  if (R.phase === 'set') { if (!R.early) { R.early = true; R.mine.hold = .45; judge('앗, 아직!', '#ffa48f'); sfx.bad(); } return; }
+  if (R.phase !== 'run') return;
+  // 화면이 느린 기기에서도 박자가 정확하도록 실제로 누른 시각을 쓴다
+  const lag = (stamp - prev) / 1000, r = R.mine.tap(side, R.t + (Math.abs(lag) < .3 ? lag : 0)); if (!r) return;
+  const b = R.mine.beat, k = KIND[r.kind]; taps[by]++;
+  if (r.start) judge('번개 출발!', SUN); else judge(r.kind === 'perfect' && b.combo >= 8 ? '완벽! ' + b.combo + '번째' : k[0], k[1]);
+  ui.q = b.q; ui.next = side === 'L' ? 'R' : 'L';
+  if (r.kind === 'same' || r.kind === 'fast') sfx.bad(); else { sfx.step(side === 'L'); if (r.kind === 'perfect') sfx.ding(b.combo); }
+  buzz(r.kind === 'perfect' ? 18 : 8);
+  if (r.kind !== 'same' && r.dt > 0) { bars.push([clamp(r.dt / .5, .08, 1), r.kind]); if (bars.length > 12) bars.shift(); }
+  if (r.kind === 'perfect' || r.start) puff(ME, b.combo >= 6 ? 'fire' : 'smoke', 4);
+}
+const KEYS: Record<string, Side> = { ArrowLeft: 'L', KeyF: 'L', KeyA: 'L', ArrowRight: 'R', KeyJ: 'R', KeyL: 'R' };
+addEventListener('keydown', e => {
+  if (mode === 'race') { const s = KEYS[e.code]; if (s) { e.preventDefault(); if (!e.repeat) press(s, e.timeStamp, 'key'); } return; }
+  if (e.target === nick) { if (e.key === 'Enter' && !e.isComposing) nick.blur(); return; }
+  wake(); if (e.key === 'Enter' && !e.repeat) enter(); else if (e.key === 'Escape' && mode !== 'title') { if (net.inside) back(home); else menu(); }
+  if (mode === 'join') { digit(e.key, home); return; }
+  const s = KEYS[e.code]; if (!s || e.repeat) return;
+  if (mode === 'title') dash(); else if (mode === 'pick') { save.stage = clamp(save.stage + (s === 'L' ? -1 : 1), 0, 2); store(); sfx.tick(s === 'L'); }
+});
+// 달리는 동안에는 화면의 왼쪽 절반, 오른쪽 절반이 모두 버튼이다
+cv.addEventListener('pointerdown', e => { if (mode === 'race' && !R.live?.watch) press(e.clientX < innerWidth / 2 ? 'L' : 'R', e.timeStamp, 'touch'); else hold({ x: e.clientX / view.Z, y: e.clientY / view.Z }); });
+for (const n of ['pointerup', 'pointercancel'] as const) addEventListener(n, () => hold(null));
+cv.addEventListener('click', e => { if (mode !== 'race' || R.live?.watch) { wake(); nick.blur(); const x = e.clientX / view.Z, y = e.clientY / view.Z; if (!click(x, y) && mode === 'title') dash(x, y); } });
+cv.addEventListener('touchstart', e => { if (mode === 'race' && !R.live?.watch && e.cancelable) e.preventDefault(); }, { passive: false });
+for (const n of ['contextmenu', 'gesturestart']) addEventListener(n, e => e.preventDefault());
+
+/* ----- 좌표와 입자 ----- */
+const lx = (x: number, i: number) => view.W * (view.W > view.H ? .42 : .48) + (x - cam) * ppm - (i - ME) * laneH * .45, ly = (i: number) => top0 + (i + .82) * laneH;
+const blank = { x: 0, y: 0, i: -1, s: 1, c: '#fff', r: 0 };
+function puff(i: number, kind: 'smoke' | 'fire', n: number) { for (let k = 0; k < n; k++) parts.push({ ...blank, kind, i, x: R.run[i].src.pos - .3, vx: -2 - Math.random() * 3, vy: 1 + Math.random() * 2, life: .45, s: .5 + Math.random() * .6 }); }
+function confetti() { for (let k = 0; k < 90; k++) parts.push({ ...blank, kind: 'paper', x: Math.random() * view.W, y: -20 - Math.random() * SH * .5, vx: (Math.random() - .5) * 60, vy: SH * (.3 + Math.random() * .4), life: 4, c: SHIRTS[k % 6], r: Math.random() * 6 }); }
+
+/* ----- 진행 ----- */
+function update(dt: number) {
+  clock += dt; shake = Math.max(0, shake - dt);
+  for (const p of parts) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.r += dt * 5; }
+  parts = parts.filter(p => p.life > 0);
+  if (mode === 'result' && R.live) { follow(R.live); return; } // 아직 달리는 친구의 기록을 기다린다
+  if (mode !== 'race') return;
+  R.pt += dt; if (R.live) sync(R.live); if (R.phase === 'mark' || R.phase === 'set') prepareSome();
+  if (R.phase === 'mark') {
+    // 출발 전에 두 버튼이 번갈아 눌리며 알맞은 박자를 보여 준다
+    const n = Math.floor((R.pt - .5) / .22);
+    if (n >= R.demo && n < 8) { R.demo = n + 1; const l = n % 2 === 0; ui[l ? 'L' : 'R'] = clock + .12; sfx.tick(l); judge('이 박자로, 번갈아!'); }
+    if (R.pt > 2.7) { R.phase = 'set'; R.pt = 0; ui.big = '차렷'; judge('기다려요'); sfx.ready(); roar(.015); }
+    return;
+  }
+  if (R.phase === 'set') {
+    if (R.pt > R.setLen) { R.phase = 'run'; R.pt = 0; ui.big = '탕!'; sfx.gun(); buzz(60); shake = .18; roar(.09); judge(R.early ? '조금 늦게 출발' : '달려!', SUN); for (let i = 0; i < 8; i++) if (i !== ME || R.live?.watch) puff(i, 'smoke', 2); }
+    return;
+  }
+  if (R.freeze > 0) { R.freeze -= dt; return; }
+  // 잘게 나눠 계산해서 기기 속도와 상관없이 결과가 같다
+  if (R.live) follow(R.live); else for (let left = dt * R.scale; left > 1e-6;) { const h = Math.min(left, 1 / 120); R.t += h; left -= h; for (const r of R.run) advance(r, h); }
+  const watch = R.live?.watch, lead = Math.max(...R.run.map(r => r.src.pos));
+  if (R.phase === 'run') {
+    if (R.pt > .7) ui.big = '';
+    ui.clock = R.t.toFixed(2); if (!watch) ui.place = rankNow() + '등'; ui.q = R.mine.beat.q;
+    const p = Math.min(1, (watch ? lead : R.mine.pos) / 100); roar(.07 + .2 * p * p);
+    if (p > .8 && R.t > R.hb) { R.hb = R.t + .5; sfx.heart(); }
+    talk();
+    if (watch ? R.run.every(r => r.src.fin !== null) : R.mine.fin !== null) finish(); else if (R.t > RULE.limit) { R.phase = 'end'; R.pt = 0; R.wait = .2; }
+  } else if (R.phase === 'end') {
+    if (R.pt > .8) R.scale = 1;
+    // 거의 함께 들어온 친구의 기록이 도착할 때까지 잠깐 기다렸다가 등수를 말한다
+    if (R.live && !R.live.settled && R.pt > .8) { R.live.settled = true; if (!watch && R.mine.fin !== null) place(); }
+    if (R.pt > R.wait) { if (R.close && !R.photo) { R.photo = true; ui.big = ''; R.wait += 2.2; sfx.ready(); } else results(); }
+  }
+  cam += (Math.min(watch ? lead : R.mine.pos, 101.5) - cam) * Math.min(1, dt * 12);
+}
+function advance(r: Runner, h: number) {
+  const s = r.src, was = s.fin; s.step(h, R.t); r.ph += (s.v * 1.75 + (s.v > .3 ? 2 : 0)) * h;
+  if (was === null && s.fin !== null) { R.fins++; if (!r.me && R.fins <= 3 && R.mine.fin === null && mode === 'race') say(r.name + ' ' + R.fins + '등으로 들어왔습니다!'); }
+}
+const rankNow = () => 1 + R.run.filter(r => !r.me && r.src.pos > R.mine.pos).length;
+function say(s: string) { ui.say = s; R.sayT = R.t; }
+function talk() { // 중계 자막
+  const once = (k: string, c: boolean, s: () => string) => { if (!R.said[k] && c) { R.said[k] = true; say(s()); } };
+  for (const r of R.run) {
+    const s = r.src;
+    if (s instanceof SampledRunner && s.tripT !== null) once('trip', R.t > s.tripT, () => { sfx.fall(); return r.name + ' 넘어졌습니다!'; });
+    if (s instanceof FriendRunner && s.auto && !r.told) { r.told = true; say(r.name + ' 자리는 NPC가 이어 달립니다!'); }
+    if (r.id === 'bolt') once('bolt', R.t > .8, () => '번개, 출발이 빠릅니다!');
+    if (r.id === 'turtle') once('turtle', s.pos > 72, () => '거북, 막판에 치고 나옵니다!');
+  }
+  if (R.live?.watch) { const top = [...R.run].sort((a, b) => b.src.pos - a.src.pos)[0]; for (const [k, m, s] of [['30', 30, ' 선수가 앞서 나갑니다!'], ['60', 60, ' 선수, 지금 1등!'], ['85', 85, ' 선수, 결승선이 보입니다!']] as [string, number, string][]) once(k, top.src.pos > m, () => top.name + s); }
+  once('half', R.mine.pos > 50, () => (save.nick || '나') + ' 선수, 절반을 넘어 ' + rankNow() + '등!');
+  once('last', R.mine.pos > 84, () => '결승선이 보입니다!');
+  if (R.sayT >= 0 && R.t - R.sayT > 2) { ui.say = ''; R.sayT = -1; }
+}
+function finTime(r: Runner) {
+  if (r.src.fin !== null) return r.src.fin;
+  if (r.src instanceof SampledRunner) { const s = r.src.s; for (let i = 1; i < s.length; i++) if (s[i][1] >= 100) { const a = s[i - 1], b = s[i]; return a[0] + (b[0] - a[0]) * (100 - a[1]) / (b[1] - a[1]); } }
+  return Infinity;
+}
+const board = (): Row[] => R.run.map(r => ({ name: r.name, me: r.me, npc: isNpc(r), pos: r.src.pos, look: r.look, t: finTime(r) })).sort((a, b) => a.t === b.t ? b.pos - a.pos : a.t - b.t);
+/* 끊긴 친구 자리를 이어 달리는 동안에도 NPC로 표시한다 */
+const isNpc = (r: Runner) => r.src instanceof SampledRunner || (r.src instanceof FriendRunner && r.src.auto);
+const sec = (t: number) => isFinite(t) ? t.toFixed(2) + '초' : '기록 없음';
+function finish() {
+  R.phase = 'end'; R.pt = 0; R.wait = 2.4; shake = .15; ui.next = null;
+  if (R.live?.watch) { ui.big = '모두 완주!'; sfx.win(); confetti(); roar(.35); return; }
+  buzz(80); ui.clock = R.mine.fin!.toFixed(2); judge('완주!', SUN);
+  if (R.live) { // 모두의 시계가 같이 가야 하므로 함께 달릴 때는 느린 화면을 쓰지 않는다
+    R.snap = true; ui.big = '완주!'; roar(.35); sfx.flash(); R.wait = 3; tell(R.live, true); return;
+  }
+  R.scale = calm ? 1 : .22; R.freeze = calm ? 0 : .05; roar(.35); sfx.flash(); place(); R.snap = !!R.close;
+}
+function place() {
+  // NPC의 기록은 출발 전에 정해져 있으므로 바로 순위를 알 수 있다
+  const B = board(), my = R.mine.fin!, place = B.findIndex(x => x.me) + 1;
+  ui.place = place + '등'; ui.big = place + '등!';
+  say(place === 1 ? '결승선을 가장 먼저 통과했습니다!' : '결승선 통과! 끝까지 잘 달렸습니다!');
+  if (place === 1) { sfx.win(); confetti(); } else sfx.done();
+  for (const x of B) { const d = Math.abs(x.t - my); if (!x.me && d < .1 && (!R.close || d < R.close.d)) R.close = { d, n: x.name }; }
+}
+function results() {
+  if (R.live) net.done(R.live.race.n);
+  if (R.live?.watch) { R.notes = []; R.next = save.stage; R.at = clock; mode = 'result'; ui.big = ''; roar(.04); layout(); return; }
+  const B = board(), place = B.findIndex(x => x.me) + 1, my = B[place - 1].t, by = taps.touch >= taps.key ? 'touch' : 'key', S = STAGES[save.stage];
+  if (isFinite(my)) {
+    const old = save.best[by];
+    if (old === null) { R.notes.push('첫 기록이 생겼어요!'); save.best[by] = my; }
+    else if (my < old - .004) { R.notes.push('내 기록 깨기 메달! ' + (old - my).toFixed(2) + '초 빨라졌어요.'); save.best[by] = my; }
+    else R.notes.push('내 최고 기록은 ' + sec(old) + '.');
+    save.recent = [...save.recent, my].slice(-5);
+  }
+  if (R.live) { if (place > 1) R.notes.push(R.mine.beat.q < .55 ? '빨리보다 똑같은 박자로 눌러 보세요.' : '박자가 고르게 이어졌어요.'); }
+  else if (place === 1 && !save.badges.includes(save.stage)) { save.badges.push(save.stage); R.notes.unshift(S.badge + ' 뱃지를 땄어요!'); }
+  else if (place > 1) R.notes.push(R.mine.beat.q < .55 ? '빨리보다 똑같은 박자로 눌러 보세요.' : '박자가 고르게 이어졌어요.');
+  R.board = B; R.place = place; R.title = S.name + ' ' + place + '등, ' + sec(my); R.next = !R.live && place <= 3 && save.stage < 2 ? save.stage + 1 : save.stage; R.at = clock;
+  store(); mode = 'result'; ui.big = ''; roar(.04); layout();
+}
+
+/* ----- 그리기: 경기장 ----- */
+function backdrop() {
+  const { W } = view, sky = g.createLinearGradient(0, 0, 0, top0); sky.addColorStop(0, '#2fa8dd'); sky.addColorStop(1, '#a9e4ee'); g.fillStyle = sky; g.fillRect(-60, -60, W + 120, SH + 60);
+  g.fillStyle = '#fff'; for (let k = 0; k < 5; k++) { const x = ((k * 371 - cam * 2) % (W + 300) + W + 300) % (W + 300) - 150, y = SH * (.05 + .03 * (k % 3)), r = SH * .03; g.beginPath(); g.ellipse(x, y, r * 2.4, r * .8, 0, 0, 7); g.ellipse(x + r * .5, y - r * .5, r * 1.2, r, 0, 0, 7); g.fill(); }
+  const loud = mode === 'race' && (R.phase === 'run' || R.phase === 'end'), f = tile[Math.floor(clock * (loud ? 7 : 2)) % 2], h = SH * .3;
+  for (let x = -((cam * ppm * .4) % tileW + tileW) % tileW; x < W; x += tileW) g.drawImage(f, x, top0 - h, tileW + 1, h);
+  const by = top0 - laneH * .85, bh = laneH * .85, bw = ppm * 7, cols = [SUN, PAPER, BLUE], words = ['와다다 올림픽', '고른 박자가 이긴다', '힘내라!'];
+  for (let k = Math.floor((cam - 14) / 7); k * 7 < cam + 24; k++) { const x = lx(k * 7, 0), m = (k % 3 + 3) % 3; if (x > W || x + bw < 0) continue; g.fillStyle = cols[m]; g.fillRect(x, by, bw + 1, bh); text(words[m], x + bw / 2, by + bh / 2, bh * .6, m === 2 ? '#fff' : INK, 'center'); }
+  g.fillStyle = INK; g.fillRect(-60, by - 3, W + 120, 3);
+  g.fillStyle = TRACK; g.fillRect(-60, top0, W + 120, laneH * 8); g.fillStyle = '#e0633d'; for (let i = 0; i < 8; i += 2) g.fillRect(-60, top0 + i * laneH, W + 120, laneH);
+  if (mode === 'race' && !R.live?.watch) { g.fillStyle = '#ee8a4a'; g.fillRect(-60, top0 + ME * laneH, W + 120, laneH); }
+  g.fillStyle = '#fff'; for (let i = 0; i <= 8; i++) g.fillRect(-60, top0 + i * laneH - 1.5, W + 120, 3);
+  g.fillStyle = '#49b04f'; g.fillRect(-60, top0 + 8 * laneH + 1.5, W + 120, SH);
+}
+/* 트랙을 비스듬히 가로지르는 선. k/n은 한 레인을 나눈 조각 */
+function strip(i: number, m: number, off: number, w: number, col: string, k = 0, n = 1) {
+  const y = top0 + i * laneH, a = lx(m, i - .5) + off, b = lx(m, i + .5) + off, xa = a + (b - a) * k / n, xb = a + (b - a) * (k + 1) / n;
+  g.fillStyle = col; g.beginPath(); g.moveTo(xa, y + laneH * k / n); g.lineTo(xa + w, y + laneH * k / n); g.lineTo(xb + w, y + laneH * (k + 1) / n); g.lineTo(xb, y + laneH * (k + 1) / n); g.fill();
+}
+const shadow = (x: number, y: number, h: number) => { g.fillStyle = 'rgba(60,15,10,.35)'; g.beginPath(); g.ellipse(x, y, h * .24, h * .055, 0, 0, 7); g.fill(); };
+function drawRace() {
+  const { W, H, D } = view;
+  g.save(); g.beginPath(); g.rect(0, 0, W, SH); g.clip();
+  if (shake > 0 && !calm) g.translate((Math.random() - .5) * 14, (Math.random() - .5) * 14);
+  if (R.phase === 'end' && R.mine.fin !== null && R.pt < 1.1 && !calm) { const z = 1 + .35 * Math.sin(R.pt / 1.1 * Math.PI), x = lx(100, ME), y = ly(ME); g.translate(x, y); g.scale(z, z); g.translate(-x, -y); }
+  backdrop();
+  for (let m = 0; m < 100; m += 10) if (lx(m, 0) > -80 && lx(m, 7) < W + 80) { for (let i = 0; i < 8; i++) strip(i, m, 0, m ? 3 : 7, m ? 'rgba(255,255,255,.55)' : '#fff'); if (m) text(m + 'm', lx(m, 7.9) + 8, (SH + top0 + 8 * laneH) / 2, Math.max(13, SH * .035), '#fff'); }
+  if (lx(100, 7) < W + 80) {
+    const w = ppm * .22; for (let i = 0; i < 8; i++) for (let c = 0; c < 3; c++) for (let k = 0; k < 2; k++) strip(i, 100, c * w, w, (k + c) % 2 ? INK : '#fff', k, 2);
+    const x = lx(100, -.5), y = top0, bw = ppm * 2.7; g.fillStyle = INK; g.fillRect(x - 3, y - laneH * 2.6, ppm * .16 + 6, laneH * 2.6); g.fillStyle = SUN; g.fillRect(x, y - laneH * 2.6, ppm * .16, laneH * 2.6);
+    box(x - bw / 2, y - laneH * 3, bw, laneH * 1.3, 6, '#e8402a', 4); text('결승', x, y - laneH * 2.33, laneH * .95, '#fff', 'center');
+  }
+  const h = laneH * 2.65;
+  if (R.fins === 0 && lx(100, 0) < W + 50) { g.strokeStyle = '#fff'; g.lineWidth = 5; g.beginPath(); g.moveTo(lx(100, -.4), ly(-.4) - h * .45); g.lineTo(lx(100, 7.2), ly(7.2) - h * .45); g.stroke(); }
+  R.run.forEach((r, i) => {
+    const s = r.src, x = lx(s.pos, i), y = ly(i); if (x < -h || x > W + h) return;
+    shadow(x, y, h);
+    if (r.me && s.v > 8.5) { g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 3; for (let k = 0; k < 4; k++) { const o = (clock * 9 + k * 1.7) % 3; g.beginPath(); g.moveTo(x - h * (.35 + o * .3), y - h * (.15 + k * .2)); g.lineTo(x - h * (.6 + o * .3), y - h * (.15 + k * .2)); g.stroke(); } }
+    let pose: Pose = 'run', face: Face = 'go', ph = r.ph; const trip = s instanceof SampledRunner ? s.tripT : null;
+    if (R.phase === 'mark') pose = 'stand'; else if (R.phase === 'set' || (s.pos < .05 && s.fin === null)) pose = 'set';
+    else if (trip !== null && R.t > trip && R.t < trip + .8) { pose = 'trip'; face = 'ouch'; }
+    else if (s.fin !== null && s.v < 1.2) { pose = 'cheer'; face = 'joy'; ph = clock * 6 + i; }
+    else if (s.v < .4) pose = 'stand';
+    for (const p of parts) if (p.i === i) { const a = clamp(p.life / .45, 0, 1); g.globalAlpha = a; g.fillStyle = p.kind === 'fire' ? (p.s > .8 ? SUN : '#ff7a2e') : '#fff'; g.beginPath(); g.arc(lx(p.x, i), y - p.y * h * .12, h * .09 * p.s * (1.6 - a), 0, 7); g.fill(); g.globalAlpha = 1; }
+    athlete(r.look, x, y, h, pose, ph, face);
+    if (r.me) { const ty = y - h * 1.16; g.fillStyle = SUN; g.strokeStyle = INK; g.lineWidth = 3; g.beginPath(); g.moveTo(x - 10, ty - 8); g.lineTo(x + 10, ty - 8); g.lineTo(x, ty + 6); g.closePath(); g.stroke(); g.fill(); }
+  });
+  if (R.snap) { // 결승 순간을 사진으로 남긴다
+    R.snap = false; const c = document.createElement('canvas'); c.width = 840; c.height = 420; const sw = Math.min(W, laneH * 14), sh = Math.min(SH, sw / 2);
+    c.getContext('2d')!.drawImage(cv, clamp(lx(100, ME) - sw / 2, 0, W - sw) * D, clamp(ly(ME) - sh * .62, 0, SH - sh) * D, sw * D, sh * D, 0, 0, 840, 420); R.shot = c;
+  }
+  g.restore();
+  // 레인 이름표
+  const fs = clamp(laneH * .62, 12, 24);
+  R.run.forEach((r, i) => { const y = top0 + (i + .5) * laneH, w = view.l + fs * 5.6; g.fillStyle = r.me ? SUN : 'rgba(34,32,58,.82)'; g.fillRect(0, y - laneH * .43, w, laneH * .86); text(i + 1 + ' ' + r.name, view.l + 7, y, fs, r.me ? INK : '#fff', 'left', 0, fs * (r.me ? 4.9 : 3.8)); if (isNpc(r)) text('NPC', w - 4, y, fs * .58, SUN, 'right'); });
+  // 위쪽: 시간, 중계, 순위, 진행 줄
+  const t = view.t + 8, px = clamp(W * .026, 18, 28), bh = px + 12, cw = px * 3.4, x0 = view.l + 10, x1 = W - view.r - 10;
+  box(x0, t, cw, bh, 10, INK); text(ui.clock, x0 + cw / 2, t + bh / 2 + 1, px, '#fff', 'center'); box(x1 - cw, t, cw, bh, 10, SUN); text(ui.place, x1 - cw / 2, t + bh / 2 + 1, px, INK, 'center');
+  const mx = x0 + cw + 24, mw = x1 - cw - 24 - mx, my = t + bh / 2; box(mx - 12, my - 6, mw + 24, 12, 6, INK); g.fillStyle = '#fff'; g.fillRect(mx + mw - 2, my - 11, 4, 22);
+  for (const r of [...R.run].sort((a, b) => Number(!!a.me) - Number(!!b.me))) { g.fillStyle = r.look.shirt; g.strokeStyle = r.me ? '#fff' : INK; g.lineWidth = r.me ? 4 : 2; g.beginPath(); g.arc(mx + mw * Math.min(1, r.src.pos / 100), my, r.me ? 9 : 6, 0, 7); g.fill(); g.stroke(); }
+  if (ui.say) { const s = clamp(W * .022, 15, 22), w = Math.min(W - 24, width(ui.say, s) + 28); const y = ME < 2 ? SH - s - 20 : t + bh + 6; box(W / 2 - w / 2, y, w, s + 12, 10, PAPER); text(ui.say, W / 2, y + (s + 12) / 2 + 1, s, INK, 'center', 0, w - 16); }
+  if (ui.big) text(ui.big, W * (W > H ? .73 : .5), SH * (W > H ? .52 : .24), clamp(W * .11, 50, 120), '#fff', 'center', 14);
+  if (R.photo && R.shot && R.close) { const w = Math.min(560, W * .8, H * 1.05), x = W / 2 - w / 2, y = Math.max(8, H * .42 - w * .32), f = clamp(w * .05, 16, 26); box(x - 12, y - 12, w + 24, w / 2 + f * 2 + 18, 8, '#fff', 5); g.drawImage(R.shot, x, y, w, w / 2); text('사진 판정! ' + R.close.n + ' 선수와 ' + (R.close.d < .01 ? '0.01초보다 작은 차이' : R.close.d.toFixed(2) + '초 차이'), W / 2, y + w / 2 + f + 3, f, INK, 'center', 0, w); }
+  else if (!R.live?.watch) drawPad();
+  else {
+    const { race, track } = R.live, n = race.tracks.length, bw = 74, y = H - view.b - 58; button('나가기', view.l + 12, y, 96, 46, () => { net.unfollow(); home.go('lobby'); });
+    if (n > 1) race.tracks.forEach((_, i) => button(i + 1 + '조', W - view.r - 12 - (n - i) * (bw + 8) + 8, y, bw, 46, () => callUp(race, i, true), i === track ? { fill: SUN } : {}));
+  }
+}
+/* 아래쪽 조작판 */
+function drawPad() {
+  const { W, H } = view, gap = 10, x0 = view.l + 12, w = W - x0 - view.r - 12, mid = w * (W > H ? .3 : .28), kw = (w - mid - gap * 2) / 2, y = SH + 13, h = H - y - Math.max(12, view.b);
+  g.fillStyle = INK; g.fillRect(0, SH, W, PAD); g.fillStyle = '#100f1e'; g.fillRect(0, SH, W, 5);
+  const key = (s: Side, x: number, name: string, hint: string, fill: string, dark: string, col: string) => {
+    const on = ui[s] > clock, d = on ? 6 : 0, px = clamp(kw * .16, 22, 46); box(x, y, kw, h, 22, dark); box(x, y + d, kw, h - 11, 22, fill);
+    if (on) { g.globalAlpha = .3; box(x, y + d, kw, h - 11, 22, '#fff'); g.globalAlpha = 1; }
+    if (ui.next === s) { g.lineWidth = 5; g.strokeStyle = '#fff'; g.stroke(); }
+    text(name, x + kw / 2, y + d + (h - 11) / 2 - 8, px, col, 'center'); text(hint, x + kw / 2, y + d + (h - 11) / 2 + px * .6 + 2, 15, col, 'center', 0, kw - 10);
+  };
+  key('L', x0, '왼쪽', '← 또는 F', BLUE, '#124f93', '#fff'); key('R', x0 + w - kw, '오른쪽', '→ 또는 J', SUN, '#c9870c', INK);
+  // 막대 하나가 한 번 누른 간격. 키가 똑같으면 고른 박자
+  const x = x0 + kw + gap, jp = clamp(mid * .13, 17, 34), by = y + jp + 8, foot = y + h - 40, bw = mid / 12;
+  text(ui.judge, x + mid / 2, y + jp / 2, jp, ui.jc, 'center', 0, mid);
+  for (let i = 0; i < 12; i++) { const b = bars[i - 12 + bars.length], bh = (foot - by) * (b ? b[0] : .08); g.fillStyle = b ? (b[1] === 'perfect' ? SUN : b[1] === 'good' ? '#fff' : '#ff7d62') : '#4a4768'; g.fillRect(x + i * bw + 1.5, foot - bh, bw - 3, bh); }
+  g.fillStyle = '#fff'; g.fillRect(x, foot, mid, 3); box(x, foot + 8, mid, 11, 5, '#4a4768'); if (ui.q > .04) box(x, foot + 8, mid * ui.q, 11, 5, SUN);
+  text('막대 키가 똑같으면 고른 박자', x + mid / 2, y + h - 9, 14, '#fff', 'center', 0, mid);
+}
+
+/* ----- 그리기: 처음 화면과 시상식 ----- */
+const nick = document.createElement('input');
+interface Area { x: number; y: number; w: number; h: number }
+function card(need: number): Area { // 가로 화면은 오른쪽, 세로 화면은 아래쪽
+  const { W, H } = view, land = W > H, w = land ? Math.min(430, W * .52) : W - 28, h = Math.min(need, H - 12), x = land ? W - view.r - 14 - w : 14, y = land ? (H - h) / 2 : H - view.b - 14 - h;
+  box(x, y, w, h, 26, INK); g.lineWidth = 5; g.strokeStyle = SUN; g.stroke(); return { x: x + 15, y: y + 13, w: w - 30, h: h - 26 };
+}
+async function full() { try { if (document.fullscreenElement) await document.exitFullscreen(); else { await document.documentElement.requestFullscreen(); await (screen.orientation as unknown as { lock(o: string): Promise<void> }).lock('landscape'); } } catch { /* 가로 고정이 안 되는 기기 */ } }
+function drawResult() {
+  if (R.live) { // 늦게 들어오는 친구까지 순위에 바로 보여 준다
+    const late = R.live.race.tracks.length > 1 ? R.live.track + 1 + '조 ' : ''; R.board = board(); R.place = R.live.watch ? 0 : R.board.findIndex(x => x.me) + 1;
+    R.title = R.live.watch ? late + '경기 결과' : late + R.place + '등, ' + sec(R.board[R.place - 1].t);
+  }
+  const { W, H } = view, land = W > H; cam = 20; backdrop(); g.fillStyle = 'rgba(34,32,58,.3)'; g.fillRect(0, 0, W, H);
+  const rows = R.board.length, need = 26 + 34 + R.notes.length * 20 + 8 + rows * 27 + 10 + 56, cardW = land ? Math.min(430, W * .52) : 0;
+  const cx = land ? (W - cardW - 14) / 2 : W / 2, base = land ? H * .93 : H - need - view.b - 34, u = land ? Math.min(cx * .5, H * .24) : Math.min(W * .2, base * .3), ph = calm ? 1 : clock * 5;
+  ([[1, -1, .55, '#d7dbe6'], [0, 0, .9, SUN], [2, 1, .35, '#e09a5b']] as [number, number, number, string][]).forEach(([n, k, h, col]) => {
+    const x = cx + k * u * 1.12, y = base - h * u, r = R.board[n]; g.lineWidth = 4; g.strokeStyle = INK; g.fillStyle = col; g.fillRect(x - u * .56, y, u * 1.12, h * u); g.strokeRect(x - u * .56, y, u * 1.12, h * u);
+    text(String(n + 1), x, y + h * u / 2 + 2, u * .32, INK, 'center'); if (!isFinite(r.t)) return; athlete(r.look, x, y, u * 1.35, 'cheer', ph + n, 'joy'); text(r.name, x, y - u * 1.72, Math.max(14, u * .22), r.me ? SUN : '#fff', 'center', 6, u * 1.1);
+  });
+  if (R.place > 3) athlete(myLook(), Math.max(u * .32, cx - u * 1.85), base + u * .06, u, 'cheer', ph * .8, 'joy');
+  const a = card(need), lh = Math.min(27, (a.h - 34 - R.notes.length * 20 - 74) / rows); let y = a.y;
+  text(R.title, a.x, y + 15, 28, SUN, 'left', 0, a.w); y += 34; for (const n of R.notes) { text(n, a.x, y + 9, 16, '#fff', 'left', 0, a.w); y += 20; } y += 8;
+  R.board.forEach((r, i) => { if (r.me) box(a.x, y, a.w, lh, 8, SUN); const m = y + lh / 2 + 1, f = Math.min(18, lh * .72); const c = r.me ? INK : '#fff'; text(String(i + 1), a.x + 10, m, f, c); text(r.name, a.x + 38, m, f, c); if (r.npc) text('NPC', a.x + 44 + width(r.name, f), m, 13, '#b9b4d6'); text(R.live && !isFinite(r.t) && R.t < RULE.limit ? '달리는 중' : sec(r.t), a.x + a.w - 10, m, f, c, 'right'); y += lh; });
+  // 달리던 손가락이 버튼을 잘못 누르지 않게 잠깐 잠근다
+  const off = clock - R.at < .8, by = a.y + a.h - 56, w1 = (a.w - 8) * .36;
+  if (R.live) {
+    const free = net.free, host = net.host; button('대기실', a.x, by, w1, 56, () => home.go('lobby'), { off, px: 18 });
+    button(!host ? '곧 또 달려요!' : free ? '한 판 더!' : '친구들 기다리는 중', a.x + w1 + 8, by, a.w - w1 - 8, 56, start, { off: off || !host || !free, fill: TRACK, col: '#fff', px: host && free ? 25 : 19, big: true }); return;
+  }
+  button('처음으로', a.x, by, w1, 56, menu, { off, px: 18 });
+  button(R.next !== save.stage ? STAGES[R.next].name + '으로!' : '한 판 더!', a.x + w1 + 8, by, a.w - w1 - 8, 56, () => { unlock(save.sound); save.stage = R.next; store(); newRace(); }, { off, fill: TRACK, col: '#fff', px: 25, big: true });
+}
+/* ----- 처음 화면들 사이 오가기 ----- */
+let wipe = -9; // 화면이 바뀔 때 색 띠가 휙 지나간다
+const wake = () => { unlock(save.sound); if (mode !== 'race' && mode !== 'result') music(true); };
+let after: 'title' | 'friends' | 'join' | 'lobby' = 'title'; // 꾸미기를 마치면 돌아갈 곳
+const FUN = ['번개토끼', '씩씩한곰', '날쌘여우', '웃는고래', '용감한콩', '쌩쌩거북', '통통감자', '반짝별', '와다닭', '빠른만두'];
+const home: Home = {
+  clock: 0, crowd: [], full: document.fullscreenEnabled ? () => void full() : null,
+  sound() { save.sound = !save.sound; store(); unlock(save.sound); setOn(save.sound); },
+  done() { home.go(after); },
+  go(to) {
+    // 친구를 만나기 전에 별명부터 짓는다
+    if (mode === 'locker') { if (after !== 'title' && !save.nick) { save.nick = nick.value = FUN[Math.random() * FUN.length | 0]; store(); } if (net.inside) net.profile(profile()); }
+    if (to === 'locker') after = net.inside ? 'lobby' : 'title'; else if ((to === 'friends' || to === 'join') && !save.nick) { after = to; to = 'locker'; }
+    wipe = clock; if (to === 'race') newRace(); else { mode = to; nick.hidden = true; parts = []; ui.big = ''; roar(.03); layout(); } }
+};
+function menu() { home.go('title'); wake(); }
+function drawWipe() {
+  const p = (clock - wipe) / .4; if (p >= 1 || calm) return; const { W, H } = view, s = H * .5, x = (W + s * 2.6) * p * p - s * 1.3;
+  for (const [o, col] of [[0, INK], [s * .3, TRACK], [s * .55, SUN]] as [number, string][]) { g.fillStyle = col; g.beginPath(); g.moveTo(x + o + s * .4, 0); g.lineTo(W + s * 3, 0); g.lineTo(W + s * 3, H); g.lineTo(x + o, H); g.fill(); }
+}
+
+let slow = 0, seen = 0;
+function watch(gap: number) { // 처음 화면들에서 초당 30장을 못 그리면 화질을 한 단계 낮춘다
+  if (mode === 'race' || gap > .4) { slow = seen = 0; return; }
+  slow += gap; if (++seen < 24) return; if (slow / seen > 1 / 30 && quality.q > .5) { quality.q -= .25; layout(); } slow = seen = 0;
+}
+function frame(now: number) {
+  watch((now - prev) / 1000);
+  const dt = clamp((now - prev) / 1000, 0, .1); prev = now; update(dt);
+  g.setTransform(view.D, 0, 0, view.D, 0, 0); clearSpots();
+  home.clock = clock; home.crowd = tile;
+  if (mode === 'title') drawTitle(home); else if (mode === 'pick') drawPick(home); else if (mode === 'friends') drawFriends(home); else if (mode === 'join') drawJoin(home); else if (mode === 'lobby') drawLobby(home); else if (mode === 'race') drawRace(); else if (mode === 'result') drawResult();
+  else { const s = drawLocker(home); nick.hidden = false; Object.assign(nick.style, { left: s.x * view.Z + 'px', top: s.y * view.Z + 'px', width: s.w + 'px', transform: `scale(${view.Z})`, transformOrigin: '0 0' }); }
+  for (const p of parts) if (p.kind === 'paper') { g.save(); g.translate(p.x, p.y); g.rotate(p.r); g.fillStyle = p.c; g.fillRect(-6, -4, 12, 8); g.restore(); }
+  drawWipe(); requestAnimationFrame(frame);
+}
+
+/* ----- 시작 ----- */
+mount();
+Object.assign(nick.style, { position: 'absolute', height: '46px', boxSizing: 'border-box', border: '3px solid ' + INK, borderRadius: '23px', padding: '0 18px', textAlign: 'center', background: '#fff', color: INK, font: '21px ' + FONT, userSelect: 'text', webkitUserSelect: 'text', touchAction: 'manipulation' });
+nick.maxLength = 6; nick.autocomplete = 'off'; nick.placeholder = '별명을 지어 줘!'; nick.setAttribute('aria-label', '별명'); nick.value = save.nick;
+nick.oninput = () => { save.nick = nick.value.trim().slice(0, 6); store(); };
+document.body.append(nick);
+let wide = 0; // 폰에서 글자판이 올라올 때는 화면을 다시 짜지 않는다
+addEventListener('resize', () => { if (document.activeElement === nick && innerWidth === wide) return; wide = innerWidth; layout(); });
+nick.onblur = () => layout();
+document.addEventListener('visibilitychange', () => pause(document.hidden));
+nick.hidden = true; roar(.02); layout(); wide = innerWidth;
+net.onRace = called; if (invited()) home.go('join');
+requestAnimationFrame(t => { prev = t; frame(t); });

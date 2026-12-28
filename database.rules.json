@@ -1,0 +1,123 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "conntest": {
+      "$room": {
+        ".read": "$room.matches(/^[0-9]{4}$/)",
+        ".write": "$room.matches(/^[0-9]{4}$/) && !newData.exists()",
+        "start": {
+          ".write": "$room.matches(/^[0-9]{4}$/)",
+          ".validate": "newData.isNumber()"
+        },
+        "devices": {
+          "$id": {
+            ".write": "$room.matches(/^[0-9]{4}$/) && $id.length <= 12",
+            ".validate": "newData.hasChildren(['kind', 'at'])",
+            "kind": {
+              ".validate": "newData.isString() && newData.val().length <= 10"
+            },
+            "at": {
+              ".validate": "newData.isNumber()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "pos": {
+          "$id": {
+            ".write": "$room.matches(/^[0-9]{4}$/) && $id.length <= 12",
+            ".validate": "newData.isNumber()"
+          }
+        },
+        "poke": {
+          "$id": {
+            ".write": "$room.matches(/^[0-9]{4}$/) && $id.length <= 12",
+            ".validate": "newData.isNumber()"
+          }
+        },
+        "pong": {
+          "$to": {
+            ".write": "$room.matches(/^[0-9]{4}$/) && !newData.exists()",
+            "$from": {
+              ".write": "$room.matches(/^[0-9]{4}$/) && $to.length <= 12 && $from.length <= 12",
+              ".validate": "newData.isNumber()"
+            }
+          }
+        },
+        "result": {
+          ".write": "$room.matches(/^[0-9]{4}$/) && !newData.exists()",
+          "$id": {
+            ".write": "$room.matches(/^[0-9]{4}$/) && $id.length <= 12",
+            ".validate": "newData.isString() && newData.val().length <= 400"
+          }
+        }
+      }
+    },
+    "rooms": {
+      "$room": {
+        ".read": "$room.matches(/^[0-9]{4}$/)",
+        ".write": "$room.matches(/^[0-9]{4}$/) && !newData.exists() && !data.child('players').exists()",
+        "players": {
+          "$id": {
+            ".write": "$room.matches(/^[0-9]{4}$/) && $id.matches(/^[a-z0-9]{8}$/)",
+            ".validate": "newData.hasChildren(['n','l','at','w','d'])",
+            "n": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 6"
+            },
+            "l": {
+              ".validate": "newData.isString() && newData.val().matches(/^[0-9]{3}$/)"
+            },
+            "at": {
+              ".validate": "newData.isNumber()"
+            },
+            "w": {
+              ".validate": "newData.isBoolean()"
+            },
+            "d": {
+              ".validate": "newData.isNumber()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "npc": {
+          ".write": "$room.matches(/^[0-9]{4}$/)",
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 2"
+        },
+        "race": {
+          ".write": "$room.matches(/^[0-9]{4}$/)",
+          ".validate": "newData.hasChildren(['n','at','seed','st','lanes'])",
+          "n": {
+            ".validate": "newData.isNumber()"
+          },
+          "at": {
+            ".validate": "newData.isNumber() && newData.val() < now + 20000"
+          },
+          "seed": {
+            ".validate": "newData.isNumber()"
+          },
+          "st": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 2"
+          },
+          "lanes": {
+            ".validate": "newData.isString() && newData.val().length <= 400"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "pos": {
+          "$track": {
+            "$id": {
+              ".write": "$room.matches(/^[0-9]{4}$/) && $track.matches(/^[0-3]$/) && $id.matches(/^[a-z0-9]{8}$/)",
+              ".validate": "newData.isString() && newData.val().length <= 40"
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "wadada-olympic",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "rsbuild dev",
+    "build": "rsbuild build",
+    "check": "tsc --noEmit",
+    "test": "node --experimental-strip-types test/balance.ts && node --experimental-strip-types test/friends.ts"
+  },
+  "devDependencies": {
+    "@rsbuild/core": "^2.3.10",
+    "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "firebase": "^13.5.1",
+    "qrcode-generator": "^2.0.4"
+  }
+}
