@@ -1,0 +1,92 @@
+/* 태권도: 소개 → 차렷, 경례 → 상대의 준비 동작을 보고 고르기(막기, 몸통차기, 머리차기) → 경례 → 시상식 */
+import { clamp, type Side } from './rules.ts';
+import { answer, FIGHTERS, Match, POINT, TKD_RIVALS, TKD_STAGES, type Fighter, type Move } from './tkd-rules.ts';
+import { INK, type Face, type Pose } from './athlete.ts';
+import { rec } from './save.ts';
+import { sfx, roar } from './sound.ts';
+import { g, view, text, width, box, SUN, TRACK, BLUE } from './screen.ts';
+import { buzz, calm, pads, type Area, type Game, type Sport } from './play.ts';
+import { CORAL, Duel, SOFT, lin, scene } from './duel.ts';
+
+const { max, min, abs, sin, floor, PI } = Math;
+const TEAL = '#1fb5a5', NAME: Record<Move, string> = { guard: '막기', body: '몸통차기', head: '머리차기' }, COL: Record<Move, string> = { guard: BLUE, body: '#ff9a3d', head: '#d94fb0' };
+type Phase = 'intro' | 'bow' | 'play' | 'bye' | 'end' | 'result';
+const FRAMES: [Pose, number, Face][] = [...Array.from({ length: 13 }, (_, n): [Pose, number, Face] => ['spar', scene(n), 'go']), ['spar', scene(10), 'ouch'], ...Array.from({ length: 8 }, (_, k): [Pose, number, Face] => ['cheer', k * PI / 4 + .01, 'joy'])];
+
+function tkd(leave: () => void, again: () => void): Game {
+  const R = rec('tkd'), st = R.stage, S = TKD_STAGES[st], ids = TKD_RIVALS[st], who = ids[Math.random() * ids.length | 0], rival = FIGHTERS.find(f => f.id === who)!, m = new Match(st, rival, R.recent), d = new Duel('tkd', rival, '보고 골라라!', 2.5, FRAMES, ['#3d7dff', '#ff4b3a']);
+  let phase: Phase = 'intro', pt = 0, tip = '', gold = false, beat = 0, lean = [0, 0], slow = 0, tipAt = 0; const fresh: [number, number] = [-9, -9], down = { L: false, R: false }, hold: [number, number][] = [[-1, 0], [-1, 0]], floats: { s: string; x: number; y: number; at: number; c: string }[] = [];
+
+  function press(s: Side, late: number, by: 'touch' | 'key') { d.touch(s, by); down[s] = true; if (phase !== 'play') return; if (m.me.act === 'off') { tip = '휘청! 잠깐 기다려요'; tipAt = d.clock; } m.press(s, abs(late) < .3 ? late : 0); }
+  function release(s: Side) { down[s] = false; }
+  const gap = () => 1.5 - m.near * .82, X = (i: number) => view.W / 2 + (i ? 1 : -1) * gap() / 2 * d.h, note = (s: string) => { tip = s; tipAt = d.clock; };
+  function score(mine: boolean, k: 'body' | 'head') {
+    const i = mine ? 0 : 1, big = k === 'head', x = X(1 - i), y = d.base - d.h * (big ? .74 : .46); hold[i] = [big ? 8 : 5, d.clock + .24]; fresh[i] = d.clock; d.thump(big); sfx.pop(big); d.burst(x, y, big ? 26 : 16, mine ? [SUN, '#fff', '#6ea0ff'] : ['#fff', '#ff9d92'], big ? 1.2 : .9); floats.push({ s: '+' + POINT[k], x, y: y - d.h * .1, at: d.clock, c: mine ? BLUE : CORAL });
+    if (mine) { d.shout(m.chain >= 3 ? `${m.chain}번 연속!` : big ? '머리차기 3점!' : '몸통차기 2점!', big ? '#d94fb0' : '#ff9a3d', .8, -1); sfx.cheer(big || m.chain >= 3 ? 1 : 0); roar(.75); } else { d.shout(big ? '3점 내줬어요' : '2점 내줬어요', SOFT, .7, 1); roar(.45); } if (m.last) slow = .7;
+  }
+  function hear() {
+    const list = m.events; m.events = [];
+    for (const e of list) switch (e) {
+      case 'guard': sfx.tick(true); break; case 'kick': sfx.swish(); buzz(10); break; case 'foeBody': case 'foeHead': case 'foeGuard': case 'feint': sfx.step(false); break;
+      case 'hitBody': score(true, 'body'); note('빠른 몸통차기!'); break; case 'hitHead': score(true, 'head'); note('높은 머리차기!'); break;
+      case 'foeHitBody': score(false, 'body'); note('몸통차기는 막기로!'); break; case 'foeHitHead': score(false, 'head'); note('머리차기 전에 몸통차기!'); break;
+      case 'block': hold[1] = [5, d.clock + .2]; sfx.block(); sfx.ding(9); d.thump(false); d.shout('막았다! 지금 차요!', BLUE, .7, -1); d.burst(X(0) + d.h * .2, d.base - d.h * .5, 10, ['#fff', '#8fb6ff'], .7); note('막은 다음이 기회!'); break;
+      case 'foeBlock': hold[0] = [5, d.clock + .2]; sfx.block(); d.thump(false); d.shout('막혔다!', SOFT, .65, -1); note('막을 땐 머리차기!'); break;
+      case 'clash': hold[0] = hold[1] = [5, d.clock + .18]; sfx.block(); d.thump(false); d.shout('팡! 똑같네', '#ff9a3d', .65, -1); d.burst(view.W / 2, d.base - d.h * .5, 12, ['#fff', SUN]); break;
+      case 'whiff': hold[0] = [5, d.clock + .16]; sfx.whoosh(.3); note('다가올 때 차요!'); d.shout('헛발질!', SOFT, .6, -1); break;
+      case 'slip': hold[0] = [8, d.clock + .16]; sfx.whoosh(.4); note('몸통차기가 더 빨라요'); break; case 'foeWhiff': hold[1] = [8, d.clock + .16]; sfx.whoosh(.4); break;
+    }
+  }
+  function update(dt: number) {
+    if (d.tick(dt)) return; if (phase === 'result') { d.rest(); return; } if (slow > 0) { slow -= dt; if (!calm) dt *= .3; } pt += dt;
+    if (phase === 'intro' && pt > 2) { phase = 'bow'; pt = 0; d.shout('차렷!', INK, .55); sfx.ready(); }
+    else if (phase === 'bow') { if (pt > .6 && pt - dt <= .6) d.shout('경례!', BLUE, .9); if (pt > 1.75) { phase = 'play'; pt = 0; d.shout('시작!', TRACK, .6); sfx.push(false); roar(.35); } }
+    else if (phase === 'play') {
+      let w = 0; for (let left = dt; left > 1e-6 && !w;) { const h = min(left, 1 / 120); left -= h; m.step(h); hear(); w = m.winner(); } if (m.last && !gold) { gold = true; d.shout('동점! 먼저 맞히면 승리', TEAL, 1.1); sfx.cheer(1); }
+      if ((m.time < 8 || m.last) && d.clock > beat) { beat = d.clock + .7; sfx.heart(); } if (w) { phase = 'bye'; pt = 0; roar(.4); }
+    } else if (phase === 'bye') { if (pt > .7 && pt - dt <= .7) d.shout('경례!', BLUE, .85); if (pt > 1.8) { phase = 'end'; pt = 0; tip = ''; d.close(m.score[0] > m.score[1]); } }
+    else if (phase === 'end' && pt > 2.3) { phase = 'result'; d.finish('tkd', TKD_STAGES, m.score[0] > m.score[1], m.score, m.score[0], '한 경기', ['상대의 준비 동작을 보고 버튼을 골라요.', '막은 다음에는 상대가 휘청여요. 그때 차요!', '상대가 차는 척할 수 있어요. 끝까지 봐요.']); }
+    if (phase !== 'play') m.near += (0 - m.near) * min(1, dt * 5);
+    [m.me, m.foe].forEach((f, i) => { const k = hold[i][1] > d.clock ? .16 : f.act === 'hurt' ? -.14 : f.act === 'off' ? .06 : (f.act === 'body' || f.act === 'head') && f.t > f.end - .1 ? .12 : 0; lean[i] += (k - lean[i]) * min(1, dt * 22); });
+  }
+
+  /* ----- 그리기 ----- */
+  function paint(c: CanvasRenderingContext2D, W: number, SH: number, hz: number) {
+    c.fillStyle = lin(c, 0, hz, '#38c6cf', '#a4f0e2', '#e8fff4'); c.fillRect(-30, -30, W + 60, hz + 30);
+    const n = Math.ceil(W / 54); for (let k = 0; k <= n; k++) { const x = k * 54 - 10, y = view.t + (k % 2 ? 6 : 12); c.fillStyle = ['#ff6b58', '#ffffff', SUN, '#4a86ff'][k % 4]; c.beginPath(); c.moveTo(x, y); c.lineTo(x + 44, y); c.lineTo(x + 22, y + 34); c.fill(); }
+    c.fillStyle = lin(c, hz, SH, '#4a86ff', '#3a6de0'); c.fillRect(-30, hz, W + 60, SH - hz + 30); const y0 = hz + (SH - hz) * .16, y1 = SH - (SH - hz) * .06; c.fillStyle = 'rgba(20,40,120,.25)'; mat(c, W, y0 + 6, y1 + 6); c.fillStyle = lin(c, y0, y1, '#ffb09a', '#ff8a74'); mat(c, W, y0, y1); c.lineWidth = 5; c.strokeStyle = '#fff'; c.stroke(); c.fillStyle = '#fff'; c.fillRect(-30, hz - 2, W + 60, 4);
+  }
+  function mat(c: CanvasRenderingContext2D, W: number, y0: number, y1: number) { const w = min(W * .49, d.h * 2.3), i = d.h * .28; c.beginPath(); c.moveTo(W / 2 - w + i * 1.6, y0); c.lineTo(W / 2 + w - i * 1.6, y0); c.lineTo(W / 2 + w, (y0 + y1) / 2); c.lineTo(W / 2 + w - i, y1); c.lineTo(W / 2 - w + i, y1); c.lineTo(W / 2 - w, (y0 + y1) / 2); c.closePath(); c.fill(); }
+  function frame(f: Fighter, i: number): [Pose, number, Face] {
+    const won = m.score[0] > m.score[1] === (i === 0), p = (n: number, face: Face = 'go'): [Pose, number, Face] => ['spar', scene(n), face]; if (phase === 'intro') return p(11); if (phase === 'bow' || phase === 'bye') { const q = pt - (phase === 'bye' ? .1 : 0); return p(q > .65 && q < 1.35 ? 12 : 11); } if (phase === 'end') return won ? ['cheer', d.clock * 7, 'joy'] : p(11);
+    if (hold[i][1] > d.clock) return p(hold[i][0]); const left = f.end - f.t;
+    switch (f.act) { case 'guard': return p(2); case 'body': return p(left > .09 ? 3 : 4); case 'head': return p(left > .15 ? 6 : 7); case 'off': return p(9); case 'hurt': return p(10, 'ouch'); default: return p(floor(d.clock * 4.6 + i * .5) % 2); }
+  }
+  function fighter(f: Fighter, i: 0 | 1) {
+    const [p, ph, face] = frame(f, i), dir = i ? -1 : 1, x = X(i) + dir * lean[i] * d.h, hop = calm ? 0 : p === 'cheer' ? abs(sin(d.clock * 7)) * d.h * .04 : f.act === 'free' && phase === 'play' ? abs(sin(d.clock * 7.2 + i)) * d.h * .025 : 0, wob = f.act === 'off' && !calm ? sin(d.clock * 34) * 2 : 0; d.shadow(x);
+    d.put(i ? d.foe : d.me, x + wob, d.base - hop, d.h, p, ph, face, !!i); if (phase !== 'play') { d.tag(i ? d.foe : d.me, x); return; }
+    if (i && S.tag && hold[1][1] < d.clock) { if (f.act === 'guard' || f.act === 'body' || f.act === 'head') d.alert(x, -1, NAME[f.act], COL[f.act]); else if (f.act === 'off') d.alert(x, -1, '빈틈', '#ff9a3d'); } if (!i && f.act === 'off') d.alert(x, 1, '휘청', SOFT);
+  }
+  const need = (): Move | null => { const a = m.foe.act; return phase !== 'play' || m.me.act === 'off' || a === 'free' || a === 'hurt' ? null : a === 'off' ? 'body' : answer(a); };
+  function guide(): { s: string; key: Side | 'both' | null } {
+    if (st > 0 || phase !== 'play') return { s: '', key: null }; const n = need(), a = m.foe.act; if (!n) return { s: m.me.act === 'off' ? '' : '상대를 잘 봐요', key: null };
+    return n === 'guard' ? { s: '몸통차기가 와요! 막기!', key: 'L' } : n === 'head' ? { s: '막고 있어요! 두 버튼 머리차기!', key: 'both' } : { s: a === 'off' ? '빈틈이다! 몸통차기!' : '머리차기는 느려요! 먼저 몸통차기!', key: 'R' };
+  }
+  /** 가운데 칸: 무엇이 무엇을 이기는지 늘 보여 준다. 지금 맞는 줄은 예선에서만 빛난다 */
+  function panel(x: number, y: number, w: number, h: number) {
+    if (h > w * 1.5) { y += (h - w * 1.5) / 2; h = w * 1.5; } const px = clamp(w * .095, 14, 24), head = px * 1.5, rows: [Move, Move, string][] = [['body', 'guard', '막기'], ['guard', 'head', '함께 차기'], ['head', 'body', '몸통차기']], lh = (h - head) / 3, n = st === 0 ? need() : null, hot = tip && d.clock - tipAt < 1.6;
+    text(hot ? tip : '상대가 하면 → 나는', x + w / 2, y + px * .65, px * .95, hot ? CORAL : INK, 'center', 0, w);
+    rows.forEach(([a, b, s], i) => { const yy = y + head + i * lh, on = n === b && m.foe.act === a, bh = lh - 3, f = min(px * .95, bh * .7), cw = w * .46; box(x, yy, w, bh, 12, on ? SUN : '#fff'); box(x + 2, yy + 2, cw, bh - 4, 10, COL[a]); text(NAME[a], x + 3 + cw / 2, yy + bh / 2 + 1, f, '#fff', 'center', 0, cw - 8); text(s, x + cw + 3 + (w - cw - 3) / 2, yy + bh / 2 + 1, f, INK, 'center', 0, w - cw - 14); });
+  }
+  function draw(a: Area) {
+    if (phase === 'result') { d.drawResult(a, ['#38c6cf', '#e8fff4'], ['#4a86ff', '#3a6de0'], leave, again); return; } d.place(a, paint); const { W } = view, k = guide();
+    g.save(); g.beginPath(); g.rect(0, 0, W, a.SH); g.clip(); if (d.shake > 0 && !calm) g.translate((Math.random() - .5) * 13, (Math.random() - .5) * 13); if (slow > 0 && !calm) { const z = 1 + .16 * sin(clamp(slow / .7, 0, 1) * PI); g.translate(W / 2, d.base); g.scale(z, z); g.translate(-W / 2, -d.base); }
+    d.back(a); if (hold[0][1] > d.clock || m.me.act === 'body' || m.me.act === 'head') { fighter(m.foe, 1); fighter(m.me, 0); } else { fighter(m.me, 0); fighter(m.foe, 1); } d.drops.draw(false);
+    for (const f of floats) { const q = d.clock - f.at; if (q > .9) continue; const px = d.h * .3 * (q < .1 ? .6 + q * 6 : 1.2 - min(.2, q)); g.globalAlpha = clamp((.9 - q) * 4, 0, 1); const w = width(f.s, px) + px * .6, y = f.y - q * d.h * .35; box(f.x - w / 2, y - px * .65, w, px * 1.3, px, '#fff', 3); text(f.s, f.x, y + 1, px, f.c, 'center'); g.globalAlpha = 1; } g.restore();
+    if (phase === 'intro') d.versus(pt); d.board(m.score, phase === 'intro' ? S.name : m.last ? '골든' : String(Math.ceil(m.time)), 0, [BLUE, CORAL], fresh); if (k.s) d.bubble(k.s); d.drawWord();
+    const on = d.clock * 5 % 2 < 1.2; pads(a, { L: d.lit.L > d.clock || down.L, R: d.lit.R > d.clock || down.R, next: k.key === 'L' || k.key === 'R' ? on ? k.key : null : null, both: k.key === 'both', word: '머리차기!', names: ['막기', '몸통차기'], clock: d.clock, pop: 0 }, panel); d.drops.draw(true);
+  }
+  return { get playing() { return phase !== 'result'; }, press, release, update, draw };
+}
+const look = (id: string) => FIGHTERS.find(n => n.id === id)!.look;
+export const TKD: Sport = { id: 'tkd', name: '태권도', ask: '누구랑 겨룰래?', colors: ['#c8f7ec', '#58cfc0'], kit: 'tkd', pose: 'kick', rivals: TKD_RIVALS.map(a => a.map(look)), make: tkd, ph: ck => ck * .5 % 1 };

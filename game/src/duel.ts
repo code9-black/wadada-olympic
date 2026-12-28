@@ -1,0 +1,90 @@
+/* 두 선수가 마주 서는 종목(펜싱, 태권도)이 함께 쓰는 것: 배치, 선수 소개, 점수판, 말풍선, 큰 글자, 결과 */
+import { clamp, type Side } from './rules.ts';
+import { INK, type Face, type Look, type Pose, type Sport as Kit } from './athlete.ts';
+import { rec, save, store, myLook } from './save.ts';
+import { sfx, roar, claps } from './sound.ts';
+import { prepareList, prepareSome, stamp } from './sprite.ts';
+import { g, view, text, width, box, path, SUN, PAPER, TRACK } from './screen.ts';
+import { Drops, buzz, calm, podium, type Area, type Result } from './play.ts';
+
+const { sin, cos, PI, max, min, floor } = Math;
+export const CORAL = '#ff5a4c', SOFT = '#7d90b8', FOE = '#8f6bff';
+export interface Person { name: string; look: Look; line: string }
+/** 장면 번호를 stamp가 쓰는 박자로 바꾼다 */
+export const scene = (n: number) => (n + .5) / 16 * PI * 2;
+
+export class Duel {
+  clock = 0; shake = 0; freeze = 0; word = ''; wordAt = -9; wc = TRACK; long = 1; /** 가로 화면에서 큰 글자를 둘 자리: -1 왼쪽(나에게 좋은 일), 1 오른쪽, 0 가운데 */ side = 0; say = ''; lit = { L: 0, R: 0 }; taps = { touch: 0, key: 0 }; drops = new Drops(); res: Result | null = null; resAt = 0;
+  land = true; SH = 0; top = 0; /** 발이 닿는 높이 */ base = 0; /** 선수의 키 */ h = 100; bg: HTMLCanvasElement | null = null; private shape = ''; private fine = 100;
+  readonly me: Person; readonly foe: Person; readonly kit: Kit; private frames: [Pose, number, Face][]; private wide: number;
+  /** wide: 화면 폭에 들어가야 하는 선수 키의 수 */
+  constructor(kit: Kit, foe: Person, line: string, wide: number, frames: [Pose, number, Face][], shirts?: [string, string]) {
+    this.kit = kit; this.frames = frames; this.wide = wide; this.me = { name: save.nick || '나', look: { ...myLook(), ...(shirts && { shirt: shirts[0] }) }, line }; this.foe = { ...foe, look: { ...foe.look, ...(shirts && { shirt: shirts[1] }) } }; sfx.ready(); roar(.25); claps(0);
+  }
+  shout(s: string, c = TRACK, long = 1, side = 0) { this.side = side; this.word = s; this.wordAt = this.clock; this.wc = c; this.long = long; }
+  touch(d: Side, by: 'touch' | 'key') { this.lit[d] = this.clock + .12; this.taps[by]++; }
+  /** 맞는 순간: 0.05초 멈춤, 떨림, 진동 */
+  thump(big: boolean) { this.freeze = calm ? 0 : big ? .08 : .05; this.shake = big ? .2 : .13; buzz(big ? 70 : 40); }
+  burst(x: number, y: number, n: number, cols: string[], power = 1) { for (let k = 0; k < (calm ? n / 3 : n); k++) { const z = Math.random() * 6.3, v = this.h * (.5 + Math.random() * 1.4) * power; this.drops.add({ kind: 'star', x, y, vx: cos(z) * v, vy: sin(z) * v, fall: this.h * 1.4, life: .55, s: this.h * (.03 + Math.random() * .05), c: cols[k % cols.length], r: z }); } }
+  /** 멈춤이면 true. 멈춘 동안에는 규칙을 진행하지 않는다 */
+  tick(dt: number) { this.clock += dt; this.shake = max(0, this.shake - dt); this.drops.step(dt); if (this.freeze > 0) { this.freeze -= dt; return true; } prepareSome(); return false; }
+
+  place(a: Area, paint: (c: CanvasRenderingContext2D, W: number, SH: number, hz: number) => void) {
+    const { W, H, D } = view; this.SH = a.SH; this.land = W > H; this.top = view.t + (this.land ? 54 : 78); this.base = a.SH * (this.land ? .87 : .8); this.h = min((this.base - this.top - (this.land ? 34 : 110)) / 1.06, W / this.wide);
+    const id = [W, H, D].map(v => v.toFixed(2)).join(); if (id === this.shape && this.bg) return; this.shape = id; this.fine = Math.ceil(min(348, this.h * D) / 12) * 12 - 6;
+    const list = [this.me.look, this.foe.look].flatMap(l => this.frames.map(([p, ph, f]): [Look, Pose, number, Face, number] => [l, p, ph, f, this.fine])); prepareList(list.reverse(), 1, this.kit);
+    const c = (this.bg = document.createElement('canvas')).getContext('2d')!, M = 30; this.bg.width = Math.ceil((W + M * 2) * D); this.bg.height = Math.ceil((a.SH + M * 2) * D); c.scale(D, D); c.translate(M, M); paint(c, W, a.SH, this.hz);
+  }
+  /** 바닥이 시작되는 높이 */
+  get hz() { return this.base - this.h * .42; }
+  back(a: Area) { const { D, W } = view; if (this.bg) g.drawImage(this.bg, -30, -30, this.bg.width / D, this.bg.height / D); const f = a.crowd[floor(this.clock * (this.shake > 0 || this.clock - this.wordAt < 1 ? 6 : 2)) % 2], h = min(this.SH * .26, (this.hz - view.t) * .7), w = f.width / f.height * h; for (let x = -30; x < W + 30; x += w) g.drawImage(f, x, this.hz - h, w + 1, h); }
+  put(who: Person, x: number, y: number, h: number, pose: Pose, ph: number, f: Face, flip: boolean) { stamp(g, who.look, pose, pose === 'cheer' ? floor(ph / (PI / 4)) * PI / 4 + .01 : ph, f, x, y, h, this.fine / h, flip, this.kit); }
+  shadow(x: number, k = 1) { g.fillStyle = 'rgba(20,30,90,.25)'; g.beginPath(); g.ellipse(x, this.base, this.h * .3 * k, this.h * .055, 0, 0, 7); g.fill(); }
+  tag(who: Person, x: number) { const f = clamp(this.h * .1, 14, 20), w = width(who.name, f) + f * 1.3, y = min(this.base + this.h * .09, this.SH - f * 1.7); box(x - w / 2, y, w, f * 1.5, f, who === this.me ? SUN : '#fff', 2); text(who.name, x, y + f * .78, f, INK, 'center'); }
+  /** 큰 느낌표: 상대가 막 움직이려고 한다 */
+  alert(x: number, dir: 1 | -1, s: string, col: string) {
+    const f = clamp(this.h * .15, 17, 32), w = max(f * 1.7, width(s, f) + f * 1.1), k = calm ? 1 : 1 + .06 * sin(this.clock * 26); g.save();
+    if (this.land) { const e = x - dir * this.h * .33, y = this.base - this.h * .82; g.fillStyle = col; g.beginPath(); g.moveTo(e - dir * 8, y - f * .3); g.lineTo(e - dir * 8, y + f * .3); g.lineTo(e + dir * f * .3, y); g.fill(); g.translate(e - dir * w / 2 * k - dir * 6, y); g.scale(k, k); box(-w / 2, -f * .85, w, f * 1.7, f, col, 2); text(s, 0, 1, f, '#fff', 'center'); g.restore(); return; }
+    g.translate(clamp(x - dir * this.h * .1, w / 2 + 6, view.W - w / 2 - 6), this.base - this.h * 1.08 - f * .9); g.scale(k, k); g.fillStyle = col; g.beginPath(); g.moveTo(-f * .3, f * .7); g.lineTo(f * .3, f * .7); g.lineTo(0, f * 1.2); g.fill(); box(-w / 2, -f * .85, w, f * 1.7, f, col, 2); text(s, 0, 1, f, '#fff', 'center'); g.restore();
+  }
+
+  /** 위쪽 점수판. goal이 있으면 점수 등불도 보여 준다 */
+  board(score: [number, number], clock: string, goal: number, cols: [string, string], fresh: [number, number]) {
+    const { W } = view, t = view.t + 8, l = view.l + 10, r = W - view.r - 10, ch = this.land ? 42 : 52, cw = this.land ? 86 : 78, w = min(340, (r - l - cw - 16) / 2), mid = (l + r) / 2;
+    ([[mid - cw / 2 - 8 - w, this.me, 0], [mid + cw / 2 + 8, this.foe, 1]] as [number, Person, 0 | 1][]).forEach(([x, who, i]) => {
+      const s = score[i], left = i === 0, big = this.land ? 34 : 38, pop = calm ? 0 : max(0, 1 - (this.clock - fresh[i]) * 2.5), nx = left ? x + 14 : x + w - 14, sx = left ? x + w - 28 : x + 28; if (pop > 0) box(x - 5 * pop, t - 5 * pop, w + 10 * pop, ch + 10 * pop, 24, SUN); box(x, t, w, ch, 20, '#fff', 3); box(left ? x + w - 54 : x + 4, t + 4, 50, ch - 8, 16, cols[i]);
+      text(String(s), sx, t + ch / 2 + 1, big * (1 + pop * .35), '#fff', 'center', 0, 46); const dots = goal && w > 170, room = w - 74 - (dots ? goal * 20 : 0); text(who.name, nx, t + ch / 2 + 1, 19, INK, left ? 'left' : 'right', 0, room);
+      if (dots) for (let k = 0; k < goal; k++) { g.beginPath(); g.arc(left ? x + w - 66 - (goal - 1 - k) * 20 : x + 66 + (goal - 1 - k) * 20, t + ch / 2, 7, 0, 7); g.fillStyle = k < s ? cols[i] : '#e1eaf7'; g.fill(); }
+    });
+    box(mid - cw / 2, t, cw, ch, 18, INK, 3); text(clock, mid, t + ch / 2 + 1, 24, '#fff', 'center', 0, cw - 12);
+  }
+  /** 처음 하는 아이에게 지금 할 일을 알려 주는 말풍선 */
+  bubble(s: string) { const { W } = view, px = clamp(W * .026, 17, 26), w = min(W - 16, width(s, px) + px * 1.8), h = px * 1.75, y = this.top + (this.land ? 1 : 6); box(W / 2 - w / 2, y, w, h, h / 2, PAPER, 4); text(s, W / 2, y + h / 2 + 1, px, INK, 'center', 0, w - px); }
+  drawWord() {
+    const q = this.clock - this.wordAt; if (!this.word || q > this.long) return; const k = q < .16 && !calm ? .55 + q / .16 * .6 : 1 + max(0, .15 - (q - .16)), side = this.land ? this.side : 0, full = clamp(view.W * (side ? .042 : this.land ? .046 : .06), side ? 24 : 32, 66), px = (side ? min(full, (view.W * .3 - 20) / (width(this.word, 10) / 10 + 1)) : full) * k, w = width(this.word, px) + px, cy = this.land ? this.top + (side ? (this.base - this.top) * .1 : full * .85) : this.top + 82, cx = view.W * (.5 + side * .33); g.globalAlpha = clamp((this.long - q) * 5, 0, 1); box(cx - w / 2, cy - px * .8, w, px * 1.6, px, this.wc, 5); text(this.word, cx, cy + 1, px, '#fff', 'center'); g.globalAlpha = 1;
+  }
+  /** 두 선수 소개. pt는 0에서 2초까지 */
+  versus(pt: number) {
+    const { W } = view, { SH, top } = this, k = calm ? 1 : clamp(pt / .3, 0, 1), e = 1 - (1 - k) ** 3, out = calm ? 0 : clamp((pt - 1.75) / .25, 0, 1) ** 2 * W, w = min(W * .43, 340), h = min(SH - top - 12, w * .86), y = top + (SH - top - h) / 2; g.fillStyle = 'rgba(30,40,110,.35)'; g.globalAlpha = 1 - out / W; g.fillRect(-60, -60, W + 120, SH + 120); g.globalAlpha = 1;
+    [this.me, this.foe].forEach((who, i) => { const s = i ? 1 : -1, x = W / 2 + s * (w / 2 + 8 + (1 - e) * W * .6 + out) - w / 2; box(x, y, w, h, 28, '#fff', 6); path(x + 8, y + 8, w - 16, h * .66, 21); g.fillStyle = i ? '#cdbdff' : '#ffd98a'; g.fill(); g.save(); g.clip(); this.put(who, x + w / 2, y + h * .69, h * .5, 'cheer', this.clock * 5 + s, 'joy', !!i); g.restore(); text(who.name, x + w / 2, y + h * .78, min(clamp(w * .1, 19, 30), h * .15), INK, 'center', 0, w - 20); text(who.line, x + w / 2, y + h * .91, min(clamp(w * .058, 13, 18), h * .11), SOFT, 'center', 0, w - 20); });
+    if (e > .7) { g.save(); g.globalAlpha = 1 - out / W; g.fillStyle = TRACK; g.strokeStyle = '#fff'; g.lineWidth = 6; g.beginPath(); g.arc(W / 2, y + h * .42, 32, 0, 7); g.fill(); g.stroke(); text('대', W / 2, y + h * .42 + 1, 30, '#fff', 'center'); g.restore(); }
+  }
+  /** 이겼는지 졌는지 알린다 */
+  close(won: boolean) { this.shout(won ? '이겼다!' : '아깝다!', won ? TRACK : SOFT, 2.4); claps(1); roar(.8); if (won) { sfx.win(); this.drops.paper(this.SH); } else sfx.done(); }
+  /** 기록, 뱃지, 다음 단계를 저장하고 시상식을 준비한다. value는 클수록 좋은 기록 */
+  finish(id: string, stages: { name: string; badge: string }[], won: boolean, score: [number, number], value: number, unit: string, tips: [string, string, string]) {
+    const R = rec(id), st = R.stage, by = this.taps.touch >= this.taps.key ? 'touch' : 'key', old = R.best[by], notes: string[] = [], S = stages[st];
+    if (won && !R.badges.includes(st)) { R.badges.push(st); notes.push(S.badge + ' 뱃지를 땄어요!'); }
+    if (value <= 0) { /* 이긴 적이 없으면 남길 기록이 없다 */ } else if (old === null) { notes.push('첫 기록이 생겼어요!'); R.best[by] = value; } else if (value > old) { notes.push(`내 기록 깨기 메달! ${unit} ${value}점.`); R.best[by] = value; } else notes.push(`내 최고 기록은 ${unit} ${old}점.`);
+    if (!won) notes.push(tips[st]); R.recent = [...R.recent, score[0] - score[1]].slice(-5); const up = won && st < 2 ? st + 1 : st;
+    const rows = [{ name: this.me.name, look: this.me.look, me: true, score: score[0] + '점' }, { name: this.foe.name, look: this.foe.look, npc: true, score: score[1] + '점' }]; if (!won) rows.reverse();
+    this.res = { title: `${S.name} ${won ? '승리' : '도전'}! ${score[0]} 대 ${score[1]}`, notes, rows, place: won ? 1 : 2, next: up !== st ? stages[up].name + '으로!' : '한 판 더!', age: 0, clock: 0, kit: this.kit }; R.stage = up; store(); this.resAt = this.clock; roar(.25);
+  }
+  rest() { if (this.clock - this.resAt > 4) { claps(0); roar(.1); } }
+  drawResult(a: Area, sky: [string, string], floorC: [string, string], leave: () => void, again: () => void) {
+    const { W } = view, SH = a.SH + a.PAD, q = g.createLinearGradient(0, 0, 0, SH); q.addColorStop(0, sky[0]); q.addColorStop(.62, sky[1]); q.addColorStop(.62, floorC[0]); q.addColorStop(1, floorC[1]); g.fillStyle = q; g.fillRect(0, 0, W, SH); const f = a.crowd[floor(this.clock * 2) % 2], h = SH * .2, w = f.width / f.height * h; for (let x = 0; x < W; x += w) g.drawImage(f, x, SH * .625 - h, w + 1, h);
+    const r = this.res!; r.age = this.clock - this.resAt; r.clock = this.clock; podium(r, leave, again); this.drops.draw(true);
+  }
+}
+/** 세로 그러데이션 */
+export const lin = (c: CanvasRenderingContext2D, y0: number, y1: number, ...s: string[]) => { const q = c.createLinearGradient(0, y0, 0, y1); s.forEach((v, i) => q.addColorStop(i / (s.length - 1), v)); return q; };

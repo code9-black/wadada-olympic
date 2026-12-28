@@ -101,6 +101,13 @@ export const sfx = {
   grab() { tone(900, .08, .2, 'triangle', 0, 500); noise(.06, 1800, .25); },
   thud(good: boolean) { tone(good ? 120 : 90, .25, .7, 'sine', 0, 38); noise(.2, 420, .5); if (good) [784, 1047, 1568].forEach((f, i) => tone(f, .3, .15, 'sine', .05 + i * .07)); },
   bubble() { tone(300 + Math.random() * 200, .09, .1, 'sine', 0, 800); },
+  /** 펜싱: 칼 부딪힘 챙!, 휘두르는 바람, 득점 신호 삐- */
+  clang() { [2093, 3136, 4410].forEach((f, i) => tone(f, .3 - i * .07, .13 - i * .035, 'sine', 0, f * .985)); noise(.04, 3200, .18, 'bandpass'); },
+  swish() { noise(.13, 1500, .2, 'bandpass'); },
+  lamp(mine: boolean) { tone(mine ? 988 : 587, .5, .2, 'triangle'); tone(mine ? 1976 : 1174, .5, .05, 'sine'); },
+  /** 태권도: 전자호구 퍽!, 막기 탁! */
+  pop(big: boolean) { tone(big ? 170 : 130, .18, .7, 'sine', 0, 45); noise(.09, big ? 1400 : 900, .55); if (big) [784, 1175, 1568].forEach((f, i) => tone(f, .24, .14, 'sine', .06 + i * .06)); else tone(784, .2, .14, 'sine', .06); },
+  block() { tone(240, .09, .4, 'triangle', 0, 120); noise(.05, 1100, .4); },
   tick(left: boolean) { tone(left ? 520 : 660, .07, .2, 'triangle'); },
   ready() { tone(440, .18, .25, 'triangle'); },
   heart() { tone(70, .12, .5, 'sine', 0, 45); tone(60, .12, .35, 'sine', .14, 40); },

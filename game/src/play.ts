@@ -67,7 +67,7 @@ export function topBar(clock: string, place: string, dots: Dot[], marks: number[
 }
 
 /* ----- 아래쪽: 두 버튼과 가운데 칸 ----- */
-export interface Pads { L: boolean; R: boolean; next: Side | null; /** 두 버튼을 함께 누를 때 */ both: boolean; /** both일 때 버튼에 쓸 말. 비우면 '함께!' */ word?: string; clock: number; pop: number }
+export interface Pads { L: boolean; R: boolean; next: Side | null; /** 두 버튼을 함께 누를 때 */ both: boolean; /** both일 때 버튼에 쓸 말. 비우면 '함께!' */ word?: string; /** 왼쪽, 오른쪽 버튼에 쓸 말. 비우면 '왼쪽', '오른쪽' */ names?: [string, string]; clock: number; pop: number }
 export function pads(a: Area, p: Pads, middle: (x: number, y: number, w: number, h: number) => void) {
   const { W, H } = view, gap = 10, x0 = view.l + 12, w = W - x0 - view.r - 12, mid = w * (W > H ? .3 : .28), kw = (w - mid - gap * 2) / 2, y = a.SH + 13, h = H - y - Math.max(12, view.b), beat = calm ? .6 : .5 + .5 * Math.sin(p.clock * 14);
   g.fillStyle = '#dff2ff'; g.fillRect(0, a.SH, W, a.PAD); g.fillStyle = '#fff'; g.fillRect(0, a.SH, W, 4);
@@ -78,7 +78,7 @@ export function pads(a: Area, p: Pads, middle: (x: number, y: number, w: number,
     if (p.next === s || p.both) { g.lineWidth = p.both ? 5 + 5 * beat : 6; g.strokeStyle = '#fff'; path(x + 5, y + d + 5, kw - 10, h - 21, 18); g.stroke(); }
     text(p.both ? p.word ?? '함께!' : name, x + kw / 2, y + d + (h - 11) / 2 - 8, px, col, 'center'); text(hint, x + kw / 2, y + d + (h - 11) / 2 + px * .6 + 2, 15, col, 'center', 0, kw - 10);
   };
-  key('L', x0, '왼쪽', '← 또는 F', BLUE, '#2f62d0', '#fff'); key('R', x0 + w - kw, '오른쪽', '→ 또는 J', SUN, '#e89f1c', INK);
+  key('L', x0, p.names?.[0] ?? '왼쪽', '← 또는 F', BLUE, '#2f62d0', '#fff'); key('R', x0 + w - kw, p.names?.[1] ?? '오른쪽', '→ 또는 J', SUN, '#e89f1c', INK);
   middle(x0 + kw + gap, y, mid, h);
 }
 /** 가운데 칸: 막대 하나가 한 번 누른 간격. 키가 똑같으면 고른 박자 */

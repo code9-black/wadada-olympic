@@ -5,7 +5,7 @@ export interface Look { hair: number; hairC: string; shirt: string; skin: string
 /** 사람이 기본이고, 같은 몸에 동물 머리를 끼울 수 있다 */
 export type Kind = 'kid' | 'hamster' | 'frog' | 'dog'
 export type Sport = 'track' | 'swim' | 'archery' | 'bar' | 'fence' | 'tkd';
-export type Pose = 'run' | 'set' | 'stand' | 'cheer' | 'trip' | 'swim' | 'glide' | 'tuck' | 'archery' | 'bar' | 'jump' | 'javelin' | 'fence' | 'kick' | 'hang' | 'land';
+export type Pose = 'run' | 'set' | 'stand' | 'cheer' | 'trip' | 'swim' | 'glide' | 'tuck' | 'archery' | 'bar' | 'jump' | 'javelin' | 'fence' | 'kick' | 'hang' | 'land' | 'duel' | 'spar';
 export type Face = 'go' | 'joy' | 'ouch';
 export const INK = '#26365f';
 export const HAIRS = ['짧은 머리', '뾰족 머리', '묶은 머리', '동글 머리', '단발머리', '양갈래'];
@@ -88,6 +88,33 @@ function rig(pose: Pose, t: number): Rig {
       const u = key(t, 0, 0, .28, 1, .75, 1, 1, 0), x = key(t, 0, 0, .28, 0, .4, 1, .6, 1, .75, 0, 1, 0);
       return S({ hip: [0, -.375], lean: mix(.03, -.5, u * (.45 + x * .55)), head: mix(0, .3, u), arms: [{ a: mix(.7, -.35, x), k: mix(1.6, .75, x) }, { a: mix(.95, .75, u), k: 1.65 }],
         legs: [{ a: mix(.3, 1.98, u), k: mix(.25, mix(1.7, .02, x), u), foot: u > .25 ? mix(-1.2, -1.75, x) : 0 }, { a: -.1, k: .06, foot: 0 }] }); }
+    case 'duel': { // 펜싱 12장면. 0, 1 겨눔, 2, 3 걸음, 4 팔 당기기, 5, 6 찌르기, 7 빗나가 쏠림, 8 맞음, 9 칼 세워 막기, 10 닿은 찌르기, 11 칼 인사
+      const n = Math.round(t / TAU * 16), back: Limb = { a: -1.9, k: -1.35 }, on: [Limb, Limb] = [{ a: .75, k: .8, foot: 0 }, { a: -.42, k: .5, foot: 0 }];
+      if (n === 1) return S({ hip: [-.03, -.305], lean: .03, arms: [{ a: .7, k: 1 }, back], legs: [{ a: .82, k: .95, foot: 0 }, { a: -.45, k: .62, foot: 0 }] });
+      if (n === 2) return S({ hip: [-.02, -.31], lean: .08, arms: [{ a: .75, k: .95 }, back], legs: [{ a: 1.02, k: .8, foot: -.25 }, { a: -.62, k: .4, foot: .2 }] });
+      if (n === 3) return S({ hip: [-.02, -.34], lean: .04, arms: [{ a: .75, k: .95 }, back], legs: [{ a: .5, k: .6, foot: 0 }, { a: -.12, k: .5, foot: 0 }] });
+      if (n === 4) return S({ hip: [-.12, -.3], lean: -.2, head: .16, arms: [{ a: -.75, k: 2.35 }, { a: -2.2, k: -1 }], legs: [{ a: .85, k: .6, foot: 0 }, { a: -.3, k: .85, foot: 0 }] });
+      if (n === 5) return S({ hip: [.02, -.3], lean: .16, head: -.12, reach: 1.1, arms: [{ a: 1.35, k: .35 }, { a: -1.6, k: -.7 }], legs: [{ a: 1.35, k: 1, foot: -.4 }, { a: -.75, k: .25, foot: .2 }] });
+      if (n === 6 || n === 10) return S({ hip: [.06, -.255], lean: .32, head: -.24, reach: 1.18, arms: [{ a: 1.62, k: .02 }, { a: -1.2, k: -.1 }], legs: [{ a: 1.25, k: 1.22, foot: 0 }, { a: -1.08, k: .06, foot: 0 }] });
+      if (n === 7) return S({ hip: [.06, -.25], lean: .56, head: -.1, arms: [{ a: .75, k: .35 }, { a: -1.7, k: .3 }], legs: [{ a: 1.25, k: 1.22, foot: 0 }, { a: -1.02, k: .1, foot: .2 }] });
+      if (n === 8) return S({ hip: [-.08, -.335], lean: -.3, head: .22, arms: [{ a: 1.2, k: .6 }, { a: -1.1, k: -.5 }], legs: [{ a: .62, k: .3, foot: -.2 }, { a: -.25, k: .4, foot: 0 }] });
+      if (n === 9) return S({ hip: [-.06, -.31], lean: -.08, arms: [{ a: .95, k: 1.05 }, back], legs: on });
+      if (n === 11) return S({ arms: [{ a: .5, k: 2.2 }, { a: -.3, k: .1 }], legs: [{ a: .06, k: .03, foot: 0 }, { a: -.06, k: .03, foot: 0 }] });
+      return S({ hip: [-.03, -.32], lean: .02, arms: [{ a: .75, k: .95 }, back], legs: on }); }
+    case 'spar': { // 태권도 13장면. 0, 1 겨루기 자세, 2 막기, 3~5 몸통차기, 6~8 머리차기, 9 휘청, 10 맞음, 11 차렷, 12 경례
+      const n = Math.round(t / TAU * 16), stand: Limb = { a: -.1, k: .08, foot: 0 }, fists: [Limb, Limb] = [{ a: .7, k: 1.6 }, { a: .95, k: 1.65 }];
+      if (n === 1) return S({ hip: [0, -.375], lean: .05, arms: [{ a: .85, k: 1.5 }, { a: .5, k: 1.8 }], legs: [{ a: .4, k: .42, foot: .1 }, { a: -.36, k: .42, foot: .3 }] });
+      if (n === 2) return S({ hip: [-.05, -.32], lean: -.05, head: .08, reach: 1.2, arms: [{ to: [.2, -.4], bend: -1 }, { to: [.2, -.64], bend: 1 }], legs: [{ a: .62, k: .6, foot: 0 }, { a: -.5, k: .35, foot: 0 }] });
+      if (n === 3) return S({ hip: [-.02, -.36], lean: -.06, head: .06, arms: [{ a: -.5, k: 1.3 }, { a: 1, k: 1.6 }], legs: [{ a: 1.45, k: 1.75, foot: -.5 }, stand] });
+      if (n === 4) return S({ hip: [.03, -.365], lean: -.2, head: .14, arms: [{ a: -.6, k: .9 }, { a: .9, k: 1.6 }], legs: [{ a: 1.6, k: .85, foot: -1.1 }, stand] });
+      if (n === 5) return S({ hip: [.08, -.365], lean: -.34, head: .24, arms: [{ a: -.8, k: .5 }, { a: .8, k: 1.6 }], legs: [{ a: 1.68, k: .03, foot: -1.6 }, { a: -.24, k: .05, foot: .15 }] });
+      if (n === 6) return S({ hip: [-.1, -.32], lean: -.34, head: .28, reach: 1.1, arms: [{ a: 2.3, k: .5 }, { a: -2.2, k: -.4 }], legs: [{ a: .95, k: .5, foot: -.5 }, { a: -.05, k: .62, foot: 0 }] });
+      if (n === 7) return S({ hip: [0, -.375], lean: -.42, head: .34, arms: [{ a: -.5, k: .8 }, { a: 1.2, k: 1.4 }], legs: [{ a: 2.15, k: 1.7, foot: -.8 }, stand] });
+      if (n === 8) return S({ hip: [.06, -.4], lean: -.62, head: .5, arms: [{ a: -.9, k: .4 }, { a: .9, k: 1.2 }], legs: [{ a: 2.42, k: .02, foot: -2.2 }, { a: -.12, k: .03, foot: .5 }] });
+      if (n === 9) return S({ hip: [.02, -.33], lean: .48, head: -.2, arms: [{ a: 1.9, k: .2 }, { a: -1.7, k: -.2 }], legs: [{ a: .7, k: .5, foot: 0 }, { a: -.6, k: .5, foot: .6 }] });
+      if (n === 10) return S({ hip: [-.07, -.335], lean: -.26, head: .3, arms: [{ a: 1.1, k: .5 }, { a: 1.3, k: .4 }], legs: [{ a: .6, k: .25, foot: -.25 }, { a: -.3, k: .45, foot: 0 }] });
+      if (n === 11 || n === 12) return S({ lean: n === 12 ? .85 : 0, head: n === 12 ? .25 : 0, hip: [n === 12 ? -.05 : 0, -.37], arms: [{ a: n === 12 ? .15 : .06, k: .04 }, { a: n === 12 ? .1 : -.06, k: .04 }], legs: [{ a: n === 12 ? .14 : .03, k: .02, foot: 0 }, { a: n === 12 ? .08 : -.03, k: .02, foot: 0 }] });
+      return S({ hip: [-.01, -.345], lean: .05, arms: fists, legs: [{ a: .48, k: .5, foot: 0 }, { a: -.42, k: .42, foot: .1 }] }); }
     default: return S({ hip: [0, -.37 + sin(t) * .004] });
   }
 }
@@ -105,7 +132,7 @@ function kit(sp: Sport, k: Look): Kit {
     default: return { sleeve: 0, leg: .72, legC: pants, feet: 'shoe' };
   }
 }
-export const SPORT_OF: Record<Pose, Sport> = { run: 'track', set: 'track', stand: 'track', cheer: 'track', trip: 'track', jump: 'track', javelin: 'track', swim: 'swim', glide: 'swim', tuck: 'swim', archery: 'archery', bar: 'bar', hang: 'bar', land: 'bar', fence: 'fence', kick: 'tkd' };
+export const SPORT_OF: Record<Pose, Sport> = { run: 'track', set: 'track', stand: 'track', cheer: 'track', trip: 'track', jump: 'track', javelin: 'track', swim: 'swim', glide: 'swim', tuck: 'swim', archery: 'archery', bar: 'bar', hang: 'bar', land: 'bar', fence: 'fence', duel: 'fence', kick: 'tkd', spar: 'tkd' };
 
 /* ---------- 그리기 ---------- */
 export function drawAthlete(c: C, look: Look, pose: Pose, ph = 0, face: Face = 'go', sport: Sport = SPORT_OF[pose]) {
@@ -165,7 +192,7 @@ export function drawAthlete(c: C, look: Look, pose: Pose, ph = 0, face: Face = '
   if (pose === 'archery') bowArm(); arm(1); // 활은 쏠 때만 든다
   leg(1);
   if (look.acc === 5) part('#3f8f45', () => c.ellipse((hip[0] + sh[0]) / 2 - .1, (hip[1] + sh[1]) / 2, .1, .15, r.lean, 0, TAU));
-  const legFront = pose === 'kick' || pose === 'bar' || pose === 'hang'; if (!legFront) leg(0);
+  const legFront = pose === 'kick' || pose === 'bar' || pose === 'hang' || pose === 'spar'; if (!legFront) leg(0);
   torso(); if (legFront) leg(0);
   if (sport === 'tkd') belt();
     part(skin, () => cap(up(.225), .036, neck, .034)); head();
@@ -190,7 +217,12 @@ export function drawAthlete(c: C, look: Look, pose: Pose, ph = 0, face: Face = '
   function numberPlate() { c.fillStyle = '#fff'; c.font = '900 .115px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.save(); c.translate(.018, -.15); c.scale(.01, .01); c.font = '900 11px Arial, sans-serif'; c.fillText(look.no ?? '7', 0, 0); c.restore(); }
   function belt() { const p = up(.035), n: P = [p[0] + .05, p[1] + .005]; const d: P = [cos(r.lean), sin(r.lean)]; inked(.02, '#2a2a33', [p[0] - d[0] * .072, p[1] - d[1] * .072], [p[0] + d[0] * .072, p[1] + d[1] * .072]); inked(.013, '#2a2a33', n, [n[0] + .012, n[1] + .075]); inked(.013, '#2a2a33', n, [n[0] + .045, n[1] + .062]); }
   function stick(h: P, a: number, b: number, f: number, col: string) { const p = at(h, a, f), q = at(h, a, -b); inked(.014, col, q, p); line(.02, '#d8dbe6', at(h, a, f - .05), p); line(.026, '#e8402a', at(h, a, -.03), at(h, a, .03)); }
-  function foil() { const h = arms[0][2], g = key(ph, 0, 0, .3, 0, .45, 1, .7, 1, 1, 0), a = mix(1.75, 1.58, g); line(.022, INK, h, at(h, a, .43)); line(.009, '#e4e8f2', h, at(h, a, .425)); part('#e8402a', () => { const p = at(h, a, .43); c.arc(p[0], p[1], .008, 0, TAU); }, 0, 0, .008); }
+  function foil() { const h = arms[0][2]; if (pose !== 'fence') { sword(h); return; } const g = key(ph, 0, 0, .3, 0, .45, 1, .7, 1, 1, 0), a = mix(1.75, 1.58, g); line(.022, INK, h, at(h, a, .43)); line(.009, '#e4e8f2', h, at(h, a, .425)); part('#e8402a', () => { const p = at(h, a, .43); c.arc(p[0], p[1], .008, 0, TAU); }, 0, 0, .008); }
+  /** 장면마다 칼의 방향이 다르다. 닿은 찌르기(10)는 칼이 휜다 */
+  function sword(h: P) {
+    const n = pose === 'duel' ? Math.round(ph / TAU * 16) : -1, a = n < 0 ? pose === 'cheer' ? 2.7 : .55 : [1.76, 1.78, 1.74, 1.76, 1.72, 1.64, 1.58, 1.05, 2.35, 2.75, 1.58, 3.05][n] ?? 1.76, tip = at(h, a, n === 10 ? .36 : .43), m = at(h, a - (n === 10 ? .0 : 0), .22); if (n === 10) m[1] -= .085;
+    for (const [w, col] of [[.022, INK], [.009, '#e4e8f2']] as [number, string][]) { c.beginPath(); c.lineWidth = w; c.strokeStyle = col; c.lineCap = 'round'; c.moveTo(h[0], h[1]); c.quadraticCurveTo(m[0], m[1], tip[0], tip[1]); c.stroke(); } part('#e8402a', () => c.arc(tip[0], tip[1], .012, 0, TAU), 0, 0, .008);
+  }
   function guard() { const h = arms[0][2]; part('#d9b13b', () => c.ellipse(h[0] + .04, h[1], .02, .05, 0, 0, TAU)); }
   function bowArm() {
     const h = arms[1][2], g = arms[0][2], d = ph < .76, m: P = [h[0] + .012, h[1]], pull = d ? max(0, .3 - (g[0] - .02)) : 0, tip = .27 - pull * .08, back = .09 + pull * .1;
@@ -201,7 +233,7 @@ export function drawAthlete(c: C, look: Look, pose: Pose, ph = 0, face: Face = '
   }
   function head() {
     c.save(); c.translate(hd[0], hd[1]); c.rotate(r.lean * .35 + r.head);
-    const swimCap = sport === 'swim', mask = sport === 'fence', gear = sport === 'tkd', cover = swimCap || mask || gear, hs = look.hair, sway = sin(ph * (pose === 'run' || pose === 'cheer' ? 2 : TAU)) * .02;
+    const swimCap = sport === 'swim', mask = sport === 'fence' && pose !== 'cheer' && pose !== 'stand', gear = sport === 'tkd', cover = swimCap || mask || gear, hs = look.hair, sway = sin(ph * (pose === 'run' || pose === 'cheer' ? 2 : TAU)) * .02;
     if (beast) ears();
     if (!swimCap && !beast) {
       if (hs === 2) part(hairC, () => { c.moveTo(-.13, -.09); c.quadraticCurveTo(-.27, -.14 + sway, -.3, .02 + sway * 2); c.quadraticCurveTo(-.22, -.01 + sway, -.14, .01); c.closePath(); });
