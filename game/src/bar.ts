@@ -7,7 +7,8 @@ import { rec, save, store, myLook } from './save.ts';
 import { sfx, roar, claps } from './sound.ts';
 import { prepareList, prepareSome, stamp } from './sprite.ts';
 import { g, view, text, width, box, SUN, TRACK, BLUE } from './screen.ts';
-import { Drops, HEAT, buzz, calm, heat, pads, podium, topBar, type Area, type Game, type Result, type Sport } from './play.ts';
+import { Drops, HEAT, buzz, calm, heat, pads, podium, topBar, type Area, type Game, scoreOrder, type Result, type Sport } from './play.ts';
+import type { News, Party } from './party.ts';
 
 const { sin, cos, PI, max, min, abs, floor } = Math, TAU = PI * 2;
 const CORAL = '#ff5a4c', DULL = '#7d90b8', STEPS = [3, 7, 12, 17];
@@ -16,13 +17,15 @@ const HUE = { L: BLUE, R: SUN, B: TRACK }, shape = (n: number) => (n + .5) / 16 
 const mix = (a: number, b: number, k: number) => a + (b - a) * k, ease = (k: number) => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
 const OPEN = -LET_GO, LANDX = .52 * sin(LET_GO) + 1.65; // 손을 놓을 때의 기울기, 내려서는 자리
 
-function bar(leave: () => void, again: () => void): Game {
-  const R = rec('bar'), st = R.stage, S = BAR_STAGES[st], r = new Routine(), me = myLook(), rivals = shuffle(barLineup(st), Math.random).map(n => ({ ...n, score: npcScore(n, st, R.recent), hop: -9 })).sort((a, b) => a.score - b.score);
+function bar(leave: () => void, again: () => void, party?: Party): Game {
+  const R = rec('bar'), st = party?.st ?? R.stage, S = BAR_STAGES[st], rnd = party?.rnd() ?? Math.random, r = new Routine(party?.rnd(5)), me = myLook(), npcs = shuffle(barLineup(st), rnd).map(n => ({ id: n.id, name: n.name, look: n.look, score: npcScore(n, st, party ? [] : R.recent, rnd), hop: -9, npc: true, fin: true }));
+  const rivals = party ? party.seats.flatMap(s => s?.me ? [] : [s ? { id: s.id, name: s.name, look: s.look, score: 0, hop: -9, npc: false, fin: false } : npcs.shift()!]) : npcs.sort((a, b) => a.score - b.score);
+  if (party) { const hear = (id: string, n: News) => { const o = rivals.find(q => q.id === id); if (!o) return; if (n.value > o.score + .8) o.hop = clock; o.score = n.value; o.fin = n.fin; }; party.onNews = hear; }
   const drops = new Drops(), lit = { L: 0, R: 0 }, taps = { touch: 0, key: 0 }, hits: { x: number; y: number; at: number; c: string; good: boolean }[] = [];
   let phase: 'mark' | 'go' | 'end' | 'result' = 'mark', clock = 0, pt = 0, shake = 0, freeze = 0, pop = 0, level = 0, shown = 0, passed = 0, demo = 0, bend = 0, kick = -9, oops = -9, flash = -9;
   let word = '', wordAt = -9, wordC = TRACK, judge = '', jc = INK, say = '', sayT = -9, big = '', bigAt = -9, landAt = -9, touchAt = -9, res: Result | null = null, resAt = 0, trail: { x: number; y: number; t: number }[] = [];
   let SH = 0, base = 100, form = ''; const cam = { s: 0, x: 0, y: .5 };
-  sfx.ready(); roar(.25); claps(0); talk('7명의 점수를 넘어 보자!');
+  sfx.ready(); roar(.25); claps(0); talk(party ? '친구들보다 높은 점수에 도전!' : '7명의 점수를 넘어 보자!'); party?.news.forEach((n, id) => { if (id !== party.seats[party.me]?.id) party.onNews(id, n); });
 
   function talk(s: string) { say = s; sayT = clock; } function tell(s: string, c = INK) { judge = s; jc = c; }
   function shout(s: string, c = TRACK) { word = s; wordAt = clock; wordC = c; }
@@ -44,7 +47,7 @@ function bar(leave: () => void, again: () => void): Game {
   function press(d: Side, late: number, by: 'touch' | 'key') { if (phase === 'result') return; lit[d] = clock + .1; if (phase !== 'go') return; taps[by]++; r.tap(d, late); drain(); }
   const at = (n: Note) => ({ x: sin(n.th) * RING, y: cos(n.th) * RING });
   function sparks(x: number, y: number, n: number, c: string, v = 1) { for (let k = 0; k < n; k++) { const a = Math.random() * TAU, p = (120 + Math.random() * 260) * v; drops.add({ kind: 'star', x: X(x), y: Y(y), vx: cos(a) * p, vy: sin(a) * p, fall: 300, life: .4 + Math.random() * .35, s: 7 + Math.random() * 9, c: k % 3 ? c : '#fff', r: a }); } }
-  function drain() { for (const e of r.ev.splice(0)) on(e); }
+  function drain() { const l = r.ev.splice(0); for (const e of l) on(e); if (party && l.length && phase === 'go') party.tell(r.total, max(0, party.t), false); }
   function on(e: Ev) {
     if (e.what === 'pass') { sfx.whoosh(clamp(e.v / 7, 0, 1)); bend = clamp(e.v / 7, 0, 1); }
     if (e.what === 'note') {
@@ -60,7 +63,7 @@ function bar(leave: () => void, again: () => void): Game {
       landAt = clock; const good = e.how === 'stick', c = good ? TRACK : e.how === 'step' ? '#ff9a3d' : DULL; if (good) { sfx.thud(true); sfx.cheer(1); sparks(LANDX, FLOOR - .1, 24, SUN, 1.8); buzz(80); } else if (e.how === 'fall') { sfx.fall(); buzz(60); } else sfx.cheer(0);
       tell(good ? '착지 성공!' : e.how === 'fall' ? '쿵!' : '한 발 콩!', good ? CORAL : INK); shout(`${good ? '착지 성공!' : e.how === 'fall' ? '엉덩방아!' : '한 발 콩!'} +${e.got.toFixed(1)}`, c); claps(good ? 1 : .5); roar(good ? .9 : .4);
     }
-    const now = rivals.filter(n => n.score <= r.total).length; if (now > passed) { const n = rivals[now - 1]; if (e.what !== 'landed') talk(`${n.name} ${n.score.toFixed(2)}점을 넘었습니다!`); passed = now; }
+    const now = rivals.filter(n => n.score <= r.total).length; if (!party && now > passed) { const n = rivals[now - 1]; if (e.what !== 'landed') talk(`${n.name} ${n.score.toFixed(2)}점을 넘었습니다!`); passed = now; }
   }
 
   /* ----- 진행 ----- */
@@ -75,17 +78,20 @@ function bar(leave: () => void, again: () => void): Game {
     if (freeze > 0) { freeze -= dt; return; }
     for (let left = dt; left > 1e-6;) { const h = min(left, 1 / 120); left -= h; if (phase === 'go') { r.step(h); drain(); if (r.phase !== 'air' && r.phase !== 'done') { const b = body(), u = b.rot; trail.push({ x: b.x - sin(u) * .46, y: b.y + cos(u) * .46, t: clock }); } } } while (trail.length && clock - trail[0].t > .22) trail.shift();
     if (phase === 'go') { if (r.phase === 'swing') roar(.2 + .3 * r.full); if (r.phase === 'air' && clock > flash + .5 && r.airAt + AIR - r.t < .75 && demo < 9) { demo = 9; sfx.heart(); }
-      if (r.phase === 'done') { phase = 'end'; pt = 0; shown = r.total; big = r.total.toFixed(2) + '점!'; bigAt = clock; const p = rank(); talk(p === 1 ? '가장 높은 점수입니다!' : p + '등! 멋진 연기였습니다!'); if (p === 1) { sfx.win(); drops.paper(SH); } else sfx.done(); } }
+      if (r.phase === 'done') { phase = 'end'; pt = 0; shown = r.total; big = r.total.toFixed(2) + '점!'; bigAt = clock; party?.tell(r.total, max(0, party.t), true); const p = rank(); talk(party ? '멋진 연기였습니다!' : p === 1 ? '가장 높은 점수입니다!' : p + '등! 멋진 연기였습니다!'); if (p === 1) { sfx.win(); drops.paper(SH); } else sfx.done(); } }
     else if (pt > 2.1) results();
   }
+  const order = () => [{ id: '', name: nick(), look: me, me: true, npc: false, fin: true, score: r.total }, ...rivals.map(n => ({ ...n, me: false }))].sort((a, b) => b.score - a.score || Number(b.me) - Number(a.me));
+  /** 아직 하고 있는 친구의 점수도 바로바로 바뀐다 */
+  function live() { const T = order(); res!.rows = T.map(x => ({ name: x.name, look: x.look, me: x.me, npc: x.npc, score: x.fin ? x.score.toFixed(2) + '점' : party!.wait(x.id) })); res!.place = T.findIndex(x => x.me) + 1; if (party) res!.title = `${party.group ? party.group + ' ' : ''}${res!.place}등, ${r.total.toFixed(2)}점`; }
   function results() {
-    const my = r.total, by = taps.touch >= taps.key ? 'touch' : 'key', notes: string[] = [], old = R.best[by], T = [{ name: nick(), look: me, me: true, score: my }, ...rivals.map(n => ({ name: n.name, look: n.look, me: false, score: n.score }))].sort((a, b) => b.score - a.score || Number(b.me) - Number(a.me)), place = T.findIndex(x => x.me) + 1;
+    const my = r.total, by = taps.touch >= taps.key ? 'touch' : 'key', notes: string[] = [], old = R.best[by], place = order().findIndex(x => x.me) + 1;
     if (old === null) { notes.push('첫 점수가 생겼어요!'); R.best[by] = my; } else if (my > old + .004) { notes.push(`내 기록 깨기 메달! ${(my - old).toFixed(2)}점 올랐어요.`); R.best[by] = my; } else notes.push(`내 최고 점수는 ${old.toFixed(2)}점.`);
     R.recent = [...R.recent, my].slice(-5); const fail = r.clean.findIndex(c => !c);
-    if (place === 1 && !R.badges.includes(st)) { R.badges.push(st); notes.unshift(S.badge + ' 뱃지를 땄어요!'); }
+    if (!party && place === 1 && !R.badges.includes(st)) { R.badges.push(st); notes.unshift(S.badge + ' 뱃지를 땄어요!'); }
     else if (place > 1) notes.push(fail >= 0 ? `${TRICKS[fail].name}: 표시에 발이 닿을 때 눌러요.` : r.landing !== 'stick' ? '발이 매트에 닿을 때 두 버튼을 함께 눌러요.' : '딱 맞을수록 점수가 더 높아요.');
-    const up = place <= 3 && st < 2 ? st + 1 : st; resAt = clock; phase = 'result'; big = ''; roar(.25);
-    res = { title: `${S.name} ${place}등, ${my.toFixed(2)}점`, notes, place, next: up !== st ? BAR_STAGES[up].name + '으로!' : '한 판 더!', age: 0, clock: 0, kit: 'bar', rows: T.map(x => ({ name: x.name, look: x.look, me: x.me, npc: !x.me, score: x.score.toFixed(2) + '점' })) }; R.stage = up; store();
+    const up = !party && place <= 3 && st < 2 ? st + 1 : st; resAt = clock; phase = 'result'; big = ''; roar(.25);
+    res = { title: `${S.name} ${place}등, ${my.toFixed(2)}점`, notes, place, next: up !== st ? BAR_STAGES[up].name + '으로!' : '한 판 더!', age: 0, clock: 0, kit: 'bar', party, rows: [] }; live(); if (!party) R.stage = up; store(); party?.done();
   }
 
   /* ----- 그리기 ----- */
@@ -159,7 +165,7 @@ function bar(leave: () => void, again: () => void): Game {
   }
   function draw(a: Area) {
     const { W, H, D } = view; SH = a.SH; if (phase === 'result') SH += a.PAD; base = min((SH - top()) / 2.85, W / 2.8); if (!cam.s) aim(true);
-    if (phase === 'result') { cam.s = SH * .42; cam.x = W > H ? 1.2 : 0; cam.y = .5; hall(a); res!.age = clock - resAt; res!.clock = clock; podium(res!, leave, again); drops.draw(true); return; }
+    if (phase === 'result') { cam.s = SH * .42; cam.x = W > H ? 1.2 : 0; cam.y = .5; hall(a); if (party) live(); res!.age = clock - resAt; res!.clock = clock; podium(res!, leave, again); drops.draw(true); return; }
     const id = [W, H, D].map(n => n.toFixed(2)).join(); if (id !== form) { form = id; aim(true); const one = (l: Look, p: Pose, ph: number, f: Face, k = 1): [Look, Pose, number, Face, number] => [l, p, ph, f, dense() * k];
       prepareList([...Array.from({ length: 14 }, (_, n) => one(me, 'hang', shape(n), 'go')), ...Array.from({ length: 14 }, (_, n) => one(me, 'hang', shape(n), 'joy')), one(me, 'hang', shape(11), 'ouch'), one(me, 'tuck', 0, 'go'), one(me, 'tuck', 0, 'joy'), ...[0, 1, 2, 3, 5].map(n => one(me, 'land', shape(n), 'go')), one(me, 'land', shape(3), 'joy'), ...[1, 4].map(n => one(me, 'land', shape(n), 'ouch')), ...(W > H ? rivals : []).flatMap(n => [one(n.look, 'stand', 0, 'go', .62), ...Array.from({ length: 16 }, (_, k) => one(n.look, 'cheer', shape(k), 'joy', .62))])].reverse(), 1, 'bar'); }
     aim(false); g.save(); g.beginPath(); g.rect(0, 0, W, SH); g.clip(); if (shake > 0 && !calm) g.translate((Math.random() - .5) * 11, (Math.random() - .5) * 11);
@@ -176,4 +182,4 @@ function bar(leave: () => void, again: () => void): Game {
 }
 
 const look = (id: string) => GYMNASTS.find(n => n.id === id)!.look;
-export const BAR: Sport = { id: 'bar', name: '철봉', ask: '누구랑 겨룰래?', colors: ['#c9c4ff', '#8f86f5'], kit: 'bar', pose: 'hang', rivals: [['sloth', 'panda'], ['cat', 'monkey'], ['champ']].map(a => a.map(look)), make: bar };
+export const BAR: Sport = { id: 'bar', name: '철봉', ask: '누구랑 겨룰래?', colors: ['#c9c4ff', '#8f86f5'], kit: 'bar', pose: 'hang', rivals: [['sloth', 'panda'], ['cat', 'monkey'], ['champ']].map(a => a.map(look)), make: bar, board: { full: 10, text: n => n.value.toFixed(2) + '점' + (n.fin ? '' : ' …'), order: scoreOrder } };

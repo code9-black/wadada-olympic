@@ -8,13 +8,15 @@ import { rec, save, store, myLook } from './save.ts';
 import { sfx, roar, claps } from './sound.ts';
 import { prepareList, prepareSome } from './sprite.ts';
 import { g, view, text, width, box, athlete, SUN, TRACK, BLUE } from './screen.ts';
-import { Drops, bars, buzz, calm, pads, podium, topBar, type Area, type Game, type Result, type Sport } from './play.ts';
+import { Drops, bars, buzz, calm, pads, podium, topBar, type Area, type Game, scoreOrder, type Result, type Sport } from './play.ts';
+import type { News, Party } from './party.ts';
 import { flag } from './archery.ts';
 
 const { sin, cos, PI, max, min, abs, floor, atan2 } = Math, TAU = PI * 2, RAD = PI / 180;
 const CORAL = '#ff5a4c', DULL = '#7d90b8', GREEN = '#35b56a', TALL = 1.7; // TALL: 선수의 키(m)
 const mix = (a: number, b: number, k: number) => a + (b - a) * k, ease = (k: number) => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); }, shape = (n: number) => (n + .5) / 16 * TAU;
 const KIND: Record<Kind, [string, string]> = { perfect: ['완벽!', CORAL], good: ['좋아!', INK], off: ['박자가 흔들려', DULL], fast: ['너무 빨라!', DULL], same: ['번갈아 눌러요', DULL], first: ['달려!', INK] };
+const m2 = (x: number) => x.toFixed(2);
 const COUNT = ['첫 번째', '두 번째', '마지막'];
 const WORD = {
   jump: { out: '흰 판을 밟고 넘었어요', board: '흰 판', win: '가장 멀리 뛰었습니다!' },
@@ -26,9 +28,11 @@ function spear(x: number, y: number, a: number, len: number, w: number, grip = .
   g.strokeStyle = INK; g.beginPath(); g.moveTo(f - len * .12, 0); g.lineTo(f, 0); g.stroke(); g.strokeStyle = CORAL; g.lineWidth = w * 1.5; g.beginPath(); g.moveTo(-len * .05, 0); g.lineTo(len * .05, 0); g.stroke(); g.restore();
 }
 
-function field(ev: Event, leave: () => void, again: () => void): Game {
-  const jump = ev === 'jump', E = EV[ev], W0 = WORD[ev], R = rec(ev), st = R.stage, S = FIELD_STAGES[ev][st], me = myLook(), nick = () => save.nick || '나';
-  const rivals = shuffle(lineupOf(ev, st), Math.random).map(n => ({ ...n, marks: npcMarks(ev, n, st, R.recent), hop: -9 })), wind = winds(ev, st), LONG = jump ? 7.5 : 72;
+function field(ev: Event, leave: () => void, again: () => void, party?: Party): Game {
+  const jump = ev === 'jump', E = EV[ev], W0 = WORD[ev], R = rec(ev), st = party?.st ?? R.stage, rnd = party?.rnd() ?? Math.random, S = FIELD_STAGES[ev][st], me = myLook(), nick = () => save.nick || '나';
+  interface Rival { id: string; name: string; look: Look; marks: (number | null)[]; hop: number; npc: boolean; fin: boolean }
+  const npcs: Rival[] = shuffle(lineupOf(ev, st), rnd).map(n => ({ id: n.id, name: n.name, look: n.look, marks: npcMarks(ev, n, st, party ? [] : R.recent, rnd), hop: -9, npc: true, fin: true }));
+  const rivals = party ? party.seats.flatMap((s): Rival[] => s?.me ? [] : [s ? { id: s.id, name: s.name, look: s.look, marks: [], hop: -9, npc: false, fin: false } : npcs.pop()!]) : npcs, wind = winds(ev, st, party?.rnd(3)), LONG = jump ? 7.5 : 72;
   const drops = new Drops(), lit = { L: 0, R: 0 }, down = { L: false, R: false }, taps = { touch: 0, key: 0 }, mine: (number | null)[] = [], list: [number, Kind][] = [];
   let phase: 'demo' | 'try' | 'show' | 'table' | 'end' | 'result' = R.recent.length < 2 ? 'demo' : 'try', a = fresh(R.recent.length < 2), clock = 0, seen = 0, pt = 0, round = 1, ph = 0, shake = 0, freeze = 0, pop = 0, landAt = -9, offAt = -9, wasPlace = 0;
   let word = '', wordAt = -9, wordC = TRACK, judge = '번갈아 톡톡!', jc = CORAL, say = '', sayT = -9, big = '', bigAt = -9, tip = '', tipC = INK, res: Result | null = null, resAt = 0, botN = 0, botT = .2, beatT = 0, slideX = 0, steady = false, pace = 1, pin = E.start / 2;
@@ -37,9 +41,12 @@ function field(ev: Event, leave: () => void, again: () => void): Game {
   function fresh(demo = false) { const n = new Attempt(ev, demo ? 0 : wind[mine.length], demo ? -17 : undefined); if (demo) n.v = 5; return n; }
   function talk(s: string) { say = s; sayT = clock; } function tell(s: string, c = INK) { judge = s; jc = c; }
   function shout(s: string, c = TRACK) { word = s; wordAt = clock; wordC = c; }
-  const mark = (i: number) => bestOf(rivals[i].marks.slice(0, round)), my = () => bestOf(mine), rank = () => 1 + rivals.filter((_, i) => mark(i) > my()).length, m2 = (x: number) => x.toFixed(2);
+  const mark = (i: number) => bestOf(rivals[i].npc ? rivals[i].marks.slice(0, round) : rivals[i].marks), my = () => bestOf(mine), rank = () => 1 + rivals.filter((_, i) => mark(i) > my()).length;
   /** 바로 위에 있는 상대. 다음에 넘을 깃발이다 */
   const goal = () => { let k = -1; rivals.forEach((_, i) => { const d = mark(i); if (d > my() && (k < 0 || d < mark(k))) k = i; }); return k; };
+  /* ----- 친구들과: 한 번 할 때마다 기록을 알린다. 파울은 x ----- */
+  if (party) { const hear = (id: string, n: News) => { const o = rivals.find(q => q.id === id); if (!o) return; const was = bestOf(o.marks); o.marks = n.more.map(m => m === 'x' ? null : Number(m) || 0); o.fin = n.fin; if (bestOf(o.marks) > was) o.hop = clock; }; party.news.forEach((n, id) => hear(id, n)); party.onNews = hear; }
+  const report = (fin: boolean) => party?.tell(my(), max(0, party.t), fin, ...mine.map(m => m === null ? 'x' : m2(m)));
   function opening() {
     const k = goal(), n = mine.length; big = n === 2 ? '마지막!' : COUNT[n] + ' 도전'; bigAt = clock; talk(k < 0 ? '지금 1등! 기록을 더 늘려 봐요' : n === 2 && my() ? `${rivals[k].name} ${m2(mark(k))}m를 넘으면 ${rank() - 1}등!` : `${rivals[k].name} ${m2(mark(k))}m를 넘어 보자!`);
     const w = a.wind; tip = w ? w < 0 ? '맞바람! 낮게 던져요' : '뒷바람! 높이 던져요' : ''; tell('번갈아 톡톡!', CORAL);
@@ -86,6 +93,7 @@ function field(ev: Event, leave: () => void, again: () => void): Game {
   function update(dt: number) {
     clock += dt; shake = max(0, shake - dt); pop = max(0, pop - dt * 5); drops.step(dt); prepareSome(); if (say && clock - sayT > 3.2) say = ''; if (freeze > 0) { freeze -= dt; return; } pt += dt;
     if (phase === 'result') { if (clock - resAt > 4) { claps(0); roar(.1); } return; }
+    if (party && party.t > party.limit - 5 && phase !== 'end') { report(true); over(); return; } // 너무 오래 걸리면 여기까지
     if (phase === 'demo') { if (pt > .7) { bot(); go(dt * (a.charging ? .5 : .85)); if (a.phase === 'done' && clock - max(landAt, offAt) > (jump ? 1.3 : 1)) start(); } return; }
     if (phase === 'try') {
       pace = mix(pace, a.charging && a.phase === 'run' ? .5 : 1, min(1, dt * 14)); go(dt * pace); const p = 1 - clamp(-a.x / 30, 0, 1); if (a.phase === 'run') { roar(.2 + .4 * p); claps(a.v > 5 && !a.charging ? .5 : 0); if (a.charging) { const ok = a.isGreen(a.needle()); if (ok && !steady) { sfx.ding(14); buzz(10); } steady = ok; } else if (a.x > -ZONE - 4 && clock > beatT) { beatT = clock + .45; sfx.heart(); } }
@@ -98,7 +106,7 @@ function field(ev: Event, leave: () => void, again: () => void): Game {
   /** 던진 뒤나 파울 뒤에 미끄러지며 멈춘다 */
   function glide(dt: number) { if (a.phase === 'run' || (jump && !a.foul)) return; const far = a.foul === 'fall' ? a.gap + .35 : a.foul === 'line' ? 1.6 : a.foul ? 0 : min(1.75, a.gap - .1); slideX += (far - slideX) * min(1, dt * 3.4); }
   function measured() {
-    const m = a.mark100, was = my(), old = rank(); mine.push(m); phase = 'show'; pt = 0; down.L = down.R = false; claps(m === null ? 0 : .7);
+    const m = a.mark100, was = my(), old = rank(); mine.push(m); report(mine.length === 3); phase = 'show'; pt = 0; down.L = down.R = false; claps(m === null ? 0 : .7);
     if (m === null) { big = a.foul === 'time' ? '시간 끝!' : '파울!'; bigAt = clock; word = ''; sfx.fall(); buzz(60); roar(.2); tip = a.foul === 'time' ? '두 버튼을 번갈아 눌러요' : a.foul === 'fall' ? '빨간 칸에 닿기 전에 떼요' : a.late ? `${W0.board}에 닿기 전에 떼요` : `${jump ? '흰 판' : '빨간 칸'} 앞에서 꾹 눌러요`; talk(a.foul === 'fall' ? '멈추지 못하고 선을 넘었어요' : a.foul === 'time' ? '괜찮아요, 다음에 또!' : W0.out); return; }
     big = m2(m) + 'm!'; bigAt = clock; const now = rank(), better = m > was; roar(better ? .9 : .4);
     if (better && now < old) { sfx.cheer(1); talk(now === 1 ? '1등으로 올라섰습니다!' : `${old}등에서 ${now}등으로!`); } else { sfx.cheer(0); talk(better ? '내 기록이 늘었습니다!' : was ? '아까보다는 짧았어요' : '좋은 도전이었습니다!'); } if (now === 1 && better) { sfx.cheer(2); drops.paper(SH, 40); }
@@ -106,13 +114,15 @@ function field(ev: Event, leave: () => void, again: () => void): Game {
     const p = a.power, full = reach(ev, p, a.best, a.best), loss: [number, string][] = [[full - a.base, a.angle < a.best ? '조금 더 오래 꾹!' : '조금 더 일찍 떼요'], [jump ? a.gap : max(0, a.gap - 3) * .7, jump ? '흰 판에 더 바짝 붙어요' : '빨간 칸 바로 앞에서!'], [(reach(ev, .95, a.best, a.best) - full) * .8, '더 고른 박자로 달려요'], [jump ? .4 * (1 - (a.feet ?? 0)) : full * .09 * (1 - a.push) * .7, jump ? '닿을 때 두 버튼 함께!' : '나는 동안 고르게 톡톡!']];
     const worst = loss.sort((x, y) => y[0] - x[0])[0]; tip = worst[0] < (jump ? .22 : 2) ? '거의 완벽해요!' : worst[1]; tipC = worst[0] < (jump ? .22 : 2) ? GREEN : INK;
   }
-  function over() { phase = 'end'; pt = 0; round = 3; const p = rank(), b = my(); big = b ? p + '등!' : '수고했어요!'; bigAt = clock; word = ''; claps(1); if (p === 1 && b) { talk(W0.win); sfx.win(); drops.paper(SH); shake = .15; roar(.9); } else { talk(b ? '끝까지 멋진 도전이었습니다!' : '다음에는 꼭 성공!'); sfx.done(); } }
+  function over() { phase = 'end'; pt = 0; round = 3; const p = rank(), b = my(); big = b ? p + '등!' : '수고했어요!'; bigAt = clock; word = ''; claps(1); if (p === 1 && b && !party) { talk(W0.win); sfx.win(); drops.paper(SH); shake = .15; roar(.9); } else { talk(b ? '끝까지 멋진 도전이었습니다!' : '다음에는 꼭 성공!'); sfx.done(); } }
+  const order = () => [{ id: '', name: nick(), look: me, me: true, npc: false, fin: true, m: my() }, ...rivals.map((n, i) => ({ id: n.id, name: n.name, look: n.look, me: false, npc: n.npc, fin: n.fin, m: mark(i) }))].sort((x, y) => y.m - x.m || Number(y.me) - Number(x.me));
+  function live() { const T = order(), b = my(); res!.rows = T.map(x => ({ name: x.name, look: x.look, me: x.me, npc: x.npc, out: !x.m, score: x.fin || !party ? x.m ? m2(x.m) + 'm' : '기록 없음' : (x.m ? m2(x.m) + 'm ' : '') + party.wait(x.id) })); res!.place = T.findIndex(x => x.me) + 1; if (party) res!.title = `${party.group ? party.group + ' ' : ''}${b ? `${res!.place}등, ${m2(b)}m` : '기록 없음'}`; }
   function results() {
-    const b = my(), by = taps.touch >= taps.key ? 'touch' : 'key', old = R.best[by], notes: string[] = [], T = [{ name: nick(), look: me, me: true, m: b }, ...rivals.map((n, i) => ({ name: n.name, look: n.look, me: false, m: mark(i) }))].sort((x, y) => y.m - x.m || Number(y.me) - Number(x.me)), place = T.findIndex(x => x.me) + 1;
+    const b = my(), by = taps.touch >= taps.key ? 'touch' : 'key', old = R.best[by], notes: string[] = [], place = order().findIndex(x => x.me) + 1;
     if (b) { if (old === null) { notes.push('첫 기록이 생겼어요!'); R.best[by] = b; } else if (b > old + .004) { notes.push(`내 기록 깨기 메달! ${m2(b - old)}m 늘었어요.`); R.best[by] = b; } else notes.push(`내 최고 기록은 ${m2(old)}m.`); R.recent = [...R.recent, b].slice(-5); }
-    if (place === 1 && b && !R.badges.includes(st)) { R.badges.push(st); notes.unshift(S.badge + ' 뱃지를 땄어요!'); } else if (place > 1) notes.push(b ? jump ? '흰 판에 바짝, 바늘은 초록에서!' : '빨간 칸 앞에서, 바늘은 초록에서!' : jump ? '흰 판을 넘기 전에 손을 떼요.' : '빨간 칸을 밟기 전에 손을 떼요.');
-    const up = place <= 3 && b && st < 2 ? st + 1 : st; phase = 'result'; resAt = clock; big = ''; roar(.25);
-    res = { title: b ? `${S.name} ${place}등, ${m2(b)}m` : `${S.name}, 기록 없음`, notes, place, next: up !== st ? FIELD_STAGES[ev][up].name + '으로!' : '한 판 더!', age: 0, clock: 0, kit: 'track', rows: T.map(x => ({ name: x.name, look: x.look, me: x.me, npc: !x.me, out: !x.m, score: x.m ? m2(x.m) + 'm' : '기록 없음' })) }; R.stage = up; store();
+    if (!party && place === 1 && b && !R.badges.includes(st)) { R.badges.push(st); notes.unshift(S.badge + ' 뱃지를 땄어요!'); } else if (place > 1) notes.push(b ? jump ? '흰 판에 바짝, 바늘은 초록에서!' : '빨간 칸 앞에서, 바늘은 초록에서!' : jump ? '흰 판을 넘기 전에 손을 떼요.' : '빨간 칸을 밟기 전에 손을 떼요.');
+    const up = !party && place <= 3 && b && st < 2 ? st + 1 : st; phase = 'result'; resAt = clock; big = ''; roar(.25);
+    res = { title: b ? `${S.name} ${place}등, ${m2(b)}m` : `${S.name}, 기록 없음`, notes, place, next: up !== st ? FIELD_STAGES[ev][up].name + '으로!' : '한 판 더!', age: 0, clock: 0, kit: 'track', party, rows: [] }; live(); if (!party) R.stage = up; store(); party?.done();
   }
 
   /* ----- 카메라와 경기장 ----- */
@@ -211,10 +221,10 @@ function field(ev: Event, leave: () => void, again: () => void): Game {
   function table() {
     const { W } = view, k = calm ? 1 : ease(pt / .25), T = [{ name: nick(), c: me.shirt, now: mine[mine.length - 1], best: my(), me: true }, ...rivals.map((n, i) => ({ name: n.name, c: n.look.shirt, now: n.marks[round - 1], best: mark(i), me: false }))].sort((p, q) => q.best - p.best || Number(q.me) - Number(p.me)), w = min(W - 24, 440), h = min(SH - top - 6, 8 * 34 + 46), x = W / 2 - w / 2, y = top + (SH - top - h) / 2 + (1 - k) * 40, lh = (h - 40) / 8;
     g.globalAlpha = k; g.fillStyle = 'rgba(30,60,120,.22)'; g.fillRect(0, 0, W, SH); box(x, y, w, h, 22, '#fff', 5); const f = min(18, lh * .74); text(`${wasPlace}등! ${mine.length === 2 ? '마지막 도전만 남았어요' : '아직 두 번 남았어요'}`, x + 16, y + 19, 18, CORAL, 'left', 0, w - 130); text('방금', x + w - 92, y + 19, 14, DULL, 'right'); text('최고', x + w - 16, y + 19, 14, DULL, 'right');
-    T.forEach((r, i) => { const q = y + 34 + i * lh, m = q + lh / 2 + 1, late = calm ? 1 : clamp(pt * 5 - i * .35, 0, 1); if (r.me) box(x + 8, q, w - 16, lh, 9, '#ffe08a'); g.globalAlpha = k * late; text(String(i + 1), x + 18, m, f, INK); g.fillStyle = r.c; g.beginPath(); g.arc(x + 46, m - 1, f * .4, 0, 7); g.fill(); text(r.name, x + 60, m, f, INK); text(r.now === null ? '파울' : m2(r.now), x + w - 92, m, f * .9, r.now === null ? '#b3bfdc' : r.now === r.best ? CORAL : DULL, 'right'); text(r.best ? m2(r.best) : '-', x + w - 16, m, f, INK, 'right'); g.globalAlpha = k; }); g.globalAlpha = 1;
+    T.forEach((r, i) => { const q = y + 34 + i * lh, m = q + lh / 2 + 1, late = calm ? 1 : clamp(pt * 5 - i * .35, 0, 1); if (r.me) box(x + 8, q, w - 16, lh, 9, '#ffe08a'); g.globalAlpha = k * late; text(String(i + 1), x + 18, m, f, INK); g.fillStyle = r.c; g.beginPath(); g.arc(x + 46, m - 1, f * .4, 0, 7); g.fill(); text(r.name, x + 60, m, f, INK); text(r.now === undefined ? '도전 중' : r.now === null ? '파울' : m2(r.now), x + w - 92, m, f * .9, r.now == null ? '#b3bfdc' : r.now === r.best ? CORAL : DULL, 'right'); text(r.best ? m2(r.best) : '-', x + w - 16, m, f, INK, 'right'); g.globalAlpha = k; }); g.globalAlpha = 1;
   }
   function draw(A: Area) {
-    const { W, H, D } = view, land = W > H; if (phase === 'result') { SH = A.SH + A.PAD; gy = SH * .8; top = 0; base = cam.s = min(SH * .3, W * .2) / TALL; cam.x = jump ? 3 : 20; cam.y = 0; hall(A); ground(); res!.age = clock - resAt; res!.clock = clock; podium(res!, leave, again); drops.draw(true); return; }
+    const { W, H, D } = view, land = W > H; if (phase === 'result') { SH = A.SH + A.PAD; gy = SH * .8; top = 0; base = cam.s = min(SH * .3, W * .2) / TALL; cam.x = jump ? 3 : 20; cam.y = 0; hall(A); ground(); if (party) live(); res!.age = clock - resAt; res!.clock = clock; podium(res!, leave, again); drops.draw(true); return; }
     SH = A.SH; top = view.t + clamp(W * .026, 18, 28) + 26; gy = land ? SH * .84 : SH * .8; base = min((SH - top) * (land ? .5 : .3), W * .22) / TALL; const id = [W, H, D].map(n => n.toFixed(2)).join();
     if (id !== form) { form = id; cam.s = 0; const run: Pose[] = jump ? ['run'] : ['carry', 'pull'], one = (l: Look, p: Pose, q: number, f: Face, z = TALL): [Look, Pose, number, Face, number] => [l, p, q, f, D * z]; prepareList([...run.flatMap(p => Array.from({ length: 16 }, (_, n) => one(me, p, shape(n), 'go'))), one(me, 'stand', 0, 'go'), ...Array.from({ length: jump ? 13 : 9 }, (_, n) => one(me, ev, (jump ? n : n + 8) / 16, 'go')), ...(jump ? [one(me, 'land', shape(1), 'go'), one(me, 'land', shape(3), 'joy'), one(me, 'land', shape(4), 'ouch')] : []), ...rivals.flatMap(n => [one(n.look, 'stand', 0, 'go', 1.25), ...Array.from({ length: 16 }, (_, q) => one(n.look, 'cheer', shape(q), 'joy', 1.25))])].reverse(), base, 'track'); }
     const was = cam.x, zoom = cam.s; aim(min(.05, max(0, clock - seen))); seen = clock; if (zoom) drops.shift((was - cam.x) * cam.s);
@@ -236,10 +246,10 @@ function field(ev: Event, leave: () => void, again: () => void): Game {
 
 const look = (ev: Event, id: string) => NPC[ev].find(n => n.id === id)!.look;
 export const JUMP: Sport = {
-  id: 'jump', name: '멀리뛰기', ask: '누구랑 겨룰래?', colors: ['#bfe9ff', '#6cc3f3'], kit: 'track', pose: 'jump', rivals: [['cub', 'deer'], ['rabbit', 'roo'], ['champ']].map(a => a.map(i => look('jump', i))), make: (leave, again) => field('jump', leave, again),
+  id: 'jump', name: '멀리뛰기', ask: '누구랑 겨룰래?', colors: ['#bfe9ff', '#6cc3f3'], kit: 'track', pose: 'jump', rivals: [['cub', 'deer'], ['rabbit', 'roo'], ['champ']].map(a => a.map(i => look('jump', i))), make: (leave, again, party) => field('jump', leave, again, party), board: { full: 7.5, text: n => n.value ? m2(n.value) + 'm' + (n.fin ? '' : ' …') : n.fin ? '기록 없음' : '하는 중', order: scoreOrder },
   ph: ck => { const t = ck * .55 % 1; return t < .45 ? .3 : min(.75, .3 + (t - .45) * 1.6); }, art: (w, h) => { g.fillStyle = '#f7d58c'; g.fillRect(0, h * .86, w, h); g.fillStyle = '#ff8565'; g.fillRect(0, h * .86, w * .2, h); g.fillStyle = '#fff'; g.fillRect(w * .2, h * .86, w * .06, h); g.strokeStyle = '#fff'; g.lineWidth = 4; g.lineCap = 'round'; g.setLineDash([2, 11]); g.beginPath(); g.moveTo(w * .3, h * .8); g.quadraticCurveTo(w * .58, h * -.1, w * .86, h * .8); g.stroke(); g.setLineDash([]); }
 };
 export const JAVELIN: Sport = {
-  id: 'javelin', name: '창던지기', ask: '누구랑 겨룰래?', colors: ['#fff0a8', '#ffc24d'], kit: 'track', pose: 'javelin', rivals: [['candy', 'plane'], ['sling', 'rocket'], ['champ']].map(a => a.map(i => look('javelin', i))), make: (leave, again) => field('javelin', leave, again),
+  id: 'javelin', name: '창던지기', ask: '누구랑 겨룰래?', colors: ['#fff0a8', '#ffc24d'], kit: 'track', pose: 'javelin', rivals: [['candy', 'plane'], ['sling', 'rocket'], ['champ']].map(a => a.map(i => look('javelin', i))), make: (leave, again, party) => field('javelin', leave, again, party), board: { full: 72, text: n => n.value ? m2(n.value) + 'm' + (n.fin ? '' : ' …') : n.fin ? '기록 없음' : '하는 중', order: scoreOrder },
   ph: ck => clamp((ck * .5 % 1) * 1.5, .2, 1), art: (w, h, ck) => { const t = calm ? .5 : clamp((ck * .5 % 1 - .36) / .5, 0, 1); g.fillStyle = '#7ed56c'; g.fillRect(0, h * .86, w, h); if (t > 0) spear(w * (.42 + t * .62), h * (.42 - .5 * t * (1 - t) * 1.6), (.5 - t * .75), h * .5, h * .022, .5); }
 };

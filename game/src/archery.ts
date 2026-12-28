@@ -6,7 +6,8 @@ import { rec, save, store, myLook } from './save.ts';
 import { sfx, roar, claps } from './sound.ts';
 import { prepareList, prepareSome, stamp } from './sprite.ts';
 import { g, view, text, width, box, path, SUN, PAPER, TRACK, BLUE } from './screen.ts';
-import { Drops, buzz, calm, pads, podium, type Area, type Game, type Result, type Sport } from './play.ts';
+import { Drops, buzz, calm, pads, podium, type Area, type Game, scoreOrder, type Result, type Sport } from './play.ts';
+import type { News, Party } from './party.ts';
 
 const { sin, cos, PI, max, min, abs, floor, atan2 } = Math;
 const CORAL = '#ff5a4c', SOFT = '#7d90b8';
@@ -37,9 +38,10 @@ function arrow(x: number, y: number, a: number, len: number, col: string) {
 interface Shot extends Hit { me: boolean }
 type Phase = 'intro' | 'aim' | 'fly' | 'show' | 'npc' | 'end' | 'result';
 
-function archery(leave: () => void, again: () => void): Game {
-  const R = rec('archery'), st = R.stage, S = BOW_STAGES[st], id = RIVALS[st][Math.random() * RIVALS[st].length | 0], foe = ARCHERS.find(a => a.id === id)!, me = { name: save.nick || '나', look: myLook() };
-  const winds = planWinds(st, ARROWS + 20), theirs = planShots(foe, st, winds, R.recent), mine: Hit[] = [], other: Hit[] = [], drops = new Drops(), lit = { L: 0, R: 0 }, down = { L: false, R: false }, taps = { touch: 0, key: 0 };
+function archery(leave: () => void, again: () => void, party?: Party): Game {
+  /* 함께하기: 차례를 기다리지 않고 저마다 다섯 발을 쏜다. foe 자리에는 나 말고 가장 앞선 친구가 보인다 */
+  const R = rec('archery'), st = party?.st ?? R.stage, S = BOW_STAGES[st], id = RIVALS[st][Math.random() * RIVALS[st].length | 0], foe = { ...ARCHERS.find(a => a.id === id)! }, LONG = party ? 10 : CLOCK, me = { name: save.nick || '나', look: myLook() };
+  const winds = planWinds(st, ARROWS + 20, party?.rnd(3)), theirs = planShots(foe, st, winds, R.recent), mine: Hit[] = [], other: Hit[] = [], drops = new Drops(), lit = { L: 0, R: 0 }, down = { L: false, R: false }, taps = { touch: 0, key: 0 };
   let phase: Phase = 'intro', clock = 0, pt = 0, n = 0, bow = new Bow(S.sway), stuck: Shot[] = [], fly: { me: boolean; hit: Hit; ax: number; ay: number } | null = null, blown = 0;
   let say = '', tip = '', word = '', wordAt = -9, wc = TRACK, shake = 0, freeze = 0, zoom = 0, seen = 0, front = 1, beat = 0, tick = 0, off = 0, coach = st === 0, full = false, res: Result | null = null, resAt = 0, mood: Face = 'go', foeMood: Face = 'go';
   let SH = 0, cx = 0, cy = 0, rad = 80, land = true, top = 0, bg: HTMLCanvasElement | null = null, bgId = '', shape = '';
@@ -47,6 +49,16 @@ function archery(leave: () => void, again: () => void): Game {
   const wind = () => phase === 'aim' ? windAt(winds[n], pt) : phase === 'fly' || phase === 'show' ? blown : winds[n].base;
   const shout = (s: string, c = TRACK) => { word = s; wordAt = clock; wc = c; };
   sfx.ready(); roar(.25); claps(0);
+  /* ----- 친구들과 ----- */
+  interface Other { id: string; name: string; look: Look; shots: number[]; value: number; npc: boolean; fin: boolean }
+  const worth = (l: Hit[]) => total(l) + (l.length ? .5 * (1 - l.reduce((a, h) => a + min(12, h.d), 0) / l.length / 12) : 0), rnd = party?.rnd(); // 점수가 같으면 가운데에 가까이 쏜 쪽이 앞선다
+  const bots = party && party.seats.filter(Boolean).length < 7 ? ARCHERS.filter(a => (st === 2 ? ['owl', 'champ'] : RIVALS[st]).includes(a.id)).map(a => ({ a, hits: planShots(a, st, winds, [], rnd).slice(0, ARROWS) })) : [];
+  const others: Other[] = party ? [...party.seats.flatMap(s => s && !s.me ? [{ id: s.id, name: s.name, look: s.look, shots: [], value: 0, npc: false, fin: false }] : []), ...bots.map(({ a }) => ({ id: a.id, name: a.name, look: a.look, shots: [], value: 0, npc: true, fin: false }))] : [];
+  function leader() { // NPC는 내가 쏠 때마다 한 발씩 따라 쏜다
+    for (const { a, hits } of bots) { const o = others.find(q => q.id === a.id)!, l = hits.slice(0, mine.length); o.shots = l.map(h => h.score); o.value = worth(l); o.fin = l.length === ARROWS; }
+    const o = others.reduce<Other | null>((p, q) => !p || q.value > p.value ? q : p, null); if (!o) return; foe.name = o.name; foe.look = o.look; other.length = 0; other.push(...o.shots.map(score => ({ x: 0, y: 0, d: 0, score })));
+  }
+  if (party) { const hear = (id: string, n: News) => { const o = others.find(q => q.id === id); if (!o) return; o.value = n.value; o.fin = n.fin; o.shots = [...(n.more[0] ?? '')].map(c => c === 'A' ? 10 : Number(c) || 0); leader(); }; leader(); party.news.forEach((n, id) => hear(id, n)); party.onNews = hear; }
 
   /* ----- 두 버튼 ----- */
   function press(d: Side, late: number, by: 'touch' | 'key') {
@@ -64,21 +76,29 @@ function archery(leave: () => void, again: () => void): Game {
   }
 
   /* ----- 진행 ----- */
-  function aimNow() { phase = 'aim'; pt = 0; bow = new Bow(S.sway); down.L = down.R = false; full = false; tick = 5; mood = foeMood = 'go'; tip = ''; say = more() ? '한 발 더! 가운데에 가까우면 승리' : n === ARROWS - 1 ? '마지막 화살!' : ''; roar(.25); }
+  function aimNow() { phase = 'aim'; pt = 0; bow = new Bow(S.sway); down.L = down.R = false; full = false; tick = 5; mood = foeMood = 'go'; tip = ''; say = party && n === 0 ? '저마다 다섯 발! 바람은 모두 똑같아요' : more() ? '한 발 더! 가운데에 가까우면 승리' : n === ARROWS - 1 ? '마지막 화살!' : ''; roar(.25); }
   function landed() {
     const f = fly!, h = f.hit; stuck.push({ ...h, me: f.me }); fly = null; phase = 'show'; pt = 0; const x = cx + h.x * rad / 10, y = cy + h.y * rad / 10, top10 = h.score === 10; freeze = calm ? 0 : .05; sfx.hit(h.score >= 9);
+    if (party) { const v = worth(mine); party.tell(v, max(0, party.t), mine.length === ARROWS, mine.map(m => m.score === 10 ? 'A' : m.score).join('')); leader(); }
     if (f.me) { mood = h.score >= 8 ? 'joy' : h.score >= 5 ? 'go' : 'ouch'; shout(h.d < .62 ? '정중앙!' : h.score ? h.score + '점!' : '빗나갔어!', h.score >= 9 ? TRACK : h.score >= 6 ? BLUE : SOFT); if (top10) { shake = .16; buzz(60); sfx.cheer(1); } else if (h.score >= 7) sfx.cheer(0);
       const side = off > 0 ? '오른쪽' : '왼쪽'; const blew = off * blown > 0; tip = off && !blew ? Math.round(blown) ? '바람보다 많이 겨눴어요' : '바람이 없을 땐 가운데!' : off ? abs(off) === 1 ? `바람에 한 칸 ${side}으로 밀렸어요` : `바람에 ${side}으로 많이 밀렸어요` : h.score >= 9 ? '바람을 딱 읽었어요!' : '덜 흔들릴 때 손을 떼요';
     } else { other.push(h); foeMood = h.score >= 8 ? 'joy' : h.score >= 5 ? 'go' : 'ouch'; shout(h.score ? h.score + '점' : '빗나감', '#8f6bff'); if (top10) sfx.cheer(0); }
     for (let k = 0; k < (f.me ? 5 + h.score * 1.6 : 5); k++) { const z = Math.random() * 6.3, v = rad * (.8 + Math.random() * 1.6); drops.add({ kind: 'star', x, y, vx: cos(z) * v, vy: sin(z) * v, fall: rad * 2, life: .65, s: rad * (.05 + Math.random() * .07), c: k % 3 ? chip(h.score)[0] : '#fff', r: z }); }
   }
   function nextTurn() {
+    if (party) { n++; stuck = []; coach = false; if (n < ARROWS) { aimNow(); return; } phase = 'end'; pt = 0; n--; say = tip = ''; mood = 'joy'; shout(total(mine) + '점!'); claps(1); roar(.8); sfx.cheer(1); buzz(80); finish(); return; }
     if (mine.length > other.length) { // 상대 차례
       phase = 'npc'; pt = 0; mood = 'go'; tip = ''; const need = total(mine) - total(other); say = ''; if (n === ARROWS - 1) { if (need > 10) say = '이 경기, 거의 잡았어요!'; else if (need > 0) say = `${foe.name}: ${need}점이면 동점! 두근두근`; } else if (more()) say = '더 가까이 쏠 수 있을까?'; return;
     }
     n++; const a = total(mine), b = total(other), extra = n > ARROWS; let win = 0; if (n >= ARROWS) win = extra ? (mine[n - 1].d < other[n - 1].d ? 1 : -1) : Math.sign(a - b);
     if (n >= ARROWS && win) { over(win > 0); return; }
     if (more()) { shout('동점!', '#8f6bff'); sfx.cheer(1); } stuck = []; if (n > 1) coach = false; aimNow();
+  }
+  const order = () => [{ id: '', name: me.name, look: me.look, me: true, npc: false, fin: true, value: worth(mine) }, ...others.map(o => ({ ...o, me: false }))].sort((a, b) => b.value - a.value || Number(b.me) - Number(a.me));
+  function live() { const T = order(); res!.rows = T.map(x => ({ name: x.name, look: x.look, me: x.me, npc: x.npc, score: x.fin ? floor(x.value) + '점' : (x.value ? floor(x.value) + '점 ' : '') + party!.wait(x.id) })); res!.place = T.findIndex(x => x.me) + 1; res!.title = `${party!.group ? party!.group + ' ' : ''}${res!.place}등, ${total(mine)}점`; }
+  function finish() {
+    const my = total(mine), by = taps.touch >= taps.key ? 'touch' : 'key', old = R.best[by], notes: string[] = []; if (old === null) { notes.push('첫 기록이 생겼어요!'); R.best[by] = my; } else if (my > old) { notes.push(`내 기록 깨기 메달! ${my - old}점 올랐어요.`); R.best[by] = my; } else notes.push(`내 최고 기록은 ${old}점.`);
+    notes.push('점수가 같으면 가운데에 가까운 쪽이 앞서요.'); R.recent = [...R.recent, my].slice(-5); res = { title: '', notes, rows: [], place: 1, next: '', age: 0, clock: 0, kit: 'archery', party }; live(); store();
   }
   const over = (won: boolean) => {
     phase = 'end'; pt = 0; n--; say = ''; tip = ''; mood = won ? 'joy' : 'ouch'; foeMood = won ? 'ouch' : 'joy'; shout(won ? '이겼다!' : '아깝다!', won ? TRACK : SOFT); claps(1); roar(.8); if (won) { sfx.win(); drops.paper(SH); shake = .15; buzz(80); } else sfx.done();
@@ -96,14 +116,14 @@ function archery(leave: () => void, again: () => void): Game {
     if (phase === 'result') { if (clock - resAt > 4) { claps(0); roar(.1); } return; }
     const pulling = phase === 'aim' && bow.pull !== null, w = wind(), k = min(1, dt * 6); zoom += ((pulling ? 1 : phase === 'fly' ? .8 : 0) - zoom) * k; seen += (w - seen) * min(1, dt * 7); front += ((phase === 'npc' || (phase === 'fly' && !fly?.me) || (phase === 'show' && !stuck[stuck.length - 1]?.me) ? 0 : 1) - front) * k;
     if (!calm && abs(seen) > .3 && Math.random() < dt * (3 + abs(seen) * 5)) { const s = seen < 0 ? -1 : 1, v = view.W * (.12 + abs(seen) * .17); drops.add({ x: s > 0 ? -10 : view.W + 10, y: top + Math.random() * (SH - top) * .8, vx: s * v, vy: 8 + Math.random() * 14, life: min(6, view.W * 1.1 / v), s: 2.5 + Math.random() * 2.5, c: Math.random() < .5 ? '#ffb3cf' : '#ffffff' }); }
-    if (phase === 'intro') { if (pt > 2) aimNow(); }
+    if (phase === 'intro') { if (pt > (party ? 1.4 : 2)) aimNow(); }
     else if (phase === 'aim') {
       if (pulling) { const d = pt - bow.pull!; if (!full && bow.steady(pt)) { full = true; sfx.ding(9); buzz(12); } if (clock > beat && d > .4) { beat = clock + .55; sfx.heart(); } }
-      const left = CLOCK - pt; if (left < tick && tick > 0) { sfx.tick(tick % 2 < 1); tick = floor(left); } if (left <= 0) shoot(pt);
+      const left = LONG - pt; if (left < tick && tick > 0) { sfx.tick(tick % 2 < 1); tick = floor(left); } if (left <= 0) shoot(pt);
     } else if (phase === 'fly') { if (pt > (fly!.me ? .62 : .5)) landed(); }
     else if (phase === 'show') { if (pt > (stuck[stuck.length - 1].me ? (tip && off ? 1.5 : 1.05) : n >= ARROWS - 1 ? 1.2 : .85)) nextTurn(); }
     else if (phase === 'npc') { const slow = n >= ARROWS - 1 ? 1.5 : .8; if (slow > 1 && clock > beat) { beat = clock + .5; sfx.heart(); } if (pt > slow) { const h = theirs[n]; phase = 'fly'; pt = 0; blown = winds[n].base; fly = { me: false, hit: h, ax: h.x - blown * STEP, ay: h.y }; sfx.shoot(); } }
-    else if (phase === 'end' && pt > 2.1) { phase = 'result'; resAt = clock; roar(.25); }
+    else if (phase === 'end' && pt > 2.1) { phase = 'result'; resAt = clock; roar(.25); party?.done(); }
   }
 
   /* ----- 그리기 ----- */
@@ -204,7 +224,7 @@ function archery(leave: () => void, again: () => void): Game {
       const ok = bow.steady(pt), d = pt - bow.pull, r = min(w * .28, h * .32), my = y + h * .38, k = clamp(d / 1, 0, 1); g.fillStyle = '#fff'; g.beginPath(); g.arc(q, my, r, 0, 7); g.fill(); g.lineWidth = r * .2; g.strokeStyle = '#c3def3'; g.beginPath(); g.arc(q, my, r, 0, 7); g.stroke(); g.strokeStyle = ok ? CORAL : BLUE; g.beginPath(); g.arc(q, my, r, -PI / 2, -PI / 2 + PI * 2 * k); g.stroke(); text(ok ? '발사!' : d > 3 ? '부들' : '꾹', q, my + 2, r * (ok ? .62 : .72), ok ? CORAL : INK, 'center'); text('떼면 날아가요', q, low, px, INK, 'center', 0, w); return;
     }
     if (phase === 'aim') {
-      const left = CLOCK - pt; if (left < 5) { text(String(Math.ceil(left)), q, y + h * .42, min(h * .6, w * .5), CORAL, 'center'); text('얼른 쏴요!', q, low, px, INK, 'center', 0, w); return; }
+      const left = LONG - pt; if (left < 5) { text(String(Math.ceil(left)), q, y + h * .42, min(h * .6, w * .5), CORAL, 'center'); text('얼른 쏴요!', q, low, px, INK, 'center', 0, w); return; }
       if (!S.count) { // 깃발 보는 법
         const m = st === 2 ? 4 : 3, cw = w / m, len = min(cw * .6, h * .3); text('깃발로 바람 읽기', q, y + px * .6, px * .9, INK, 'center', 0, w); for (let k = 1; k <= m; k++) { const a = x + (k - 1) * cw + cw * .24; flag(a, y + h * .29, len, k, clock * .6, TRACK, h * .4); text(k + '칸', x + (k - .5) * cw, low, px * .9, INK, 'center', 0, cw); } return;
       }
@@ -221,14 +241,14 @@ function archery(leave: () => void, again: () => void): Game {
   }
   function draw(a: Area) {
     const { W } = view, whole: Area = phase === 'result' ? { ...a, SH: a.SH + a.PAD, PAD: 0 } : a; if (phase !== 'result') place(whole);
-    if (phase === 'result') { const sky = g.createLinearGradient(0, 0, 0, whole.SH); sky.addColorStop(0, '#4fbdf6'); sky.addColorStop(.62, '#d3f2ff'); sky.addColorStop(.62, '#8fdc78'); sky.addColorStop(1, '#66c65c'); g.fillStyle = sky; g.fillRect(0, 0, W, whole.SH); const f = a.crowd[floor(clock * 2) % 2], h = whole.SH * .2, tw = f.width / f.height * h; for (let x = 0; x < W; x += tw) g.drawImage(f, x, whole.SH * .625 - h, tw + 1, h); res!.age = clock - resAt; res!.clock = clock; podium(res!, leave, again); drops.draw(true); return; }
+    if (phase === 'result') { const sky = g.createLinearGradient(0, 0, 0, whole.SH); sky.addColorStop(0, '#4fbdf6'); sky.addColorStop(.62, '#d3f2ff'); sky.addColorStop(.62, '#8fdc78'); sky.addColorStop(1, '#66c65c'); g.fillStyle = sky; g.fillRect(0, 0, W, whole.SH); const f = a.crowd[floor(clock * 2) % 2], h = whole.SH * .2, tw = f.width / f.height * h; for (let x = 0; x < W; x += tw) g.drawImage(f, x, whole.SH * .625 - h, tw + 1, h); if (party) live(); res!.age = clock - resAt; res!.clock = clock; podium(res!, leave, again); drops.draw(true); return; }
     const step = phase === 'aim' ? guide() : { s: '', key: null } as Step;
     g.save(); g.beginPath(); g.rect(0, 0, W, SH); g.clip(); g.fillStyle = '#66c65c'; g.fillRect(0, 0, W, SH); if (shake > 0 && !calm) g.translate((Math.random() - .5) * 11, (Math.random() - .5) * 11);
     const z = calm ? 1 : 1 + zoom * .07; g.translate(cx, cy); g.scale(z, z); g.translate(-cx, -cy); scene(a);
     const free = W - view.r - cx - rad * 1.12, fl = land ? min(rad * .92, free * .48) : rad * .8, fx = land ? cx + rad * 1.12 + free * .5 : cx, fy = land ? cy - rad * .78 : cy - rad * 1.98; flag(fx, fy, fl, seen, clock, TRACK, land ? cy + rad * 1.06 - fy : cy - rad * 1.05 - fy); if (S.count) gauge(land ? fx : cx + rad * 1.05, land ? cy + rad * .72 : cy - rad * 1.32, clamp(rad * .2, 15, 26));
     drops.draw(false); for (const s of stuck) arrow(cx + s.x * rad / 10, cy + s.y * rad / 10, -.72, rad * .42, colOf(s.me)); drift(); sights();
     if (front > .5) { archer(false); archer(true); } else { archer(true); archer(false); } flying(); g.restore();
-    if (phase === 'intro') versus(); board();
+    if (phase === 'intro' && !party) versus(); board();
     if (step.s) bubble(step.s);
     const q = clock - wordAt; if (word && q < (phase === 'end' ? 2.2 : 1)) { const big = phase === 'end' ? 1.5 : 1, k = q < .18 && !calm ? .5 + q / .18 * .65 : 1 + max(0, .15 - (q - .18)), px = clamp(W * .055, 30, 62) * k * big, w = width(word, px) + px, x = land && phase !== 'end' ? W * .3 : W / 2, y = land ? top + (SH - top) * (phase === 'end' ? .4 : .24) : phase === 'end' ? cy : SH - 50; g.globalAlpha = phase === 'end' ? 1 : clamp((1 - q) * 4, 0, 1); box(x - w / 2, y - px * .8, w, px * 1.6, px, wc, 5); text(word, x, y + 1, px, '#fff', 'center'); g.globalAlpha = 1; }
     const pulling = phase === 'aim' && bow.pull !== null, on = clock * 5 % 2 < 1; pads(a, { L: lit.L > clock || down.L, R: lit.R > clock || down.R, next: step.key === 'L' || step.key === 'R' ? (on ? step.key : null) : null, both: pulling || step.key === 'both', word: pulling ? (bow.steady(pt) ? '떼요!' : '꾹!') : '꾹!', clock, pop: 0 }, panel); drops.draw(true);
@@ -238,6 +258,6 @@ function archery(leave: () => void, again: () => void): Game {
 
 const look = (id: string) => ARCHERS.find(n => n.id === id)!.look;
 export const ARCHERY: Sport = {
-  id: 'archery', name: '양궁', ask: '누구랑 겨룰래?', colors: ['#c9f7c0', '#6fd07f'], kit: 'archery', pose: 'archery', rivals: RIVALS.map(a => a.map(look)), make: archery,
+  id: 'archery', name: '양궁', ask: '누구랑 겨룰래?', colors: ['#c9f7c0', '#6fd07f'], kit: 'archery', pose: 'archery', rivals: RIVALS.map(a => a.map(look)), make: archery, board: { full: 50, text: n => floor(n.value) + '점' + (n.fin ? '' : ` (${n.more[0]?.length ?? 0}발)`), order: scoreOrder },
   ph: ck => { const t = ck * .32 % 1; return t < .7 ? t / .7 * .72 : .76 + (t - .7) * .8; }, art: (w, h) => { const R = min(h * .3, w * .18); target(g, w * .74, h * .47, R); }
 };

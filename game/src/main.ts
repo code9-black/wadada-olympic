@@ -94,7 +94,9 @@ function called(r: Start) {
 /* 100m가 아닌 종목을 친구들과 한다 */
 function together(r: Start, track: number, look: boolean) {
   const s = SPORTS.find(k => k.id === r.g); if (!s?.make || !s.board) return; const p = new Party(r, track, look), leave = () => { net.unfollow(); home.go('lobby'); };
-  unlock(save.sound); wipe = clock; mode = 'event'; downs.clear(); eaten = false; music(false); claps(0); nick.hidden = true; nick.blur(); parts = []; ui.big = ''; layout(); E = look ? watching(p, s, leave) : s.make(leave, leave, p); layout();
+  unlock(save.sound); wipe = clock; mode = 'event'; downs.clear(); eaten = false; music(false); claps(0); nick.hidden = true; nick.blur(); parts = []; ui.big = ''; layout(); 
+  if (p.back && (r.g === 'archery' || r.g === 'bar' || r.g === 'jump' || r.g === 'javelin') && p.limit - p.t < 38) { p.done(); leave(); return; } // 새로 고침하고 돌아왔는데 처음부터 다시 하기에는 늦었다
+  E = look ? watching(p, s, leave) : s.make(leave, leave, p); layout();
 }
 function callUp(race: Start, track: number, watch: boolean) {
   const rnd = seeded(race.seed + track * 7919), setLen = 1 + seeded(race.seed)() * 1.1, npc = shuffle(lineup(race.st), rnd), mine = new LocalRunner(), ids = race.tracks[track], late = net.now() - race.at, run: Runner[] = ids.map((id, i) => {

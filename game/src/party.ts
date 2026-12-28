@@ -29,6 +29,8 @@ export class Party {
   rnd(salt = 0) { return seeded(this.race.seed + this.track * 7919 + salt * 104729); }
   /** 조가 여럿일 때의 이름 */
   get group() { return this.race.tracks.length > 1 && !gameOf(this.race.g).pair ? this.track + 1 + '조' : ''; }
+  /** 아직 끝나지 않은 친구의 기록 칸에 쓸 말 */
+  wait(id: string) { return this.gone(id) ? '나갔어요' : this.t > this.limit ? '기록 없음' : '하는 중'; }
   gone(id: string) { return !net.mates.some(m => m.id === id); }
   tell(value: number, t: number, fin: boolean, ...more: (string | number)[]) {
     const s = [Math.round(value * 100) / 100, Math.round(t * 1000) / 1000, fin ? 1 : 0, ...more].join(); if (s === this.last) return; this.last = s; net.post(this.track % 4, net.id, s);
