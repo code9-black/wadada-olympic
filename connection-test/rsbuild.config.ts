@@ -11,6 +11,7 @@ export default defineConfig({
   output: {
     // 파일 하나만 올리면 되도록 코드를 모두 안에 넣는다
     inlineScripts: true,
+    dataUriLimit: 1000000,
     legalComments: "none",
     overrideBrowserslist: ["chrome >= 80", "safari >= 14", "samsung >= 13"],
   },

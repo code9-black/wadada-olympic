@@ -1,4 +1,4 @@
-type Child = Node | string | null | false;
+export type Child = Node | string | null | false;
 
 /** 화면 요소를 코드로 만든다. 글은 항상 글자로만 들어간다. */
 export function el<K extends keyof HTMLElementTagNameMap>(
