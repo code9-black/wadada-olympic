@@ -1,0 +1,18 @@
+{
+  "name": "wadada-connection-test",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "rsbuild dev",
+    "check": "tsc --noEmit",
+    "build": "rsbuild build"
+  },
+  "dependencies": {
+    "firebase": "^13.5.1",
+    "qrcode-generator": "^2.0.4"
+  },
+  "devDependencies": {
+    "@rsbuild/core": "^2.3.10",
+    "typescript": "^7.1.2"
+  }
+}

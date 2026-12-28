@@ -1,0 +1,31 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "conntest": {
+      "$room": {
+        ".read": "$room.matches(/^[0-9]{4}$/)",
+        ".write": "$room.matches(/^[0-9]{4}$/) && !newData.exists()",
+        "start": { ".write": "$room.matches(/^[0-9]{4}$/)", ".validate": "newData.isNumber()" },
+        "devices": {
+          "$id": {
+            ".write": "$room.matches(/^[0-9]{4}$/) && $id.length <= 12",
+            ".validate": "newData.hasChildren(['kind', 'at'])",
+            "kind": { ".validate": "newData.isString() && newData.val().length <= 10" },
+            "at": { ".validate": "newData.isNumber()" },
+            "$other": { ".validate": false }
+          }
+        },
+        "pos": { "$id": { ".write": "$room.matches(/^[0-9]{4}$/) && $id.length <= 12", ".validate": "newData.isNumber()" } },
+        "poke": { "$id": { ".write": "$room.matches(/^[0-9]{4}$/) && $id.length <= 12", ".validate": "newData.isNumber()" } },
+        "pong": {
+          "$to": { ".write": "$room.matches(/^[0-9]{4}$/) && !newData.exists()", "$from": { ".write": "$room.matches(/^[0-9]{4}$/) && $to.length <= 12 && $from.length <= 12", ".validate": "newData.isNumber()" } }
+        },
+        "result": {
+          ".write": "$room.matches(/^[0-9]{4}$/) && !newData.exists()",
+          "$id": { ".write": "$room.matches(/^[0-9]{4}$/) && $id.length <= 12", ".validate": "newData.isString() && newData.val().length <= 400" }
+        }
+      }
+    }
+  }
+}
