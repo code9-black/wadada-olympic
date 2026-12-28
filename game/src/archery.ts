@@ -239,5 +239,5 @@ function archery(leave: () => void, again: () => void): Game {
 const look = (id: string) => ARCHERS.find(n => n.id === id)!.look;
 export const ARCHERY: Sport = {
   id: 'archery', name: '양궁', ask: '누구랑 겨룰래?', colors: ['#c9f7c0', '#6fd07f'], kit: 'archery', pose: 'archery', rivals: RIVALS.map(a => a.map(look)), make: archery,
-  ph: ck => { const t = ck * .32 % 1; return t < .7 ? t / .7 * .72 : .76 + (t - .7) * .8; }, art: (w, h) => { const R = min(h * .3, w * .2); target(g, w * .76, h * .47, R); }
+  ph: ck => { const t = ck * .32 % 1; return t < .7 ? t / .7 * .72 : .76 + (t - .7) * .8; }, art: (w, h) => { const R = min(h * .3, w * .18); target(g, w * .74, h * .47, R); }
 };

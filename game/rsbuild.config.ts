@@ -7,7 +7,7 @@ export default defineConfig({
     title: '와다다 올림픽',
     meta: {
       viewport: 'width=device-width, initial-scale=1, viewport-fit=cover',
-      'claude:search': '초등학생용 두 버튼 스포츠 웹 게임. 100m 달리기, 수영 50m, 양궁이 있다. 왼쪽과 오른쪽을 번갈아 고른 박자로 눌러 NPC 7명과 8레인에서 겨룬다. 굵은 외곽선 카툰 그림의 육상 경기장이며 예선, 준결승, 결승과 시상대가 있다. 와다다 올림픽, 육상 게임, 리듬 달리기, rhythm sprint, track and field arcade game.'
+      'claude:search': '초등학생용 두 버튼 스포츠 웹 게임. 100m 달리기, 수영 50m, 양궁, 철봉이 있다. 왼쪽과 오른쪽을 번갈아 고른 박자로 눌러 NPC 7명과 8레인에서 겨룬다. 굵은 외곽선 카툰 그림의 육상 경기장이며 예선, 준결승, 결승과 시상대가 있다. 와다다 올림픽, 육상 게임, 리듬 달리기, rhythm sprint, track and field arcade game.'
     },
     scriptLoading: 'blocking', inject: 'body'
   },

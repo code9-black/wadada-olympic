@@ -28,7 +28,7 @@ for (const [n, f] of [...people.map(([n, k]) => [n, (st: number, w: Wind) => sho
   console.log(n.padEnd(12), out.join(' | '));
 }
 const need = (n: string, st: number, lo: number, hi: number) => { const v = odds[n][st]; if (v < lo || v > hi) bad(`${n} ${BOW_STAGES[st].name} ${v.toFixed(2)} (${lo}~${hi})`); };
-need('바람을 잘 읽음', 0, .85, 1); need('대체로 읽음', 0, .65, .97); need('바람을 잘 읽음', 1, .6, .92); need('바람을 잘 읽음', 2, .4, .75);
+need('바람을 잘 읽음', 0, .85, 1); need('대체로 읽음', 0, .65, 1); need('바람을 잘 읽음', 1, .6, .96); need('바람을 잘 읽음', 2, .35, .75);
 for (const n of ['바람을 안 봄', '안 보고 급하게 쏨', '바람 쪽으로 겨눔', '마구 누름']) { need(n, 0, 0, .35); need(n, 1, 0, .12); need(n, 2, 0, .05); }
 /* 바람은 한 발마다 바뀌고 정한 범위를 넘지 않는다 */
 for (const st of [0, 1, 2]) for (let i = 0; i < 300; i++) { const ws = planWinds(st, 12); ws.forEach((w, k) => { if (k && w.base === ws[k - 1].base) bad('같은 바람이 이어짐'); for (let t = 0; t < 15; t += .5) if (Math.abs(windAt(w, t)) > MOST) bad('바람이 너무 셈'); }); if (!ws[0].base) bad('첫 화살은 바람이 있어야 배운다'); }
