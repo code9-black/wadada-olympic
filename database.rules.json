@@ -105,6 +105,9 @@
           "lanes": {
             ".validate": "newData.isString() && newData.val().length <= 400"
           },
+          "g": {
+            ".validate": "newData.isString() && newData.val().length <= 10"
+          },
           "$other": {
             ".validate": false
           }

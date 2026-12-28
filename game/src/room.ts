@@ -99,7 +99,7 @@ export function drawLobby(h: Home) {
   text(invite().replace(/^https?:\/\//, '').replace(/\/?#.*/, ''), mx, py + ph - (land ? 16 : 24), 15, INK, 'center', 0, land ? pw - 18 : pw - q - 44);
   // 모인 친구들
   const gx = land ? px + pw + 14 : 14, gw = W - r - 14 - gx, gy = land ? t + 62 : py + ph + 44, foot = land ? 84 : 158, gh = H - b - foot - 14 - gy;
-  text(runners ? runners + '명 모였다!' : '달릴 친구 모여라!', land ? gx + gw / 2 : W / 2, land ? t + 33 : gy - 20, 30, '#fff', 'center', 9, land ? gw : W - 40);
+  text(runners ? runners + '명 모였다!' : '달릴 친구 모여라!', land ? gx + (gw - 182) / 2 : W / 2, land ? t + 33 : gy - 20, 30, '#fff', 'center', 9, land ? gw - 200 : W - 40); // 오른쪽 위는 NPC 버튼 자리
   let cols = 1, cell = 0; for (let c = 1; c <= 11; c++) { const s = min(gw / c, gh / ceil(max(list.length, 4) / c) / 1.25); if (s > cell) { cell = s; cols = c; } } cell = min(cell, 118);
   const rows = ceil(list.length / cols), oy = gy + (gh - rows * cell * 1.25) / 2;
   list.forEach((m, i) => {
