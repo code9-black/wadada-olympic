@@ -158,10 +158,10 @@ const AHEAD = .8, PACE = 7.6, EASE = .9; // 소식이 늦어도 이만큼은 달
 export const TAKE = 2.5; // 이만큼 소식이 없으면 NPC가 이어 달린다
 /* 마지막 소식만으로 계산하므로 모든 기기에서 NPC가 같은 자리를 달린다 */
 export function takeover(s: Sample, t: number) {
-  const x0 = Math.min(99.4, s.x + s.v * AHEAD), d = Math.max(0, t - s.t - TAKE), grow = 1 - Math.exp(-d / EASE);
+  const x0 = Math.min(RULE.dist - .6, s.x + s.v * AHEAD), d = Math.max(0, t - s.t - TAKE), grow = 1 - Math.exp(-d / EASE);
   return { x: x0 + PACE * (d - EASE * grow), v: PACE * grow };
 }
-export function takeoverFin(s: Sample) { let a = s.t + TAKE, b = a + 30; for (let i = 0; i < 40; i++) { const m = (a + b) / 2; takeover(s, m).x < RULE.dist ? a = m : b = m; } return b; }
+export function takeoverFin(s: Sample) { let a = s.t + TAKE, b = a + RULE.dist / PACE + 9; for (let i = 0; i < 40; i++) { const m = (a + b) / 2; takeover(s, m).x < RULE.dist ? a = m : b = m; } return b; }
 
 /* 다른 기기에서 달리는 친구. 0.1초마다 오는 소식 사이를 부드럽게 잇고, 늦게 온 만큼 앞을 짐작한다 */
 export class FriendRunner {
@@ -181,7 +181,7 @@ export class FriendRunner {
         const p = this.auto ? takeover(this.last, t) : { x: this.last.x + this.last.v * clamp(age, 0, AHEAD), v: age < AHEAD ? this.last.v : 0 };
         this.v += (p.v - this.v) * Math.min(1, dt * 10);
         const next = this.pos + p.v * dt; // 뒤로 가지 않고, 벌어진 만큼은 조금씩 따라잡는다
-        this.pos = Math.max(this.pos, Math.min(99.6, next + (p.x - next) * Math.min(1, dt * 7)));
+        this.pos = Math.max(this.pos, Math.min(RULE.dist - .4, next + (p.x - next) * Math.min(1, dt * 7)));
         return;
       }
     }

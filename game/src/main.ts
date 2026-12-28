@@ -110,7 +110,7 @@ function follow(l: Live) {
 /* 내 자리를 친구들에게 보낸다. 서 있을 때는 드물게 보낸다 */
 function tell(l: Live, end: boolean) {
   const m = R.mine; if (l.watch || l.sent.t < 0 || (m.fin !== null && !end)) return;
-  if (end) { net.send(l.track, { t: m.fin!, x: 100, v: m.finV }, true); return; }
+  if (end) { net.send(l.track, { t: m.fin!, x: RULE.dist, v: m.finV }, true); return; }
   if (R.t - l.sent.t < (m.v > .1 ? .1 : .5)) return; l.sent = { t: R.t, x: m.pos, v: m.v }; net.send(l.track, l.sent, false);
 }
 function begin(run: Runner[], mine: LocalRunner, setLen: number, live: Live | null) {

@@ -6,7 +6,7 @@ import {
   type DataSnapshot, type Database, type Unsubscribe, forceLongPolling, forceWebSockets, get, getDatabase, goOnline,
   onChildAdded, onChildChanged, onDisconnect, onValue, ref, remove, set, update
 } from 'firebase/database';
-import { makeTracks, type Sample } from './rules.ts';
+import { RULE, makeTracks, type Sample } from './rules.ts';
 
 const DB = import.meta.env.PUBLIC_DB || 'https://wadada-olympic-default-rtdb.asia-southeast1.firebasedatabase.app';
 export const MOST = 32; // 한 방에 들어올 수 있는 사람. 8명씩 네 조
@@ -48,7 +48,7 @@ export const net = {
   get host() { return this.mates.length > 0 && this.mates[0].id === this.id; },
   get watch() { return watching; },
   /** 앞 경기가 끝났는지. 끊긴 친구를 끝없이 기다리지 않는다 */
-  get free() { const r = this.race; return !r || this.now() > r.at + 33000 || this.mates.every(m => m.done >= r.n || !r.tracks.some(t => t.includes(m.id))); },
+  get free() { const r = this.race; return !r || this.now() > r.at + (RULE.limit + 3) * 1000 || this.mates.every(m => m.done >= r.n || !r.tracks.some(t => t.includes(m.id))); },
 
   async connect() {
     if (!db) { const socket = await probeSocket(); if (!db) { if (socket) forceWebSockets(); else forceLongPolling(); db = getDatabase(initializeApp({ databaseURL: DB })); onValue(ref(db, '.info/serverTimeOffset'), s => { offset = Number(s.val()) || 0; base = Date.now() - performance.now(); }); onValue(ref(db, '.info/connected'), s => { net.online = s.val() === true; if (net.online && net.code) void announce().catch(() => {}); }); } }
@@ -101,7 +101,7 @@ export const net = {
 const at = (path: string) => ref(db!, `rooms/${net.code}/${path}`);
 function parse(v: unknown) {
   const a = String(v ?? '').split(',').map(Number); if (a.length !== 5 || !a.every(isFinite)) return null;
-  return { n: a[0], s: { t: Math.max(0, a[1]), x: Math.max(0, Math.min(100, a[2])), v: Math.max(0, Math.min(14, a[3])) } as Sample, fin: a[4] === 1 };
+  return { n: a[0], s: { t: Math.max(0, a[1]), x: Math.max(0, Math.min(RULE.dist, a[2])), v: Math.max(0, Math.min(14, a[3])) } as Sample, fin: a[4] === 1 };
 }
 async function read(code: string, path: string) {
   try { return await within(get(ref(db!, 'rooms/' + code + path)), 9000, 'offline'); }

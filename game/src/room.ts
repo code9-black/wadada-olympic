@@ -1,5 +1,5 @@
 /* 친구들과 만나는 화면들: 방 만들기, 번호로 들어가기, 대기실 */
-import { clamp } from './rules.ts';
+import { RULE, clamp } from './rules.ts';
 import { SHIRTS, INK, type Look } from './athlete.ts';
 import { save } from './save.ts';
 import { sfx } from './sound.ts';
@@ -110,7 +110,7 @@ export function drawLobby(h: Home) {
     if (m.watch) text('구경', x, y - cell * .16, f, '#fff', 'center', 5);
   });
   // 아래 버튼
-  const by = H - b - foot, half = land ? gw * .27 : (gw - 10) / 2, y2 = land ? by + 6 : by, bh = land ? 62 : 54, race = net.race, on = !!race && net.now() < race.at + 30000 && !net.free;
+  const by = H - b - foot, half = land ? gw * .27 : (gw - 10) / 2, y2 = land ? by + 6 : by, bh = land ? 62 : 54, race = net.race, on = !!race && net.now() < race.at + RULE.limit * 1000 && !net.free;
   button(net.watch ? '구경할래' : '달릴래', gx, y2, half, bh, () => { sfx.tick(true); net.setWatch(!net.watch); }, { px: 21, sub: '누르면 바뀌어요', fill: net.watch ? '#cfcbe6' : '#fff' });
   button('꾸미기', gx + half + 10, y2, land ? half * .72 : half, bh, () => { sfx.tick(true); h.go('locker'); }, { px: 21 });
   const x3 = land ? gx + half * 1.72 + 20 : gx, w3 = gx + gw - x3, y3 = land ? by - 2 : by + 64, h3 = land ? 78 : 84;
