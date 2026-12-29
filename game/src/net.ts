@@ -22,6 +22,10 @@ export interface Start { n: number; at: number; seed: number; st: number; tracks
 export const GAMES: { id: string; limit: number; pair?: boolean }[] = [{ id: 'run', limit: RULE.limit }, { id: 'swim', limit: 75 }, { id: 'archery', limit: 75 }, { id: 'bar', limit: 45 }, { id: 'jump', limit: 95 }, { id: 'javelin', limit: 95 }, { id: 'fence', limit: 110, pair: true }, { id: 'tkd', limit: 80, pair: true }, { id: 'omok', limit: 900, pair: true }];
 export const gameOf = (id: string) => GAMES.find(k => k.id === id) ?? GAMES[0];
 /* 방장이 고른 종목과 NPC 실력을 숫자 하나로 적는다. 데이터베이스가 0에서 2 사이의 숫자만 받기 때문이다. 가까운 정수가 실력, 벗어난 만큼이 종목 */
+/* 어려워진 양궁(2026-12-29)을 아는 화면인지. 새로 고침하지 않은 옛 화면이 한 방에 있으면 바람이 서로 달라져서 불공평하다.
+   그래서 새 화면은 들어온 시각 끝에 .5를 붙여 알리고, 선수 모두가 새 화면일 때만 방장이 씨앗 끝에 .5를 붙여 새 난이도로 시작한다 */
+const fresh = (m: Mate) => m.at % 1 !== 0, stampAt = (t: number) => Math.floor(t) + .5;
+export const renewed = (r: Start) => r.seed % 1 !== 0;
 const pack = (st: number, g: string) => { const k = Math.max(0, GAMES.findIndex(x => x.id === g)) / 100; return st === 2 ? 2 - k : st + k; };
 
 const within = <T>(p: Promise<T>, ms: number, kind: Trouble) => new Promise<T>((ok, no) => { const t = setTimeout(() => no(new NetError(kind)), ms); p.then(v => { clearTimeout(t); ok(v); }, e => { clearTimeout(t); no(e); }); });
@@ -90,8 +94,8 @@ export const net = {
   setGame(g: string) { void set(at('npc'), pack(net.npc, g)).catch(() => {}); },
   /** 방장이 출발 신호를 보낸다 */
   start(lead: number) {
-    const ids = net.mates.filter(m => !m.watch).map(m => m.id); if (!ids.length || !net.free) return;
-    const r: Start = { n: (net.race?.n ?? 0) + 1, at: Math.round(net.now() + lead * 1000), seed: Math.random() * 2 ** 31 | 0, st: net.npc, g: net.game, tracks: gameOf(net.game).pair ? makePairs(ids) : makeTracks(ids) };
+    const players = net.mates.filter(m => !m.watch), ids = players.map(m => m.id); if (!ids.length || !net.free) return;
+    const r: Start = { n: (net.race?.n ?? 0) + 1, at: Math.round(net.now() + lead * 1000), seed: (Math.random() * 2 ** 31 | 0) + (net.game === 'archery' && players.every(fresh) ? .5 : 0), st: net.npc, g: net.game, tracks: gameOf(net.game).pair ? makePairs(ids) : makeTracks(ids) };
     void set(at('race'), { n: r.n, at: r.at, seed: r.seed, st: r.st, g: r.g, lanes: r.tracks.map(t => t.join(',')).join(';') }).catch(() => {});
   },
   send(track: number, s: Sample, fin: boolean) {
@@ -129,7 +133,7 @@ function reset() { net.code = ''; net.mates = []; net.race = null; net.known.cle
 /* 내 자리를 알린다. 끊기면 서버가 지우고, 다시 붙으면 되살린다 */
 async function announce() {
   const spot = at('players/' + net.id); await onDisconnect(spot).remove();
-  const put = () => set(spot, { n: me!.name, l: packLook(me!).slice(0, digits), at: joined, w: watching, d: finished });
+  const put = () => set(spot, { n: me!.name, l: packLook(me!).slice(0, digits), at: stampAt(joined), w: watching, d: finished });
   // 규칙을 새로 게시하기 전에는 모습을 세 자리만 받는다. 그때는 머리, 옷, 액세서리만 보낸다
   try { await put(); } catch (e) { if (digits === 3) throw e; digits = 3; await put(); }
 }

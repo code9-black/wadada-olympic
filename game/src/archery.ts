@@ -41,7 +41,7 @@ type Phase = 'intro' | 'aim' | 'fly' | 'show' | 'npc' | 'end' | 'result';
 
 function archery(leave: () => void, again: () => void, party?: Party): Game {
   /* 함께하기: 차례를 기다리지 않고 저마다 다섯 발을 쏜다. foe 자리에는 나 말고 가장 앞선 친구가 보인다 */
-  const R = rec('archery'), st = party?.st ?? R.stage, S = (party ? PARTY_STAGES : BOW_STAGES)[st], id = RIVALS[st][Math.random() * RIVALS[st].length | 0], foe = { ...ARCHERS.find(a => a.id === id)! }, LONG = party ? 10 : CLOCK, me = { name: save.nick || '나', look: myLook() };
+  const R = rec('archery'), st = party?.st ?? R.stage, S = (party && !party.renewed ? PARTY_STAGES : BOW_STAGES)[st], id = RIVALS[st][Math.random() * RIVALS[st].length | 0], foe = { ...ARCHERS.find(a => a.id === id)! }, LONG = party ? 10 : CLOCK, me = { name: save.nick || '나', look: myLook() };
   const winds = planWinds(S, ARROWS + 20, party?.rnd(3)), theirs = planShots(foe, S, winds, R.recent), mine: Hit[] = [], other: Hit[] = [], drops = new Drops(), lit = { L: 0, R: 0 }, down = { L: false, R: false }, taps = { touch: 0, key: 0 };
   let phase: Phase = 'intro', clock = 0, pt = 0, n = 0, bow = new Bow(S), stuck: Shot[] = [], fly: { me: boolean; hit: Hit; ax: number; ay: number } | null = null, blown = 0;
   let say = '', tip = '', word = '', wordAt = -9, wc = TRACK, shake = 0, freeze = 0, zoom = 0, seen = 0, front = 1, beat = 0, tick = 0, off = 0, coach = st === 0, full = false, res: Result | null = null, resAt = 0, mood: Face = 'go', foeMood: Face = 'go';

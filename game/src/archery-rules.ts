@@ -16,7 +16,7 @@ export const BOW_STAGES: Stage[] = [
   { name: '준결승', badge: '실버', winds: [1, 2, 3, 3], gust: false, count: false, sway: 1.15, quick: 1.2, tire: 2.9, hold: 2.1, slip: .87, ref: 45 },
   { name: '결승', badge: '골드', winds: [1, 2, 3, 3], gust: true, count: false, sway: 1.2, quick: 1.3, tire: 2.6, hold: 1.8, slip: .97, ref: 45 }
 ];
-/** 함께하기의 단계. 한 방에 옛 화면과 새 화면이 섞여도 바람과 흔들림이 같도록 2026-12-29 아침 판과 똑같이 둔다 */
+/** 함께하기에 새로 고침하지 않은 옛 화면이 섞였을 때의 단계. 바람과 흔들림이 모두 같도록 2026-12-29 아침 판과 똑같이 둔다 */
 export const PARTY_STAGES: Stage[] = [
   { name: '예선', badge: '브론즈', winds: [1, 1, 2, 2], gust: false, count: true, sway: .45, quick: 1, tire: 3.4, hold: 2.1, slip: 1, ref: 44 },
   { name: '준결승', badge: '실버', winds: [1, 2, 2, 3, 3], gust: false, count: false, sway: 1, quick: 1, tire: 3.4, hold: 2.1, slip: 1, ref: 45 },
