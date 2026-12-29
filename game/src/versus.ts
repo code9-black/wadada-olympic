@@ -19,7 +19,7 @@ export class Duet<S extends Sim<S>> {
 /* ----- 버튼 기록을 짧은 글자로: 열 번씩 한 조각. 조각마다 '여기까지 다 보냈다'는 시각이 붙는다 ----- */
 export const PART = 10;
 /** 이 게임의 1대1 규칙 판. 규칙을 바꾸면 하나 올리고, 예전 판의 계산도 남겨 둔다. 표시가 없는 기기는 1 */
-export const RULES = 2, MARK = 1295; // MARK: 판을 알리는 조각의 번호(zz). 예전 판은 못 본 척한다
+export const RULES = 3, MARK = 1295; // MARK: 판을 알리는 조각의 번호(zz). 예전 판은 못 본 척한다
 const b36 = (n: number, len: number) => Math.max(0, n).toString(36).padStart(len, '0').slice(-len);
 export const partKey = (id: string, i: number) => id.slice(0, 6) + b36(i, 2);
 export const writePart = (list: Input[], i: number, now: number) => b36(now, 3) + ',' + list.slice(i * PART, i * PART + PART).map(e => b36(e.k * 4 + e.c, 3)).join('');
