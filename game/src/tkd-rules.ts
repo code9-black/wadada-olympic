@@ -101,12 +101,12 @@ export const SLOW = { body: .6, head: 1.2, guard: 1.7, high: 1.7 }, H = 1 / 60;
 const TWIN = .06, REST = .4; // 거의 함께 닿은 것으로 보는 시간, 막기를 풀고 다시 막기까지
 export type Told = { what: 'hit' | 'block' | 'slip' | 'clash'; who: 0 | 1; kick: 'body' | 'head' };
 export class FriendMatch {
-  tick = 0; big = 0; f: [Fighter, Fighter] = [fresh(), fresh()]; score: [number, number] = [0, 0]; time = CLOCK; last = false; lastT = 0; phase: 'play' | 'over' = 'play'; won: 0 | 1 | null = null; told: Told[] = [];
+  tick = 0; big = 0; /** 1이면 얼굴막기가 없는 예전 규칙 */ rules = 2; f: [Fighter, Fighter] = [fresh(), fresh()]; score: [number, number] = [0, 0]; time = CLOCK; last = false; lastT = 0; phase: 'play' | 'over' = 'play'; won: 0 | 1 | null = null; told: Told[] = [];
   private at = [[-9, -9], [-9, -9]]; private want: ({ m: Move; t: number } | null)[] = [null, null]; private open = [-9, -9];
   clone() { const c = new FriendMatch(); Object.assign(c, this); c.f = [{ ...this.f[0] }, { ...this.f[1] }]; c.score = [...this.score]; c.told = []; c.at = this.at.map(a => [...a]); c.want = [...this.want]; c.open = [...this.open]; return c; }
   input(p: 0 | 1, c: number) {
     if (c > 1 || this.phase === 'over') return; const s = c, now = this.tick * H, f = this.f[p], both = now - this.at[p][1 - s] < PAIR; this.at[p][s] = now;
-    if (both) { this.at[p] = [-9, -9]; if ((blocks(f.act) || f.act === 'body') && f.t < PAIR + .03) f.act = 'free'; this.ask(p, 'head', now); } else if (!s && blocks(f.act)) f.act = other(f.act); else this.ask(p, s ? 'body' : 'guard', now);
+    if (both) { this.at[p] = [-9, -9]; if ((blocks(f.act) || f.act === 'body') && f.t < PAIR + .03) f.act = 'free'; this.ask(p, 'head', now); } else if (!s && blocks(f.act) && this.rules > 1) f.act = other(f.act); else this.ask(p, s ? 'body' : 'guard', now);
   }
   private ask(p: number, m: Move, t: number) { if (this.f[p].act === 'free' && (m !== 'guard' || t >= this.open[p])) { this.f[p] = { act: m, t: 0, end: SLOW[m] }; this.want[p] = null; } else this.want[p] = { m, t }; }
   step() {
