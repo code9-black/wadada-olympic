@@ -18,7 +18,7 @@ const npc = (id: string) => NPCS.find(n => n.id === id)!;
 type C = CanvasRenderingContext2D;
 export type Screen = 'title' | 'sports' | 'pick' | 'locker' | 'race' | 'friends' | 'join' | 'lobby' | 'class' | 'code' | 'who' | 'best' | 'teacher';
 export interface Home {
-  clock: number; crowd: HTMLCanvasElement[]; go(to: Screen): void; /** 누구인지 고른 뒤에 갈 곳 */ then(): Screen; readonly mode: string; /** 별명과 캐릭터를 처음 만드는 중 */ first: boolean; /** 별명은 있고 캐릭터만 처음 만든다 */ dressUp(): void; done(): void; sound(): void; full: (() => void) | null;
+  clock: number; crowd: HTMLCanvasElement[]; /** 처음 켠 것처럼: 별명이 없으면 내 선수 만들기부터 */ begin(): void; /** 선생님 화면으로 */ teach(): void; go(to: Screen): void; /** 누구인지 고른 뒤에 갈 곳 */ then(): Screen; readonly mode: string; /** 별명과 캐릭터를 처음 만드는 중 */ first: boolean; /** 별명은 있고 캐릭터만 처음 만든다 */ dressUp(): void; done(): void; sound(): void; full: (() => void) | null;
   sports: Sport[]; sport: Sport; choose(id: string): void;
   /** 방 안에서 종목을 고르는 중인지 */
   room: boolean;
@@ -198,7 +198,7 @@ export function drawLocker(h: Home): Slot {
   const { W, H, l, r, t, b } = view, land = W > H, ck = h.clock, cx = land ? l + (W - l) * .24 : W / 2, kh = land ? H * .54 : min(H * .24, 250), foot = land ? H * .82 : t + 76 + kh * 1.12, L = save.look; if (h.first) tab = 0;
   scene('locker', c => { sky(c, CLOUDS); blot(c, cx, foot + kh * .2, kh * .55, .3, '30,90,150'); drum(cx, foot + kh * .2, kh * .42, kh * .17, '#ffc331', c); });
   athlete(myLook(), cx, foot + kh * .03, kh, ck < hopTill ? 'cheer' : 'stand', ck * 9, 'joy');
-  if (h.first) { if (klass.making) round('back', l + 10, t + 10, () => { klass.letGo(); h.go('who'); }); text('내 선수 만들기', land ? cx + (klass.making ? 20 : 0) : W / 2, t + 34, 30, '#fff', 'center', 9, land ? W * .36 : W - 130); }
+  if (h.first) { if (klass.making) round('back', l + 10, t + 10, () => { klass.letGo(); h.go('who'); }); if (!klass.on) button('선생님이에요', l + 12, t + 58, 112, 40, h.teach, { px: 17, fill: '#fff' }); text('내 선수 만들기', land ? cx + (klass.making ? 20 : 0) : W / 2, t + 34, 30, '#fff', 'center', 9, land ? W * .36 : W - 130); }
   else { round('back', l + 10, t + 10, h.done); ['몸', '옷'].forEach((s, i) => button(s, l + 68 + i * 88, t + 11, 80, 44, () => { tab = i; sfx.tick(true); }, { px: 21, fill: tab === i ? '#ff6b58' : '#fff', col: tab === i ? '#fff' : INK })); }
   const m = 16, x = (land ? W * .47 : 14) + m, w = min(W - r - 14 - m - x, 460), n = 7, gap = 6, s = min(52, (w - gap * (n - 1)) / n), step = land ? min(s + 9, (H - 172) / 3) : s + 11, need = 46 + 10 + step * 3 + 58, top = land ? (H - need) / 2 : min(foot + kh * .36, H - b - need - 24);
   box(x - m, top - m + 2, w + m * 2, need + m * 2 - 4, 30, '#fff', 6);

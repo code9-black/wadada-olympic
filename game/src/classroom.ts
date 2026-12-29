@@ -58,17 +58,31 @@ function medals(m: [number, number, number], x: number, y: number, r: number) { 
   const list = m.map((n, i) => [n, i]).filter(([n]) => n), step = r * 3.7; list.forEach(([n, i], k) => { const a = x + (k - (list.length - 1) / 2) * step - r * .8; g.beginPath(); g.arc(a, y, r, 0, 7); g.fillStyle = MEDAL[i]; g.fill(); text(String(n), a + r * 1.35, y + 1, r * 1.9, INK); });
 }
 
+/* ----- 선생님 문: 주소 끝의 #teacher나 '선생님이에요' 버튼 ----- */
+let door = false, paste = false; // door: 선생님으로 온 사람, paste: 선생님 링크를 붙여 넣는 중
+/** 이 기기에서 만든 반이 있으면 학생 관리로, 없으면 반 만들기로. 별명과 캐릭터는 묻지 않는다 */
+export function teacherDoor(h: Home) {
+  door = true; paste = false; shut(); const code = klass.mine; if (!code) { h.go('class'); return; } h.go('class');
+  void ask(h, '학생 관리 여는 중', () => klass.join(code), () => h.go('teacher'), () => { if (trouble === 'empty') { trouble = null; klass.forget(code); } else if (klass.teacher) h.go('teacher'); });
+}
+function drawPaste(h: Home) {
+  const { W, H } = view, w = min(540, W - 24), hh = 258, x = (W - w) / 2, y = max(8, (H - hh) / 2 - H * .1); g.fillStyle = 'rgba(38,70,120,.55)'; g.fillRect(0, 0, W, H); tap(0, 0, W, H, () => {}); box(x, y, w, hh, 28, '#fff', 6);
+  text('만든 반 열기', x + 22, y + 34, 25, INK, 'left', 0, w - 120); button('닫기', x + w - 86, y + 12, 72, 42, () => { paste = false; }, { px: 18 }); text('반을 만들 때 복사해 둔 선생님 링크를 붙여 넣으세요', x + 22, y + 78, 18, SOFT, 'left', 0, w - 44); if (!blocked()) lay(line, x + 20, y + 102, w - 40, 50);
+  const m = line.value.match(/(\d{8})-([a-z0-9]{20})(?![a-z0-9])/); button(m || !line.value ? '학생 관리 열기' : '선생님 링크가 아니에요', x + 20, y + 170, w - 40, 60, () => { if (m) { paste = false; line.blur(); joinClass(h, m[1], m[2], undefined, () => {}); } }, { px: 23, off: !m, fill: TRACK, col: '#fff' });
+}
+
 /* ----- 반이 없는 기기: 들어가거나 만들기 ----- */
 export function drawClass(h: Home) {
-  const { W, H, l, t, b } = view, land = W > H; roomSky(); round('back', l + 10, t + 10, () => h.go('title')); text('우리 반', W / 2, t + 38, land ? clamp(H * .1, 32, 46) : 32, '#fff', 'center', 11, W - 130);
+  const { W, H, l, t, b } = view, land = W > H; roomSky(); round('back', l + 10, t + 10, () => { if (door) { door = paste = false; h.begin(); } else h.go('title'); }); text(door ? '선생님 화면' : '우리 반', W / 2, t + 38, land ? clamp(H * .1, 32, 46) : 32, '#fff', 'center', 11, W - 130);
   const pad = land ? W * .05 : 18, y0 = t + 84, gap = land ? W * .035 : 26, w = land ? (W - pad * 2 - gap) / 2 : W - pad * 2, hh = land ? H - y0 - b - 22 : (H - y0 - b - 22 - gap) / 2;
-  const cards: [string, string, typeof CORAL, () => void][] = [['반 번호로 들어가기', '선생님이 알려 준 번호 여덟 개!', SKY, () => { typed = ''; h.go('code'); }], ['선생님: 반 만들기', '명단과 기록을 관리해요', CORAL, () => void ask(h, '반 만드는 중', () => klass.create(), () => { h.go('teacher'); })]];
+  const make = () => void ask(h, '반 만드는 중', () => klass.create(), () => { h.go('teacher'); }), cards: [string, string, typeof CORAL, () => void][] = door ? [['만든 반 열기', '저장해 둔 선생님 링크가 있어요', SKY, () => { paste = true; line.value = ''; line.maxLength = 400; line.readOnly = false; }], ['새로 반 만들기', '별명 명단과 기록을 관리해요', CORAL, make]] : [['반 번호로 들어가기', '선생님이 알려 준 번호 여덟 개!', SKY, () => { typed = ''; h.go('code'); }], ['선생님: 반 만들기', '명단과 기록을 관리해요', CORAL, make]];
   cards.forEach(([name, sub, c, go], i) => {
     const x = land ? pad + i * (w + gap) : pad, y = land ? y0 : y0 + i * (hh + gap), d = tap(x, y, w, hh, () => { sfx.ready(); go(); }, i === 0) ? 5 : 0, cx = x + w / 2, k = min(hh * .5, w * .4), fy = y + d + hh * .6;
     box(x, y + 8, w, hh, 30, c.edge, 6); box(x, y + d, w, hh, 30, c.fill);
     if (i) trophy(cx, fy, k * .95, '#ffd95a'); else for (const [o, s, n] of [[-.75, .85, 1], [.75, .85, 4], [0, 1.05, -1]]) { shade(cx + o * k * .72, fy, k * s); athlete(n < 0 ? look(save.look) : look({ hair: n, col: n, sex: n === 4 ? 1 : 0 }), cx + o * k * .72, fy, k * s, 'cheer', h.clock * 5 + o * 3, 'joy'); }
     const px = clamp(hh * .14, 24, 38); text(name, cx, y + d + hh * .74, px, '#fff', 'center', 5, w - 24); text(sub, cx, y + d + hh * .74 + px, 19, '#fff', 'center', 0, w - 24);
   });
+  if (paste) drawPaste(h);
 }
 export function classDigit(k: string, h: Home) { if (blocked()) return; if (k === 'Backspace') typed = typed.slice(0, -1); else if (/^\d$/.test(k)) push(k, h); }
 function push(d: string, h: Home) { if (typed.length >= 8) return; typed += d; sfx.ding(typed.length * 3); if (typed.length === 8) joinClass(h, typed); }
@@ -167,11 +181,11 @@ function drawSheet(h: Home) {
     button('링크 복사', a.x, a.y + 126, a.w, 58, () => { const ok = () => say(h, '복사했어요. 나만 보는 곳에 붙여 두세요'); line.focus(); line.select(); if (navigator.clipboard) navigator.clipboard.writeText(keyUrl()).then(ok, () => { if (document.execCommand('copy')) ok(); }); else if (document.execCommand('copy')) ok(); }, { px: 23, fill: SUN });
   } else {
     const a = card(480, 316, '더 보기'), hh = min(62, (a.h - 40) / 5), at = (i: number) => a.y + i * (hh + 10); button('선생님 링크 보기', a.x, at(0), a.w, hh, () => { sheet = { kind: 'key' }; }, { px: 20, fill: SUN }); twice('best', '모두의 기록만 지우기', a.x, at(1), a.w, hh, () => void ask(h, '지우는 중', () => klass.wipeAll(), () => { shut(); say(h, '기록을 모두 지웠어요'); }));
-    twice('all', '반을 통째로 지우기 (되돌릴 수 없어요)', a.x, at(2), a.w, hh, () => void ask(h, '지우는 중', () => klass.destroy(), () => { shut(); h.go('title'); })); text('학년이 끝나면 반을 지워 주세요.', a.x + a.w / 2, at(3) + 14, 17, SOFT, 'center', 0, a.w);
+    twice('all', '반을 통째로 지우기 (되돌릴 수 없어요)', a.x, at(2), a.w, hh, () => void ask(h, '지우는 중', () => klass.destroy(), () => { shut(); h.go('title'); })); text('학년이 끝나면 반을 지워 주세요.', a.x + a.w / 2, at(3) + 12, 17, SOFT, 'center', 0, a.w); text('게임 주소 끝에 #teacher를 붙이면 이 화면이 바로 열려요.', a.x + a.w / 2, at(3) + 38, 17, SOFT, 'center', 0, a.w);
   }
 }
 /** 첫 화면 오른쪽 위의 우리 반 버튼. 폭을 돌려준다 */
 export function classPill(h: Home, right: number, y: number) {
-  const s = klass.on ? stars(klass.board)[0] : undefined, k = s && klass.board.kids.find(x => x.id === s.id), word = k ? (klass.kid?.id === k.id ? klass.kid.name : nameOf(k)) : '우리 반', most = view.W > view.H ? 250 : view.W - 190, lead = k && most > 215 ? '베스트 플레이어 ' : '', w = min(most, width(lead + word, 18) + 60), x = right - w, d = tap(x, y, w, 46, () => { sfx.ready(); chosen = null; h.go(klass.on ? 'best' : 'class'); }) ? 2 : 0;
+  const s = klass.on ? stars(klass.board)[0] : undefined, k = s && klass.board.kids.find(x => x.id === s.id), word = k ? (klass.kid?.id === k.id ? klass.kid.name : nameOf(k)) : '우리 반', most = view.W > view.H ? 250 : view.W - 190, lead = k && most > 215 ? '베스트 플레이어 ' : '', w = min(most, width(lead + word, 18) + 60), x = right - w, d = tap(x, y, w, 46, () => { sfx.ready(); chosen = null; door = paste = false; h.go(klass.on ? 'best' : 'class'); }) ? 2 : 0;
   path(x + 2, y + 6, w - 4, 42, 21); g.fillStyle = 'rgba(30,70,130,.17)'; g.fill(); box(x, y + 2 + d, w, 42, 21, '#fff'); trophy(x + 24, y + 37 + d, 28); text(lead, x + 44, y + 24 + d, 18, SOFT, 'left', 0, w - 58); text(word, x + 44 + (lead ? width(lead, 18) : 0), y + 24 + d, 18, k ? '#ff5a4c' : INK, 'left', 0, w - 56 - (lead ? width(lead, 18) : 0));
 }

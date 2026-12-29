@@ -3,8 +3,8 @@ import { RULE, STAGES, TAKE, FriendRunner, LocalRunner, SampledRunner, clamp, li
 import { INK, SHIRTS, type Face, type Look, type Pose } from './athlete.ts';
 import { save, store, myLook, rec } from './save.ts';
 import { sfx, roar, unlock, setOn, pause, music, claps } from './sound.ts';
-import { klass, classLink } from './class.ts';
-import { blocked, classDigit, drawBest, drawClass, drawCode, drawTeacher, drawWho, enroll, fields, joinClass, sweep, typing, veil } from './classroom.ts';
+import { klass, classLink, teacherHash } from './class.ts';
+import { blocked, classDigit, drawBest, drawClass, drawCode, drawTeacher, drawWho, enroll, fields, joinClass, teacherDoor, sweep, typing, veil } from './classroom.ts';
 import { prepare, prepareSome } from './sprite.ts';
 import { cv, g, view, quality, mount, fit, text, width, box, path, athlete, button, tap, clearSpots, click, enter, hold, SUN, PAPER, TRACK, BLUE, FONT } from './screen.ts';
 import { dash, drum, drawTitle, drawSports, drawPick, drawLocker, type Home, type Screen } from './home.ts';
@@ -482,7 +482,7 @@ const wake = () => { unlock(save.sound); hall(); };
 let after: Screen = 'title', first = false, next: Screen = 'title'; // after: 꾸미기를 마치면 돌아갈 곳, next: 누구인지 고른 뒤에 갈 곳
 const FUN = ['번개토끼', '씩씩한곰', '날쌘여우', '웃는고래', '용감한콩', '쌩쌩거북', '통통감자', '반짝별', '와다닭', '빠른만두'];
 const home: Home = {
-  clock: 0, crowd: [], full: document.fullscreenEnabled ? () => void full() : null, friends: () => home.go('friends'),
+  clock: 0, crowd: [], begin: () => begins(), teach: () => teacherDoor(home), full: document.fullscreenEnabled ? () => void full() : null, friends: () => home.go('friends'),
   sports: SPORTS, get room() { return net.inside; }, get sport() { return sportOf(net.inside ? net.game : save.sport); }, choose(id) { if (net.inside) net.setGame(id); else { save.sport = id; store(); } },
   sound() { save.sound = !save.sound; store(); unlock(save.sound); setOn(save.sound); },
   get mode() { return mode; }, get first() { return first; }, then() { const to = next; next = 'title'; return to; },
@@ -494,9 +494,9 @@ const home: Home = {
   },
   go(to) {
     if (klass.ask && (to === 'sports' || to === 'pick' || to === 'friends' || to === 'join' || to === 'locker')) { next = to; to = 'who'; } // 기록이 아이에게 붙도록 누구인지부터 고른다
-    if (to === 'who') first = false; else if (to === 'locker' && klass.making) { first = true; after = home.then(); }
+    if (to === 'who' || to === 'class') first = false; else if (to === 'locker' && klass.making) { first = true; after = home.then(); }
     // 친구를 만나기 전에 별명부터 짓는다
-    if (mode === 'locker') { if (after !== 'title' && !save.nick) { save.nick = nick.value = FUN[Math.random() * FUN.length | 0]; store(); } if (net.inside) net.profile(profile()); }
+    if (mode === 'locker' && to !== 'class') { if (after !== 'title' && !save.nick) { save.nick = nick.value = FUN[Math.random() * FUN.length | 0]; store(); } if (net.inside) net.profile(profile()); }
     if (to === 'locker') { if (!first) after = net.inside ? 'lobby' : 'title'; nick.value = save.nick; } else if ((to === 'friends' || to === 'join') && !save.nick) { after = to; to = 'locker'; }
     wipe = clock; if (to === 'race') play(); else { mode = to; E = null; nick.hidden = true; parts = []; ui.big = ''; hall(); layout(); } }
 };
@@ -540,6 +540,8 @@ net.onRace = called;
 /* 처음 여는 아이는 별명과 캐릭터부터 만든다. 다음부터는 바로 첫 화면이 나온다 */
 const room = invited(), link = classLink(), begins = () => { if (klass.ask) { next = room ? 'join' : 'title'; home.go('who'); } else if (!klass.on && !save.nick) { first = true; after = room ? 'join' : 'title'; home.go('locker'); } else home.go(room ? 'join' : 'title'); };
 if (link) { if (link.key || !room) try { history.replaceState(null, '', location.pathname + location.search); } catch { /* 주소를 못 바꾸는 곳 */ } mode = 'who'; joinClass(home, link.code, link.key, begins, begins); } // 선생님 링크는 주소 칸에 남기지 않는다
+else if (teacherHash()) teacherDoor(home); // 주소는 그대로 두어 즐겨찾기와 새로 고침이 된다
 else { if (klass.on) void klass.open().catch(() => {}); if (room || !save.nick) begins(); }
+addEventListener('hashchange', () => { if (teacherHash() || classLink()?.key) location.reload(); }); // 게임을 켜 둔 채 주소만 고친 선생님
 addEventListener('online', () => { if (klass.on && !klass.live) void klass.open().catch(() => {}); });
 requestAnimationFrame(t => { prev = t; frame(t); });

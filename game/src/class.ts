@@ -29,6 +29,7 @@ export const klass = {
   /** 서버와 이어져 지금 판을 보고 있는지 */
   get live() { return live; }, get code() { return my.code; }, get on() { return my.code !== ''; }, get board() { return my.board ?? NONE; }, /** 한 번이라도 판을 읽었는지 */ get known() { return my.board !== null; },
   get teacher() { return !!my.keys[my.code]; }, get key() { return my.keys[my.code] ?? ''; },
+  /** 이 기기에서 관리하는 반의 번호. 지금 반이 먼저 */ get mine() { return klass.teacher ? my.code : Object.keys(my.keys).pop() ?? ''; },
   get kid(): Kid | null { const k = my.kid; return k ? klass.board.kids.find(x => x.id === k.id && x.at === k.at) ?? null : null; },
   /** 이번에는 손님으로 하는 중 */
   guest: false, /** 처음 온 아이가 별명과 캐릭터를 만드는 중 */ making: false, trouble: null as Trouble | null,
@@ -68,6 +69,9 @@ export const klass = {
   },
   /** 이 기기를 반에서 뺀다. 서버의 반은 그대로다 */
   quit() { turn++; off?.(); off = null; live = false; my.code = ''; my.kid = null; my.board = null; klass.guest = false; klass.trouble = null; use(''); keep(); },
+
+  /** 다른 곳에서 지운 반의 열쇠를 버린다 */
+  forget(code: string) { delete my.keys[code]; if (my.code === code) klass.quit(); else keep(); },
 
   /* ----- 아이 ----- */
   /** 명단에서 자기를 골랐다. 선생님이 별명만 넣어 두었고 아직 캐릭터를 만든 적이 없으면(모습이 세 자리) true */
@@ -126,6 +130,8 @@ function flush() {
 }
 if (my.kid) use(slotOf(my.kid.id, my.kid.at));
 /** 주소로 들어왔을 때: #teacher=번호-열쇠, #class=번호. 방 QR에 반 번호가 붙어 있으면 아직 반이 없는 기기만 들어간다 */
+/** 주소 끝이 #teacher뿐인지. 뒤에 =번호-열쇠가 붙은 선생님 링크와는 다르다 */
+export const teacherHash = () => /^#teacher\/?$/i.test(location.hash);
 export function classLink(): { code: string; key?: string } | null {
   const h = location.hash, t = h.match(/teacher=(\d{8})-([a-z0-9]{20})/), c = h.match(/class=(\d{8})(?!\d)/); if (t) return { code: t[1], key: t[2] }; if (c && !(h.includes('room=') && my.code)) return { code: c[1] }; return null;
 }
