@@ -12,7 +12,7 @@ import { RULE, makePairs, makeTracks, type Sample } from './rules.ts';
 const DB = import.meta.env.PUBLIC_DB || 'https://wadada-olympic-default-rtdb.asia-southeast1.firebasedatabase.app';
 export const MOST = 32; // 한 방에 들어올 수 있는 사람. 8명씩 네 조
 /** offline 인터넷이 끊김, blocked 게임 서버만 막힘, closed 규칙이 아직 안 열림, empty 없는 방, full 꽉 찬 방 */
-export type Trouble = 'offline' | 'blocked' | 'closed' | 'empty' | 'full';
+export type Trouble = 'offline' | 'blocked' | 'closed' | 'empty' | 'full' | 'ended';
 export class NetError extends Error { constructor(readonly kind: Trouble) { super(kind); } }
 export interface Mate extends Looks { id: string; name: string; watch: boolean; at: number; done: number }
 export type Profile = Looks & { name: string };
@@ -45,6 +45,7 @@ let db: Database | null = null, base = Date.now() - performance.now(), offset = 
 export const server = () => db!;
 export { within };
 export const net = {
+  /** 방이 모이는 곳. 반마다(또는 학교마다) 따로다. 방에 들어갈 때만 바뀐다 */ zone: '',
   id: myId(), code: '', online: false, npc: 0, game: 'run', mates: [] as Mate[], race: null as Start | null,
   /** 나간 친구도 경기 중에는 이름과 모습이 남는다 */
   known: new Map<string, Mate>(),
@@ -69,7 +70,7 @@ export const net = {
     for (let i = 0; i < 25; i++) {
       const code = String(1000 + Math.floor(Math.random() * 9000)), old = await read(code, '');
       if (old.child('players').exists()) continue;
-      if (old.exists()) await remove(ref(db!, 'rooms/' + code));
+      if (old.exists()) await remove(ref(db!, `halls/${net.zone}/` + code));
       return enter(code, who);
     }
     throw new NetError('full');
@@ -116,13 +117,13 @@ export const net = {
   /** 새로 고침한 뒤 내가 마지막으로 보낸 자리 */
   async lastOf(track: number, n: number) { const p = parse((await read(net.code, `/pos/${track}/${net.id}`)).val()); return p && p.n === n ? p : null; }
 };
-const at = (path: string) => ref(db!, `rooms/${net.code}/${path}`);
+const at = (path: string) => ref(db!, `halls/${net.zone}/${net.code}/${path}`);
 function parse(v: unknown) {
   const a = String(v ?? '').split(',').map(Number); if (a.length !== 5 || !a.every(isFinite)) return null;
   return { n: a[0], s: { t: Math.max(0, a[1]), x: Math.max(0, Math.min(RULE.dist, a[2])), v: Math.max(0, Math.min(14, a[3])) } as Sample, fin: a[4] === 1 };
 }
 async function read(code: string, path: string) {
-  try { return await within(get(ref(db!, 'rooms/' + code + path)), 9000, 'offline'); }
+  try { return await within(get(ref(db!, `halls/${net.zone}/` + code + path)), 9000, 'offline'); }
   catch (e) { throw e instanceof NetError ? e : new NetError(/permission/i.test(String(e)) ? 'closed' : 'offline'); }
 }
 function reset() { net.code = ''; net.mates = []; net.race = null; net.known.clear(); net.npc = 0; net.game = 'run'; watching = false; finished = 0; }

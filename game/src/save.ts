@@ -24,6 +24,8 @@ export function use(s: string, clean = false) {
   const { sound, sport } = save; if (clean) try { localStorage.removeItem(place(s)); } catch { /* 저장이 막힌 기기 */ }
   slot = s; load(); save.sound = sound; save.sport = sport;
 }
+/** 반 번호가 바뀌었을 때 같은 아이의 옛 칸을 새 칸으로 옮긴다 */
+export function adopt(s: string, tail: string) { try { if (localStorage.getItem(place(s))) return; const old = Object.keys(localStorage).find(k => k.startsWith(place('')) && k.endsWith(tail)); if (old) { localStorage.setItem(place(s), localStorage.getItem(old)!); localStorage.removeItem(old); } } catch { /* 저장이 막힌 기기 */ } }
 load();
 export const rec = (id: string): Record1 => id === 'run' ? save : save.ev[id] ??= { best: { touch: null, key: null }, recent: [], badges: [], stage: 0 };
 export const look = (l: Partial<Looks>): Look => ({ hair: (l.hair ?? 0) % 6, hairC: '#3b2a20', shirt: SHIRTS[(l.col ?? 0) % 6], skin: '#f7cfa5', acc: (l.acc ?? 0) % 7, tall: l.tall ?? 1, build: l.build ?? 1, girl: l.sex === 1, shoe: SHOES[(l.shoe ?? 0) % 6] });

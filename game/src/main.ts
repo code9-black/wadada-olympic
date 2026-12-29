@@ -4,8 +4,8 @@ import { INK, SHIRTS, type Face, type Look, type Pose } from './athlete.ts';
 import { save, store, myLook, rec } from './save.ts';
 import { sfx, roar, unlock, setOn, pause, music, claps } from './sound.ts';
 import { drawDoor, drawTeacher, teacherDoor } from './teacher.ts';
-import { klass, classLink, teacherHash } from './class.ts';
-import { blocked, classDigit, drawBest, drawClass, drawCode, drawWho, enroll, fields, joinClass, sweep, typing, veil } from './classroom.ts';
+import { klass, classLink, teacherHash, ticketIn } from './class.ts';
+import { blocked, classDigit, drawBest, drawCode, drawWho, enroll, fields, joinClass, say as notice, sweep, typing, veil } from './classroom.ts';
 import { prepare, prepareSome } from './sprite.ts';
 import { cv, g, view, quality, mount, fit, text, width, box, path, athlete, button, tap, clearSpots, click, enter, hold, SUN, PAPER, TRACK, BLUE, FONT } from './screen.ts';
 import { dash, drum, drawTitle, drawSports, drawPick, drawLocker, type Home, type Screen } from './home.ts';
@@ -494,6 +494,7 @@ const home: Home = {
     if (klass.making) enroll(home, on); else { klass.dress(); on(); }
   },
   go(to) {
+    if (!klass.on && to !== 'door' && to !== 'code') { if (to === 'join') next = to; to = 'code'; } // 반에 들어온 기기에서만 게임이 열린다
     if (klass.ask && !net.inside && (to === 'sports' || to === 'pick' || to === 'friends' || to === 'join' || to === 'locker')) { next = to; to = 'who'; } // 기록이 아이에게 붙도록 누구인지부터 고른다
     if (to === 'who' || to === 'door') first = false; else if (to === 'locker' && klass.making) { first = true; after = home.then(); }
     // 친구를 만나기 전에 별명부터 짓는다
@@ -519,7 +520,7 @@ function frame(now: number) {
   g.setTransform(view.D, 0, 0, view.D, 0, 0); clearSpots();
   home.clock = clock; home.crowd = tile;
   const frozen = halt !== null && live() && still?.width === cv.width && still.height === cv.height; if (halt === null) still = null;
-  if (frozen) { g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(still!, 0, 0); g.setTransform(view.D, 0, 0, view.D, 0, 0); } else if (mode === 'title') drawTitle(home); else if (mode === 'sports') drawSports(home); else if (mode === 'event') E!.draw({ SH, PAD, crowd: tile }); else if (mode === 'pick') drawPick(home); else if (mode === 'friends') drawFriends(home); else if (mode === 'join') drawJoin(home); else if (mode === 'lobby') drawLobby(home); else if (mode === 'race') drawRace(); else if (mode === 'result') drawResult(); else if (mode === 'class') drawClass(home); else if (mode === 'code') drawCode(home); else if (mode === 'who') drawWho(home); else if (mode === 'best') drawBest(home); else if (mode === 'door') drawDoor(home); else if (mode === 'teacher') drawTeacher(home);
+  if (frozen) { g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(still!, 0, 0); g.setTransform(view.D, 0, 0, view.D, 0, 0); } else if (mode === 'title') drawTitle(home); else if (mode === 'sports') drawSports(home); else if (mode === 'event') E!.draw({ SH, PAD, crowd: tile }); else if (mode === 'pick') drawPick(home); else if (mode === 'friends') drawFriends(home); else if (mode === 'join') drawJoin(home); else if (mode === 'lobby') drawLobby(home); else if (mode === 'race') drawRace(); else if (mode === 'result') drawResult(); else if (mode === 'code') drawCode(home); else if (mode === 'who') drawWho(home); else if (mode === 'best') drawBest(home); else if (mode === 'door') drawDoor(home); else if (mode === 'teacher') drawTeacher(home);
   else { const s = drawLocker(home); nick.hidden = !s.h || blocked(); Object.assign(nick.style, { left: s.x * view.Z + 'px', top: s.y * view.Z + 'px', width: s.w + 'px', transform: `scale(${view.Z})`, transformOrigin: '0 0' }); }
   if (!frozen) for (const p of parts) if (p.kind === 'paper') { g.save(); g.translate(p.x, p.y); g.rotate(p.r); g.fillStyle = p.c; g.fillRect(-6, -4, 12, 8); g.restore(); }
   drawStop();
@@ -539,10 +540,14 @@ document.addEventListener('visibilitychange', () => { pause(document.hidden); if
 nick.hidden = true; layout(); wide = innerWidth;
 net.onRace = called;
 /* 처음 여는 아이는 별명과 캐릭터부터 만든다. 다음부터는 바로 첫 화면이 나온다 */
-const room = invited(), link = classLink(), begins = () => { if (klass.ask) { next = room ? 'join' : 'title'; home.go('who'); } else if (!klass.on && !save.nick) { first = true; after = room ? 'join' : 'title'; home.go('locker'); } else home.go(room ? 'join' : 'title'); };
+/* 반이 없어졌거나 번호가 바뀌면, 하던 경기는 마치고 반 번호 화면으로 간다 */
+klass.onGone = () => { notice(home, '반 번호가 바뀌었어요. 새 QR을 찍어 주세요'); if (mode !== 'race' && mode !== 'event' && mode !== 'result' && mode !== 'door') { net.leave(); home.go('code'); } };
+const reopen = () => { if (klass.on) klass.open().catch(e => { if (e?.kind === 'empty') { klass.quit(); klass.onGone(); } }); };
+const room = invited(), link = classLink(), ticket = location.hash.includes('=') ? ticketIn(location.hash) : null, begins = () => { if (klass.ask) { next = room ? 'join' : 'title'; home.go('who'); } else home.go(room ? 'join' : 'title'); };
 if (link) { if (link.key || !room) try { history.replaceState(null, '', location.pathname + location.search); } catch { /* 주소를 못 바꾸는 곳 */ } mode = 'who'; joinClass(home, link.code, link.key, begins, begins); } // 선생님 링크는 주소 칸에 남기지 않는다
+else if (ticket) { try { history.replaceState(null, '', location.pathname + location.search + '#teacher'); } catch { /* 주소를 못 바꾸는 곳 */ } teacherDoor(home, ticket); }
 else if (teacherHash()) teacherDoor(home); // 주소는 그대로 두어 즐겨찾기와 새로 고침이 된다
-else { if (klass.on) void klass.open().catch(() => {}); if (room || !save.nick) begins(); }
-addEventListener('hashchange', () => { if (teacherHash() || classLink()?.key) location.reload(); }); // 게임을 켜 둔 채 주소만 고친 선생님
-addEventListener('online', () => { if (klass.on && !klass.live) void klass.open().catch(() => {}); });
+else { reopen(); if (room || !klass.on || !save.nick) begins(); }
+addEventListener('hashchange', () => { if (teacherHash() || classLink() || location.hash.includes('=') && ticketIn(location.hash)) location.reload(); }); // 게임을 켜 둔 채 주소만 고친 선생님
+addEventListener('online', () => { if (klass.on && !klass.live) reopen(); });
 requestAnimationFrame(t => { prev = t; frame(t); });

@@ -5,7 +5,10 @@ export type GateMode = 'ask' | 'shut';
 export interface Board {
   kids: Kid[]; best: Record<string, Best[]>; /** 새 친구 받기. 없으면 누구나 바로, ask는 선생님이 허락하면, shut은 받지 않음. at은 문을 닫은 때 */ gate?: { m: GateMode; at: number } | null;
   /** 선생님이 막아 둔 아이 */ bar?: string[]; /** 지금 들어와 있는 아이 */ on?: string[];
+  /** 선생님이 붙인 반 이름 */ name?: string; /** 함께 묶인 우리 학교. 초대한 선생님과 초대받은 선생님의 반이 같다 */ school?: string; /** 우리 학교의 다른 반과도 함께하기를 하는지. 아니면 우리 반끼리만 */ wide?: boolean;
 }
+/** 함께하기 방이 모이는 곳. 다른 곳의 방은 서로 보이지도 들어가지지도 않는다 */
+export const zoneOf = (code: string, b: Board) => b.wide && b.school ? b.school : code;
 /** 들어와도 되는지. 문을 닫기 전부터 있던 아이와 선생님이 허락한 아이는 그대로 들어온다. 같은 규칙을 데이터베이스도 지킨다 */
 export const standing = (b: Board, k: Kid): 'in' | 'wait' | 'bar' => b.bar?.includes(k.id) ? 'bar' : !k.ok && b.gate && k.at > b.gate.at ? 'wait' : 'in';
 interface Rule { low?: boolean; text: (v: number) => string }

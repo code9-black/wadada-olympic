@@ -6,14 +6,14 @@ import { look, save } from './save.ts';
 import { sfx } from './sound.ts';
 import { g, view, text, width, box, path, athlete, button, tap, SUN, TRACK, BLUE } from './screen.ts';
 import { CORAL, drum, pill, qr, roomSky, round, shade, type Home } from './home.ts';
-import { klass } from './class.ts';
+import { klass, ticketIn, type Ticket } from './class.ts';
 import { RULES, ranks, readNames, standing, stars, type GateMode, type Kid } from './class-rules.ts';
 import { ask, blocked, classUrl, face, failed, grid, joinClass, keyUrl, lay, line, medals, nice, pager, say, sheetOf, trophy } from './classroom.ts';
 
 const { min, max } = Math, SOFT = '#7084b0', GREEN = '#1fae74', AMBER = '#e88a0c', RED = '#d8402f', NAVY = '#24376b';
 const TONES: [string, string][] = [['#cfe9ff', '#8fc8ff'], ['#ffe2c9', '#ffb98a'], ['#d9f5dc', '#93dca3'], ['#ffdbe8', '#ffa5c6'], ['#e6defe', '#b9a4fb'], ['#fff0bd', '#ffd45e']]; // 아이마다 다른 바탕색
-type Sheet = { kind: 'kid'; id: string } | { kind: 'add' | 'key' | 'more' | 'gate' } | null;
-let sheet: Sheet = null, sure = '', filter = 0, paste = false; // sure: 한 번 더 눌러야 지워지는 버튼
+type Sheet = { kind: 'kid'; id: string } | { kind: 'add' | 'key' | 'more' | 'gate' | 'qr' | 'invite' } | null;
+let sheet: Sheet = null, sure = '', filter = 0, paste = false, poster: HTMLCanvasElement | null = null, posterOf = ''; // sure: 한 번 더 눌러야 지워지는 버튼
 const shut = () => { sheet = null; sure = ''; };
 
 /* ----- 작은 그림들 ----- */
@@ -29,10 +29,12 @@ function chip(s: string, x: number, y: number, px: number, col: string, back: st
 
 /* ----- 들어오는 문: 주소 끝의 #teacher나 '선생님이에요' 버튼 ----- */
 /** 이 기기에서 만든 반이 있으면 학생 관리로, 없으면 반 만들기로. 별명과 캐릭터는 묻지 않는다 */
-export function teacherDoor(h: Home) {
-  paste = false; shut(); const code = klass.mine; h.go('door'); if (!code) return;
+export function teacherDoor(h: Home, t?: Ticket | null) {
+  paste = false; shut(); h.go('door'); if (t) { void ask(h, t.kind === 'boss' ? '대표 선생님으로 여는 중' : '초대 확인하는 중', () => klass.accept(t), () => { say(h, t.kind === 'boss' ? '이제 다른 선생님을 초대할 수 있어요' : '초대를 받았어요. 반을 만들어 보세요'); teacherDoor(h); }); return; }
+  const code = klass.mine; if (!code) return;
   void ask(h, '학생 관리 여는 중', () => klass.join(code), () => h.go('teacher'), () => { const why = failed(); if (why === 'empty') klass.forget(code); else { if (klass.teacher) h.go('teacher'); say(h, '인터넷을 확인해 주세요'); } });
 }
+const enterCode = () => { paste = true; line.value = ''; line.maxLength = 400; line.readOnly = false; };
 export function drawDoor(h: Home) {
   const { W, H, l, r, t, b } = view, land = W > H, ck = h.clock; roomSky();
   const m = land ? clamp(W * .03, 14, 40) : 14, y0 = t + m, hh = land ? min(H - t - b - m * 2, 620) : H * .46, oy = land ? max(y0, (H - hh) / 2) : y0, pw = land ? (W - l - r - m * 2) * .52 : W - m * 2, x = l + m; deep(x, oy, pw, hh, 34);
@@ -42,10 +44,10 @@ export function drawDoor(h: Home) {
   g.restore(); round('back', x + 14, oy + 12, () => { paste = false; h.begin(); });
   const gx = land ? x + pw + m * .8 : x, gw = land ? W - r - m - gx : pw, gy = land ? oy : oy + hh + 18, gh = land ? hh : H - b - 16 - gy, a = gh * .6, f = clamp(gh * .07, 23, 36);
   const card = (y: number, ch: number, main: boolean, name: string, sub: string, kind: 'kids' | 'ok', go: () => void) => { const d = tap(gx, y, gw, ch, () => { sfx.ready(); go(); }, main) ? 4 : 0; box(gx, y + 7, gw, ch, 32, main ? CORAL.edge : 'rgba(30,70,130,.18)'); box(gx, y + d, gw, ch, 32, main ? CORAL.fill : '#fff'); const R = clamp(ch * .13, 17, 30), low = ch < 170; mark(kind, low ? gx + gw - 24 - R * 1.2 : gx + 28 + R, low ? y + d + ch / 2 : y + d + 24 + R, R * (low ? 1.2 : 1), main ? '#fff' : BLUE, main ? '#ff5a4c' : '#fff'); const by = low ? y + d + ch / 2 + f * .62 : y + d + ch - 26; text(name, gx + 28, by - f * 1.35, f, main ? '#fff' : INK, 'left', 0, gw - (low ? 100 : 56)); text(sub, gx + 28, by, f * .56, main ? '#ffe4df' : SOFT, 'left', 0, gw - (low ? 100 : 56)); };
-  card(gy, a, true, '새로 반 만들기', '누르면 바로 반 번호가 나와요', 'kids', () => void ask(h, '반 만드는 중', () => klass.create(), () => { filter = 0; h.go('teacher'); }));
-  card(gy + a + 18, gh - a - 22, false, '만든 반 열기', '저장해 둔 선생님 링크가 있어요', 'ok', () => { paste = true; line.value = ''; line.maxLength = 400; line.readOnly = false; });
-  if (paste) { const c = card_(540, 262, '만든 반 열기', () => { paste = false; }); text('반을 만들 때 복사해 둔 선생님 링크를 붙여 넣으세요', c.x, c.y + 8, 18, SOFT, 'left', 0, c.w); if (!blocked()) lay(line, c.x, c.y + 32, c.w, 50);
-    const q = line.value.match(/(\d{8})-([a-z0-9]{20})(?![a-z0-9])/); button(q || !line.value ? '학생 관리 열기' : '선생님 링크가 아니에요', c.x, c.y + 98, c.w, 60, () => { if (q) { paste = false; line.blur(); joinClass(h, q[1], q[2], undefined, () => {}); } }, { px: 23, off: !q, fill: TRACK, col: '#fff' }); }
+  const may = klass.mayMake; card(gy, a, true, may ? '내 반 만들기' : '초대받아 반 만들기', may ? '내 반 번호와 QR이 바로 나와요' : '선생님 초대 번호가 있어야 해요', 'kids', () => !may ? enterCode() : void ask(h, '반 만드는 중', () => klass.create(), () => { filter = 0; h.go('teacher'); }));
+  card(gy + a + 18, gh - a - 22, false, '만든 반 열기', '저장해 둔 선생님 열쇠가 있어요', 'ok', () => enterCode());
+  if (paste) { const c = card_(540, 262, '초대 번호나 선생님 열쇠', () => { paste = false; }); text('받은 초대 번호나 저장해 둔 선생님 열쇠 링크를 넣으세요', c.x, c.y + 8, 18, SOFT, 'left', 0, c.w); if (!blocked()) lay(line, c.x, c.y + 32, c.w, 50);
+    const q = line.value.match(/(\d{8})-([a-z0-9]{20})(?![a-z0-9])/); const tk = q ? null : ticketIn(line.value); button(tk ? '초대 받기' : q || !line.value ? '열기' : '번호를 다시 봐 주세요', c.x, c.y + 98, c.w, 60, () => { if (tk) { paste = false; line.blur(); teacherDoor(h, tk); } else if (q) { paste = false; line.blur(); joinClass(h, q[1], q[2], undefined, () => {}); } }, { px: 23, off: !q && !tk, fill: TRACK, col: '#fff' }); }
 }
 
 /* ----- 학생 관리 ----- */
@@ -57,13 +59,17 @@ function gates(h: Home, x: number, y: number, w: number, step: number, dark: boo
     g.beginPath(); g.arc(x + 20, yy + d + hh / 2, 8, 0, 7); g.lineWidth = 2.4; g.strokeStyle = on ? INK : dark ? '#9fb4e6' : '#a9bbdd'; g.stroke(); if (on) { g.beginPath(); g.arc(x + 20, yy + d + hh / 2, 4, 0, 7); g.fillStyle = INK; g.fill(); }
     text(name, x + 38, yy + d + hh * (two ? .35 : .52), 17, col, 'left', 0, w - 46); if (two) text(sub, x + 38, yy + d + hh * .72, 13, on ? '#6b5a1f' : dark ? '#b9cbf5' : SOFT, 'left', 0, w - 46); });
 }
+/* 함께하기를 누구와 하는지 */
+function scope(h: Home, x: number, y: number, w: number, hh: number, dark: boolean) {
+  const B = klass.board, half = (w - 6) / 2; ([[false, '우리 반만'], [true, '우리 학교']] as [boolean, string][]).forEach(([v, name], i) => { const on = !!B.wide === v, x0 = x + i * (half + 6), d = tap(x0, y, half, hh, () => { if (on) return; sfx.tick(true); if (v && !B.school) { say(h, '학교로 묶으려면 초대 링크를 먼저 열어 주세요'); return; } void ask(h, '바꾸는 중', () => klass.widen(v), () => say(h, v ? '초대로 묶인 다른 반과도 함께해요' : '함께하기는 우리 반끼리만 해요')); }) ? 2 : 0; box(x0, y + d, half, hh, 14, on ? SUN : dark ? 'rgba(255,255,255,.12)' : '#eaf3fd'); text(name, x0 + half / 2, y + d + hh / 2 + 1, 16, on || !dark ? INK : '#fff', 'center', 0, half - 10); });
+}
 /* 왼쪽(세로 화면은 위쪽)의 남색 판: 반 번호, QR, 새 친구 받기 */
 function board(h: Home, x: number, y: number, w: number, hh: number, land: boolean) {
-  deep(x, y, w, hh, 28); const code = nice(klass.code), pic = qr(classUrl()), QR = (a: number, b: number, q: number) => { box(a, b, q, q, 16, '#fff'); g.imageSmoothingEnabled = false; g.drawImage(pic, a + 5, b + 5, q - 10, q - 10); g.imageSmoothingEnabled = true; };
+  deep(x, y, w, hh, 28); const code = nice(klass.code), pic = qr(classUrl()), QR = (a: number, b: number, q: number) => { tap(a, b, q, q, openQR); box(a, b, q, q, 16, '#fff'); g.imageSmoothingEnabled = false; g.drawImage(pic, a + 5, b + 5, q - 10, q - 10); g.imageSmoothingEnabled = true; };
   if (!land) { const q = hh - 28; QR(x + w - q - 14, y + 14, q); const lw = w - q - 44; text('우리 반 번호', x + 18, y + 26, 15, '#b9cbf5', 'left', 0, lw); text(code, x + 18, y + 58, 34, SUN, 'left', 0, lw); button('새 친구: ' + nowGate()[1], x + 16, y + hh - 58, lw, 44, () => { sheet = { kind: 'gate' }; }, { px: 16, fill: '#fff' }); return; }
-  const cx = x + w / 2, big = hh > 520, foot = big ? 206 : 58, q = min(w - 44, hh - foot - (big ? 156 : 122)); text('우리 반 번호', cx, y + (big ? 34 : 22), big ? 17 : 14, '#b9cbf5', 'center'); text(code, cx, y + (big ? 72 : 52), big ? 42 : 34, SUN, 'center', 0, w - 24); QR(cx - q / 2, y + (big ? 102 : 76), q);
-  text('패드마다 한 번만 찍으면 돼요', cx, y + (big ? 102 : 76) + q + (big ? 24 : 18), big ? 15 : 13, '#dbe6ff', 'center', 0, w - 20);
-  if (big) { text('새 친구 받기', x + 20, y + hh - 192, 17, '#fff'); gates(h, x + 14, y + hh - 172, w - 28, 54, true); } else button('새 친구: ' + nowGate()[1], x + 12, y + hh - 56, w - 24, 44, () => { sheet = { kind: 'gate' }; }, { px: 15, fill: '#fff' });
+  const cx = x + w / 2, big = hh > 520, foot = big ? 278 : 58, q = min(w - 44, hh - foot - (big ? 156 : 122)); text('우리 반 번호', cx, y + (big ? 34 : 22), big ? 17 : 14, '#b9cbf5', 'center'); text(code, cx, y + (big ? 72 : 52), big ? 42 : 34, SUN, 'center', 0, w - 24); QR(cx - q / 2, y + (big ? 102 : 76), q);
+  if (big) button('크게 띄우기, 인쇄', x + 14, y + 102 + q + 10, w - 28, 38, openQR, { px: 16, fill: '#fff' }); else text('눌러서 크게 띄우기', cx, y + 76 + q + 18, 13, '#dbe6ff', 'center', 0, w - 20);
+  if (big) { text('새 친구 받기', x + 20, y + hh - 264, 16, '#fff'); gates(h, x + 14, y + hh - 248, w - 28, 52, true); text('함께하기', x + 20, y + hh - 76, 16, '#fff'); scope(h, x + 14, y + hh - 60, w - 28, 44, true); } else button('새 친구: ' + nowGate()[1], x + 12, y + hh - 56, w - 24, 44, () => { sheet = { kind: 'gate' }; }, { px: 15, fill: '#fff' });
 }
 export function drawTeacher(h: Home) {
   const { W, H, l, r, t, b } = view, land = W > H, B = klass.board, big = land && H > 540, on = new Set(B.on ?? []), st = new Map(B.kids.map(k => [k.id, standing(B, k)])), need = B.kids.filter(k => !k.ok && st.get(k.id) !== 'bar'), wait = need.filter(k => st.get(k.id) === 'wait'), bars = B.kids.filter(k => st.get(k.id) === 'bar'); roomSky();
@@ -99,10 +105,33 @@ export function drawTeacher(h: Home) {
   if (sheet) drawSheet(h);
 }
 
+/* ----- 아이들용 QR: 크게 띄우고 인쇄하고 새로 만든다 ----- */
+const openQR = () => { sheet = { kind: 'qr' }; sure = ''; line.value = klass.board.name ?? ''; line.maxLength = 10; line.readOnly = false; };
+/* 종이 한 장(A4 세로)에 담을 그림 */
+function paper(): HTMLCanvasElement {
+  const url = classUrl(), name = klass.board.name ?? '', key = url + name; if (poster && posterOf === key) return poster; const c = document.createElement('canvas'), p = c.getContext('2d')!, w = c.width = 1240, q = 860; c.height = 1754; p.fillStyle = '#fff'; p.fillRect(0, 0, w, 1754); p.fillStyle = '#4a86ff'; p.fillRect(0, 0, w, 300); p.textAlign = 'center'; p.textBaseline = 'middle';
+  const put = (s: string, y: number, px: number, col: string) => { p.font = `${px}px JuaLite,Jua,"Malgun Gothic",sans-serif`; p.fillStyle = col; p.fillText(s, w / 2, y, w - 120); }; put(name || '와다다 올림픽', 125, 120, '#fff'); put(name ? '와다다 올림픽' : '우리 반 QR', 235, 54, '#dbe6ff');
+  p.imageSmoothingEnabled = false; p.drawImage(qr(url), (w - q) / 2, 350, q, q); put('카메라로 QR을 찍으면 우리 반으로 들어가요', 1270, 52, INK); put('반 번호', 1390, 50, '#7084b0'); put(nice(klass.code), 1500, 150, '#ff5a4c'); put(url.split('#')[0].replace(/^https?:\/\//, ''), 1660, 40, '#7084b0'); poster = c; posterOf = key; return c;
+}
+/* 인쇄하는 동안만 게임을 가리고 종이 그림을 보인다 */
+function print_() {
+  const img = new Image(), hid = [...document.body.children].filter(e => e instanceof HTMLElement && !e.hidden) as HTMLElement[], back = () => { img.remove(); hid.forEach(e => { e.style.visibility = ''; }); removeEventListener('afterprint', back); }; Object.assign(img.style, { position: 'absolute', left: '0', top: '0', width: '100%', height: '100%', objectFit: 'contain', background: '#fff' });
+  img.onload = () => { hid.forEach(e => { e.style.visibility = 'hidden'; }); document.body.append(img); addEventListener('afterprint', back); try { window.print(); } catch { back(); } }; img.src = paper().toDataURL('image/png');
+}
+function drawQR(h: Home) {
+  const { W, H, t, b } = view, land = W > H, m = 14; g.fillStyle = '#cfe6ff'; g.fillRect(0, 0, W, H); tap(0, 0, W, H, () => {}); const q = land ? min(H - t - b - m * 2, W * .52) : min(W - m * 2, H * .5), qx = land ? m : (W - q) / 2, qy = t + m; box(qx, qy, q, q, 30, '#fff', 6); g.imageSmoothingEnabled = false; g.drawImage(qr(classUrl()), qx + 8, qy + 8, q - 16, q - 16); g.imageSmoothingEnabled = true;
+  const x = land ? qx + q + 26 : 18, w = W - x - (land ? 22 : 18), y0 = land ? t + m : qy + q + 12, hh = H - b - m - y0, s = min(1, hh / 400), name = line.value.trim().slice(0, 10), had = klass.board.name ?? ''; button('닫기', W - 92, t + m, 74, 44, shut, { px: 18, fill: '#fff' });
+  text('아이들이 찍는 QR', x, y0 + 22 * s, 24 * s, INK, 'left', 0, w - 90); text('반 번호', x, y0 + 66 * s, 17 * s, SOFT); text(nice(klass.code), x, y0 + 110 * s, min(66 * s, w / 5.2), '#ff5a4c', 'left', 0, w);
+  if (!blocked()) lay(line, x, y0 + 152 * s, w - 104, 46 * s); if (!line.value) text('반 이름을 적어요', x + (w - 104) / 2, y0 + 212 * s, 14 * s, SOFT, 'center'); button('이름 저장', x + w - 96, y0 + 152 * s, 96, 46 * s, () => void ask(h, '저장하는 중', () => klass.title(name), () => say(h, '저장했어요')), { px: 17 * s, fill: SUN, off: name === had });
+  const bh = 58 * s; pill('인쇄하기', x, y0 + 226 * s, w, bh, print_, { ...CORAL, px: 24 * s }); const on = sure === 'qr'; button(on ? '정말 바꿀까요? 한 번 더 눌러요' : 'QR 새로 만들기', x, y0 + 300 * s, w, bh * .86, () => { if (!on) { sure = 'qr'; sfx.tick(false); return; } sure = ''; void ask(h, '새 QR 만드는 중', () => klass.renew(), () => { line.value = klass.board.name ?? ''; say(h, '새 QR이에요. 옛 QR은 이제 안 돼요'); }); }, { px: 19 * s, fill: on ? TRACK : '#ffe3de', col: on ? '#fff' : RED });
+  text(on ? '아이들 패드마다 새 QR을 한 번씩 찍어야 해요. 선생님 열쇠도 다시 복사하세요.' : '새로 만들면 옛 QR과 옛 번호는 못 써요. 별명과 기록은 그대로예요.', x, y0 + 374 * s, 15 * s, on ? RED : SOFT, 'left', 0, w);
+}
+
 /* ----- 위에 뜨는 창 ----- */
 function card_(w: number, hh: number, title: string, close: () => void) { const { W, H } = view; g.fillStyle = 'rgba(22,42,92,.6)'; g.fillRect(0, 0, W, H); tap(0, 0, W, H, () => {}); w = min(w, W - 20); hh = min(hh, H - 14); const x = (W - w) / 2, y = max(7, (H - hh) / 2 - (H > 560 ? H * .03 : 0)); box(x, y, w, hh, 28, '#fff', 7); text(title, x + 24, y + 35, 25, INK, 'left', 0, w - 120); button('닫기', x + w - 88, y + 13, 72, 42, close, { px: 18 }); return { x: x + 22, y: y + 68, w: w - 44, h: hh - 86 }; }
+function copy(h: Home, s: string, word: string) { const ok = () => say(h, word), old = () => { if (document.execCommand('copy')) ok(); }; line.focus(); line.select(); if (navigator.clipboard) navigator.clipboard.writeText(s).then(ok, old); else old(); }
 function drawSheet(h: Home) {
-  const { W, H } = view, s = sheet!, show = !blocked(), B = klass.board, tall = H > W;
+  if (sheet!.kind === 'qr') { drawQR(h); return; } const { W, H } = view, s = sheet!, show = !blocked(), B = klass.board, tall = H > W;
   const twice = (id: string, label: string, x: number, y: number, w: number, hh: number, go: () => void) => { const on = sure === id; button(on ? '정말 지울까요?' : label, x, y, w, hh, () => { if (on) { sure = ''; go(); } else { sure = id; sfx.tick(false); } }, { px: 17, fill: on ? TRACK : '#ffe3de', col: on ? '#fff' : RED }); };
   if (s.kind === 'kid') {
     const k = B.kids.find(x => x.id === s.id); if (!k) { shut(); return; } const st = standing(B, k), here = B.on?.includes(k.id), a = card_(720, tall ? 640 : 500, st === 'wait' ? '허락을 기다리는 친구' : k.ok ? '학생' : '새 별명을 확인해 주세요', shut), lw = tall ? a.w : min(230, a.w * .36), ah = tall ? 130 : max(70, a.h - 166);
@@ -118,12 +147,15 @@ function drawSheet(h: Home) {
     const px = side ? a.x + iw + 16 : a.x, py = side ? a.y + 26 : a.y + 26 + ih + 10, pw = side ? a.w - iw - 16 : a.w, ph = a.y + bh - 8 - py; box(px, py, pw, ph, 18, '#eef5ff'); if (!n.length) text('넣은 별명이 여기에 보여요', px + pw / 2, py + ph / 2, 17, '#93a5c9', 'center', 0, pw - 20);
     let cx = px + 12, cy = py + 24, left = n.length; for (const w of n) { const cw = min(pw - 24, width(w, 17) + 24); if (cx + cw > px + pw - 10) { cx = px + 12; cy += 38; } if (cy > py + ph - 34 && left > 1 || cy > py + ph - 14) break; box(cx, cy - 15, cw, 31, 15, '#fff', 2); text(w, cx + cw / 2, cy + 1, 17, INK, 'center', 0, cw - 12); cx += cw + 7; left--; } if (left && n.length) text(`그리고 ${left}명 더`, px + 14, py + ph - 15, 15, SOFT);
     button(n.length > free ? `${free}명까지 더 넣을 수 있어요` : n.length ? `${n.length}명 넣기` : '별명을 적어 주세요', a.x, a.y + a.h - 56, a.w, 56, () => void ask(h, '넣는 중', () => klass.add(n), () => { shut(); say(h, `${n.length}명을 넣었어요`); }), { px: 23, off: !n.length || n.length > free, fill: TRACK, col: '#fff' });
-  } else if (s.kind === 'gate') { const a = card_(440, 320, '새 친구 받기', shut); gates(h, a.x, a.y, a.w, min(70, a.h / 3), false); }
+  } else if (s.kind === 'gate') { const a = card_(440, 400, '새 친구 받기', shut), st = min(66, (a.h - 72) / 3); gates(h, a.x, a.y, a.w, st, false); text('함께하기', a.x + 2, a.y + st * 3 + 12, 16, SOFT); scope(h, a.x, a.y + st * 3 + 26, a.w, 44, false); }
   else if (s.kind === 'key') {
-    const a = card_(580, 300, '선생님 링크', shut); line.maxLength = 400; line.readOnly = true; if (line.value !== keyUrl()) line.value = keyUrl(); text('다른 컴퓨터에서 이 링크를 열면 학생 관리를 할 수 있어요.', a.x, a.y + 8, 18, INK, 'left', 0, a.w); text('아이들에게는 보여 주지 마세요. 잃어버리면 되찾을 수 없어요.', a.x, a.y + 38, 18, RED, 'left', 0, a.w); if (show) lay(line, a.x, a.y + 64, a.w, 46);
-    button('링크 복사', a.x, a.y + 126, a.w, 58, () => { const ok = () => say(h, '복사했어요. 나만 보는 곳에 붙여 두세요'); line.focus(); line.select(); if (navigator.clipboard) navigator.clipboard.writeText(keyUrl()).then(ok, () => { if (document.execCommand('copy')) ok(); }); else if (document.execCommand('copy')) ok(); }, { px: 23, fill: SUN });
+    const a = card_(580, 300, '선생님 열쇠 (나만 보기)', shut); line.maxLength = 400; line.readOnly = true; if (line.value !== keyUrl()) line.value = keyUrl(); text('다른 컴퓨터에서 이 링크를 열면 학생 관리를 할 수 있어요.', a.x, a.y + 8, 18, INK, 'left', 0, a.w); text('아이들에게는 보여 주지 마세요. 잃어버리면 되찾을 수 없어요.', a.x, a.y + 38, 18, RED, 'left', 0, a.w); if (show) lay(line, a.x, a.y + 64, a.w, 46);
+    button('열쇠 링크 복사', a.x, a.y + 126, a.w, 58, () => copy(h, keyUrl(), '복사했어요. 나만 보는 곳에 붙여 두세요'), { px: 23, fill: SUN });
+  } else if (s.kind === 'invite') {
+    const a = card_(580, 372, '다른 선생님 초대', shut), url = keyUrl().split('#')[0] + '#invite=' + klass.invite; line.maxLength = 400; line.readOnly = true; if (line.value !== url) line.value = url; text('이 링크를 받은 선생님은 자기 반과 자기 QR을 만들 수 있어요.', a.x, a.y + 8, 17, INK, 'left', 0, a.w); text('아이들에게는 보여 주지 마세요. 초대 번호: ' + klass.invite, a.x, a.y + 36, 17, RED, 'left', 0, a.w); if (show) lay(line, a.x, a.y + 60, a.w, 46);
+    button('초대 링크 복사', a.x, a.y + 118, a.w, 54, () => copy(h, url, '복사했어요. 선생님께만 보내 주세요'), { px: 22, fill: SUN }); const on = sure === 'inv'; button(on ? '정말 바꿀까요?' : '초대 번호 새로 만들기', a.x, a.y + 182, a.w, 44, () => { if (!on) { sure = 'inv'; return; } sure = ''; void ask(h, '바꾸는 중', () => klass.newInvite(), () => say(h, '옛 초대 번호로는 이제 반을 못 만들어요')); }, { px: 18, fill: on ? TRACK : '#ffe3de', col: on ? '#fff' : RED }); text('이미 만든 반은 그대로 남아요', a.x + a.w / 2, a.y + 250, 15, SOFT, 'center');
   } else {
-    const a = card_(500, 366, '더 보기', shut), hh = min(54, (a.h - 48) / 4 - 8), at = (i: number) => a.y + i * (hh + 8); button('선생님 링크 보기', a.x, at(0), a.w, hh, () => { sheet = { kind: 'key' }; }, { px: 20, fill: SUN }); button('베스트 플레이어 보기', a.x, at(1), a.w, hh, () => { shut(); h.go('best'); }, { px: 20 }); twice('best', '모두의 기록만 지우기', a.x, at(2), a.w, hh, () => void ask(h, '지우는 중', () => klass.wipeAll(), () => { shut(); say(h, '기록을 모두 지웠어요'); }));
+    const a = card_(500, klass.boss ? 420 : 366, '더 보기', shut), rows = klass.boss ? 5 : 4, hh = min(54, (a.h - 48) / rows - 8), at = (i: number) => a.y + i * (hh + 8); if (klass.boss) button('다른 선생님 초대하기', a.x, at(4), a.w, hh, () => { if (klass.invite) sheet = { kind: 'invite' }; else void ask(h, '초대 번호 만드는 중', () => klass.newInvite(), () => { sheet = { kind: 'invite' }; }); }, { px: 20, fill: '#dbe8ff' }); button('선생님 열쇠 보기 (나만 보기)', a.x, at(0), a.w, hh, () => { sheet = { kind: 'key' }; }, { px: 20, fill: SUN }); button('베스트 플레이어 보기', a.x, at(1), a.w, hh, () => { shut(); h.go('best'); }, { px: 20 }); twice('best', '모두의 기록만 지우기', a.x, at(2), a.w, hh, () => void ask(h, '지우는 중', () => klass.wipeAll(), () => { shut(); say(h, '기록을 모두 지웠어요'); }));
     twice('all', '반을 통째로 지우기 (되돌릴 수 없어요)', a.x, at(3), a.w, hh, () => void ask(h, '지우는 중', () => klass.destroy(), () => { shut(); h.go('title'); })); text('학년이 끝나면 반을 지워 주세요.', a.x + a.w / 2, a.y + a.h - 28, 15, SOFT, 'center', 0, a.w); text('게임 주소 끝에 #teacher를 붙이면 이 화면이 바로 열려요.', a.x + a.w / 2, a.y + a.h - 6, 15, SOFT, 'center', 0, a.w);
   }
 }

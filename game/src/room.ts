@@ -25,7 +25,7 @@ const invite = () => location.href.split('#')[0].replace(/index\.html$/, '') + '
 export function goInvited(h: Home) { if (typed.length === 4) void enter(h, typed); }
 async function enter(h: Home, code: string | null) {
   if (busy) return; retry = () => void enter(h, code); trouble = null; busy = code ? '친구들 찾는 중' : '방 만드는 중';
-  try { await net.connect(); if (code) await net.join(code, profile()); else await net.create(profile()); mark(net.code); typed = ''; h.go('lobby'); }
+  try { await net.connect(); if (!klass.on) throw new NetError('closed'); net.zone = klass.zone; if (code) await net.join(code, profile()); else await net.create(profile()); mark(net.code); typed = ''; h.go('lobby'); }
   catch (e) { trouble = e instanceof NetError ? e.kind : 'offline'; sfx.bad(); if (trouble === 'empty' || trouble === 'full') typed = ''; }
   busy = '';
 }
@@ -36,8 +36,8 @@ const WHY: Record<Trouble, [string, string]> = {
   offline: ['인터넷이 끊겼어요', '와이파이를 확인해 줘!'],
   blocked: ['여기 인터넷이 친구 방을 막았어요', '선생님께 이 화면을 보여 줘!'],
   closed: ['친구 방이 아직 안 열렸어요', '조금만 기다려 줘!'],
-  empty: ['그런 방이 없어요', '번호를 다시 볼까?'],
-  full: ['방이 꽉 찼어요', '새로 방을 만들어 줘!']
+  empty: ['우리 반에는 그런 방이 없어요', '번호를 다시 볼까?'],
+  full: ['방이 꽉 찼어요', '새로 방을 만들어 줘!'], ended: ['끝난 초대예요', '선생님께 여쭤봐 줘!']
 };
 function cover(h: Home) {
   if (!busy && !trouble) return;
