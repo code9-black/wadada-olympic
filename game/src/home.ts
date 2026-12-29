@@ -16,10 +16,11 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const { sin, cos, PI, floor, max, min } = Math;
 const npc = (id: string) => NPCS.find(n => n.id === id)!;
 type C = CanvasRenderingContext2D;
-export type Screen = 'title' | 'sports' | 'pick' | 'locker' | 'race' | 'friends' | 'join' | 'lobby' | 'class' | 'code' | 'who' | 'best' | 'teacher';
+export type Screen = 'title' | 'sports' | 'pick' | 'locker' | 'race' | 'friends' | 'join' | 'lobby' | 'class' | 'code' | 'who' | 'best' | 'door' | 'teacher' | 'moves' | 'drill';
 export interface Home {
   clock: number; crowd: HTMLCanvasElement[]; /** 처음 켠 것처럼: 별명이 없으면 내 선수 만들기부터 */ begin(): void; /** 선생님 화면으로 */ teach(): void; go(to: Screen): void; /** 누구인지 고른 뒤에 갈 곳 */ then(): Screen; readonly mode: string; /** 별명과 캐릭터를 처음 만드는 중 */ first: boolean; /** 별명은 있고 캐릭터만 처음 만든다 */ dressUp(): void; done(): void; sound(): void; full: (() => void) | null;
   sports: Sport[]; sport: Sport; choose(id: string): void;
+  /** 지금 종목의 기술 k를 연습한다 */ practice(k: number): void;
   /** 방 안에서 종목을 고르는 중인지 */
   room: boolean;
   /** 함께하기로 들어가는 함수. 없으면 버튼을 보여 주지 않는다 */
@@ -176,11 +177,12 @@ function medal(x: number, y: number, r: number, col: string) { g.fillStyle = '#f
 const CLOUDS: [number, number, number, number][] = [[.1, .3, 1, .6], [.88, .22, 1.2, .7], [.02, .95, 1.7, .9], [.98, .98, 1.8, .9]];
 export function drawPick(h: Home) {
   const { W, H, l, t, b } = view, land = W > H, ck = h.clock, sp = h.sport, mine = rec(sp.id), L = sp.levels, n0 = L?.length ?? 3; scene('pick', c => sky(c, CLOUDS)); round('back', l + 10, t + 10, () => h.go(h.sports.length > 1 ? 'sports' : 'title'));
-  text(sp.ask, W / 2, t + 36, land ? clamp(H * .095, 32, 46) : 38, '#fff', 'center', 8, W - 130);
+  const M = sp.moves, mh = M && !land ? 58 : 0; // 기술이 있는 종목은 연습과 기술 고르기로 가는 버튼
+  text(sp.ask, land && M ? (l + 60 + W - view.r - 12 - clamp(W * .15, 104, 150) * (M.pick ? 2 : 1) - 20) / 2 : W / 2, t + 36, land && !M ? clamp(H * .095, 32, 46) : land ? clamp(H * .08, 28, 42) : 38, '#fff', 'center', 8, land && M ? W * .42 : W - 130);
   if (sp.rules) { // 규칙 고르기. 넓은 화면은 오른쪽 위, 좁은 화면은 제목 아래
     const now = mine.rule ?? 0, bw = land ? clamp(W * .13, 96, 150) : (W - 48) / 2, bx = land ? W - view.r - 14 - bw * 2 - 6 : 21, by = t + (land ? 14 : 62); box(bx - 4, by - 4, bw * 2 + 14, 48, 22, '#fff', 3); sp.rules.names.forEach((s, i) => button(s, bx + i * (bw + 6), by, bw, 40, () => { mine.rule = i; store(); sfx.tick(i > 0); }, { px: 18, fill: now === i ? '#ff6b58' : '#fff', col: now === i ? '#fff' : '#7d90b8' })); text(sp.rules.lines[now], land ? W - view.r - 18 : W / 2, by + 58, 16, '#fff', land ? 'right' : 'center', 5, land ? W * .42 : W - 40);
   }
-  const pad = land ? max(l + 20, W * .05) : 20, y0 = t + (land ? max(H * .24, sp.rules ? 104 : 0) : sp.rules ? 154 : 106), all = min(H - y0 - b - 22, land ? 460 : 690), gap = (land ? W * .026 : 32) * (L ? .55 : 1), cw = land ? (W - pad * 2 - gap * (n0 - 1)) / n0 : W - pad * 2, ch = land ? min(all, L ? cw * 1.75 : all) : (all - gap * (n0 - 1)) / n0, oy = (H - y0 - b - 22 - (land ? ch : all)) / 2;
+  const pad = land ? max(l + 20, W * .05) : 20, y0 = t + (land ? max(H * .24, sp.rules ? 104 : 0) : sp.rules ? 154 : 106) + mh, all = min(H - y0 - b - 22, land ? 460 : 690), gap = (land ? W * .026 : 32) * (L ? .55 : 1), cw = land ? (W - pad * 2 - gap * (n0 - 1)) / n0 : W - pad * 2, ch = land ? min(all, L ? cw * 1.75 : all) : (all - gap * (n0 - 1)) / n0, oy = (H - y0 - b - 22 - (land ? ch : all)) / 2;
   (L ? [...RIVALS, ...MORE] : RIVALS).forEach((v0, i) => { const v = L ? { ...v0, line: L[i].line } : v0;
     const x = land ? pad + i * (cw + gap) : pad, y = y0 + oy + (land ? 0 : i * (ch + gap)), on = mine.stage === i, S = L ? { name: land ? L[i].word : L[i].name + ' ' + L[i].word } : STAGES[i], down = tap(x, y, cw, ch, () => { mine.stage = i; store(); h.go('race'); }, on), z = down ? .97 : 1, up = on && !calm ? sin(ck * 4) * 3 : 0;
     g.save(); g.translate(x + cw / 2, y + ch / 2 + up); g.scale(z, z); g.translate(-cw / 2, -ch / 2);
@@ -194,6 +196,7 @@ export function drawPick(h: Home) {
     if (mine.badges.includes(i)) medal(land || L ? cw - 34 : cw * .4, land ? 42 : L ? 40 : ch * .3, 15, MEDAL[i]);
     g.restore();
   });
+  if (M) { const n = M.pick ? 2 : 1, bw = land ? clamp(W * .15, 104, 150) : (W - 40 - 10 * (n - 1)) / n, bh = land ? 46 : 50, y = land ? t + 11 : t + 66, x1 = W - view.r - (land ? 12 : 20); pill('연습모드', x1 - bw, y, bw, bh, () => h.go('drill'), { ...SKY, px: 20 }); if (M.pick) pill('기술 고르기', x1 - bw * 2 - 10, y, bw, bh, () => h.go('moves'), { fill: '#ffcb3d', edge: '#e89f1c', col: INK, px: 20 }); }
 }
 
 /* ----- 내 선수 꾸미기 -----
