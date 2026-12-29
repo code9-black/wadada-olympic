@@ -15,11 +15,14 @@ interface Rule { low?: boolean; text: (v: number) => string }
 const STAGE = ['예선', '준결승', '결승'];
 /** 대결 종목의 기록: 이긴 단계가 높을수록, 그다음은 점수가 클수록 좋다. 쉬운 상대로 점수를 쌓아도 결승을 이길 수 없다 */
 export const duelMark = (stage: number, score: number) => (stage * 100) + Math.max(1, Math.min(99, score));
+/** 오목은 다섯 단계다. 서버가 300보다 작은 수만 받으므로 4단계는 296과 297 사이, 5단계는 298과 299 사이에 적는다(3단계는 많아야 295) */
+export const omokMark = (stage: number, score: number) => stage < 3 ? duelMark(stage, score) : 290 + stage * 2 + Math.max(1, Math.min(99, score)) / 100;
+const omokText = (v: number) => { const top = v > 296, s = top ? Math.round((v % 1) * 100) : v % 100; return `${top ? (v > 298 ? 5 : 4) : (v / 100 | 0) + 1}단계 ${100 - s}수 승리`; };
 export const RULES: Record<string, Rule> = {
   run: { low: true, text: v => v.toFixed(2) + '초' }, swim: { low: true, text: v => v.toFixed(2) + '초' },
   archery: { text: v => v + '점' }, bar: { text: v => v.toFixed(2) + '점' }, jump: { text: v => v.toFixed(2) + 'm' }, javelin: { text: v => v.toFixed(2) + 'm' },
   fence: { text: v => `${STAGE[v / 100 | 0]} ${v % 100}점 차` }, tkd: { text: v => `${STAGE[v / 100 | 0]} ${v % 100}점` },
-  omok: { text: v => `${STAGE[v / 100 | 0]} ${100 - v % 100}수 승리` }
+  omok: { text: omokText }
 };
 export const better = (sport: string, a: number, b: number) => RULES[sport].low ? a < b : a > b;
 /** 화면에 보이는 자리까지만 남겨서, 같아 보이는 기록은 정말 같다 */

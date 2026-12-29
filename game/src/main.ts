@@ -84,7 +84,7 @@ function newRace() {
 function play() {
   const s = sportOf(save.sport); if (!s.make) { newRace(); return; }
   mode = 'event'; solo = true; downs.clear(); music(false); nick.hidden = true; nick.blur(); parts = []; ui.big = ''; layout();
-  E = s.make(() => home.go('sports'), () => { unlock(save.sound); wipe = clock; play(); });
+  E = s.make(() => home.go(s.levels ? 'pick' : 'sports'), () => { unlock(save.sound); wipe = clock; play(); });
 }
 /* ----- 친구와 함께 달리기 ----- */
 /* 출발 신호를 받았다. 내 조에서 달리고, 구경하기로 했으면 1조를 본다 */
@@ -203,13 +203,13 @@ addEventListener('blur', letGo);
 addEventListener('keydown', e => {
   if (solo && live()) { if (halt === null && e.code === 'Escape') { stop(); return; } if (halt !== null) { if (e.code in KEYS || e.code === 'Space') e.preventDefault(); if (!e.repeat && (e.code === 'Escape' || e.code === 'Enter')) resume(); return; } }
   if (mode === 'race') { const s = KEYS[e.code]; if (s) { e.preventDefault(); if (!e.repeat) press(s, e.timeStamp, 'key'); } return; }
-  if (mode === 'event' && E?.playing) { const s = KEYS[e.code]; if (s) { e.preventDefault(); if (!e.repeat) { downs.set(e.code, s); E.press(s, (e.timeStamp - prev) / 1000, 'key'); } } return; }
+  if (mode === 'event' && E?.playing) { const s = KEYS[e.code]; if (s) { e.preventDefault(); if (!e.repeat) { downs.set(e.code, s); E.press(s, (e.timeStamp - prev) / 1000, 'key'); } } else if (E.tech?.(e.code, (e.timeStamp - prev) / 1000, e.repeat)) e.preventDefault(); return; }
   if (mode === 'event' && E?.key && !typing()) { if (E.key(e.code)) { e.preventDefault(); wake(); return; } }
   if (e.target === nick) { if (e.key === 'Enter' && !e.isComposing) nick.blur(); return; } if (typing()) return;
   wake(); if (e.key === 'Enter' && !e.repeat) enter(); else if (e.key === 'Escape' && mode !== 'title') { if (net.inside) back(home); else menu(); }
   if (mode === 'join') { digit(e.key, home); return; } if (mode === 'code') { classDigit(e.key, home); return; }
   const s = KEYS[e.code]; if (!s || e.repeat) return;
-  if (mode === 'title') dash(); else if (mode === 'pick') { const r = rec(save.sport); r.stage = clamp(r.stage + (s === 'L' ? -1 : 1), 0, 2); store(); sfx.tick(s === 'L'); }
+  if (mode === 'title') dash(); else if (mode === 'pick') { const r = rec(save.sport); r.stage = clamp(r.stage + (s === 'L' ? -1 : 1), 0, (sportOf(save.sport).levels?.length ?? 3) - 1); store(); sfx.tick(s === 'L'); }
   else if (mode === 'sports' && !net.inside) { save.sport = SPORTS[clamp(SPORTS.indexOf(sportOf(save.sport)) + (s === 'L' ? -1 : 1), 0, SPORTS.length - 1)].id; store(); sfx.tick(s === 'L'); }
 });
 // 달리는 동안에는 화면의 왼쪽 절반, 오른쪽 절반이 모두 버튼이다
@@ -551,3 +551,9 @@ else { reopen(); if (room || !klass.on || !save.nick) begins(); }
 addEventListener('hashchange', () => { if (teacherHash() || classLink() || location.hash.includes('=') && ticketIn(location.hash)) location.reload(); }); // 게임을 켜 둔 채 주소만 고친 선생님
 addEventListener('online', () => { if (klass.on && !klass.live) reopen(); });
 requestAnimationFrame(t => { prev = t; frame(t); });
+/* ----- 새 판이 올라오면 첫 화면에서 스스로 새로 고침한다. 같은 판으로는 한 번만 한다 ----- */
+let looked = 0; async function fresh() {
+  if (!location.protocol.startsWith('http') || mode !== 'title' || typing() || net.inside || document.hidden || performance.now() - looked < 45000) return; looked = performance.now();
+  try { const at = (await fetch(location.pathname, { method: 'HEAD', cache: 'no-store' })).headers.get('last-modified'); if (!at || Date.parse(at) - Date.parse(document.lastModified) < 2000 || sessionStorage.getItem('wadada.fresh') === at || mode !== 'title' || typing()) return; sessionStorage.setItem('wadada.fresh', at); location.reload(); } catch { /* 인터넷이 없으면 다음에 */ }
+}
+setInterval(fresh, 5000);
