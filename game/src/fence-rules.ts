@@ -67,6 +67,8 @@ export class Bout {
   }
   get gap() { return this.foe.x - this.me.x; }
   get stage() { return this.S; }
+  /** 내 파라드가 막아 주는 시간. 1단계와 느린 연습에서는 넉넉하다 */
+  get shield() { return this.drill ? PARRY / this.drill.rate : this.S === FENCE_STAGES[0] ? .6 : PARRY; }
   /** 연습: thrust면 다가와 찌르기만 하고, 아니면 가만히 서 있는다. rate가 작을수록 느리다 */
   drill: { thrust: boolean; rate: number } | null = null;
   reset() { this.me.x = -GAP / 2; this.foe.x = GAP / 2; this.me.set('free'); this.foe.set('free'); this.me.rip = this.me.idle = 0; this.seen = []; this.wait = .35 + this.rnd() * .5; this.goalT = 0; this.held = { L: false, R: false }; this.judged = ''; }
@@ -102,8 +104,8 @@ export class Bout {
   /** 찌르기가 닿는지. 몸이 앞으로 쏠린 상대는 더 가깝다 */
   reaches(y: Fencer) { return this.gap - (y.act === 'open' && y.t < y.open * .85 ? STRETCH : 0) <= REACH; }
   private land(f: Fencer, y: Fencer) {
-    const mine = f === this.me; if (this.reaches(y) && !(y.act === 'parry' && y.t < PARRY)) { this.score[mine ? 0 : 1]++; this.events.push(mine ? 'hit' : 'foeHit'); y.set('hurt'); f.t = f.tell; f.act = 'free'; return; }
-    if (!mine && y.act === 'parry' && y.t < PARRY && this.reaches(y)) { f.open = this.S.open * this.soft; f.set('open'); y.set('free'); y.rip = SOON; y.idle = 0; this.events.push('parade'); return; }
+    const mine = f === this.me; if (this.reaches(y) && !(y.act === 'parry' && y.t < (mine ? PARRY : this.shield))) { this.score[mine ? 0 : 1]++; this.events.push(mine ? 'hit' : 'foeHit'); y.set('hurt'); f.t = f.tell; f.act = 'free'; return; }
+    if (!mine && y.act === 'parry' && y.t < this.shield && this.reaches(y)) { f.open = this.S.open * this.soft; f.set('open'); y.set('free'); y.rip = SOON; y.idle = 0; this.events.push('parade'); return; }
     const wall = mine && y.act === 'parry' && y.t < PARRY && this.gap <= REACH + .1;
     if (mine) this.tired = Math.min(3, this.tired + 1); // 헛찌르기가 이어지면 지쳐서 빈틈이 길어진다
     f.open = mine ? OPEN + (this.tired - 1) * .22 : this.S.open * this.soft; f.set('open'); this.events.push(wall ? 'parry' : mine ? 'miss' : 'foeMiss');
@@ -114,7 +116,7 @@ export class Bout {
       const k = clamp(f.t / STEP_T, 0, 1), lo = f.face > 0 ? -HALF : this.me.x + .62, hi = f.face > 0 ? this.foe.x - .62 : HALF; f.x = clamp(f.from + f.face * f.go * STEP * k * (2 - k), lo, hi);
       if (k === 1) { const n = f.next as 0 | 1 | -1; f.set('free'); if (n) f.walk(n); }
     } else if (f.act === 'lunge' && f === this.foe && f.t > f.tell - LEAP_T) f.x = Math.max(f.x - LEAP * h / LEAP_T, this.me.x + .62);
-    else if (f.act === 'open' ? f.t > f.open : f.act === 'hurt' ? f.t > .45 : f.act === 'feint' ? f.t > .2 : f.act === 'parry' && f.t > PARRY + (f === this.me ? f.rest : .2)) { if (f === this.me && f.act === 'parry') f.drop(); else f.set('free'); }
+    else if (f.act === 'open' ? f.t > f.open : f.act === 'hurt' ? f.t > .45 : f.act === 'feint' ? f.t > .2 : f.act === 'parry' && f.t > (f === this.me ? this.shield + f.rest : PARRY + .2)) { if (f === this.me && f.act === 'parry') f.drop(); else f.set('free'); }
   }
 
   /* ----- NPC: 조금 전의 내 모습(react초 전)만 보고 정한다. 그래서 사람보다 빨리 알아챌 수 없다 ----- */
