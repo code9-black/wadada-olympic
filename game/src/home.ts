@@ -186,9 +186,9 @@ export function drawPick(h: Home) {
     const foot = land ? fh - 8 : fh - 6, who = sp.rivals[i], n = who.length, kh = land ? min(ch * .68, cw * (n === 1 ? .95 : .78)) : ch * .98;
     who.forEach((face, k) => { const kk = kh * (n === 1 ? 1.06 : 1), ax = fx + fw / 2 + (n === 1 ? 0 : (k - .5) * kk * .47); shade(ax, foot, kk, 'rgba(40,60,120,.2)'); athlete(face, ax, foot, kk, i === 0 ? 'stand' : n === 1 || sp.id !== 'run' ? 'cheer' : 'run', n === 1 || sp.id !== 'run' ? ck * 4 + k * 2 : ck * 10 + k * 2, i === 1 ? 'go' : 'joy', false, sp.kit); });
     if (land) { const m = (fh + 8 + ch) / 2, p = clamp(ch * .115, 22, 36); text(S.name, cw / 2, m - p * .45, p, INK, 'center'); text(v.line, cw / 2, m + p * .6, clamp(p * .62, 15, 21), '#7d90b8', 'center', 0, cw - 20); }
-    else { text(S.name, 24, ch * .38, L ? min(28, ch * .3) : 38, INK, 'left', 0, cw * .42); text(v.line, 24, ch * .68, L ? 17 : 20, '#7d90b8', 'left', 0, cw * .42); }
+    else { text(S.name, 24, ch * .38, L ? min(28, ch * .3) : 38, INK, 'left', 0, L ? cw * .47 - 34 : cw * .42); text(v.line, 24, ch * .68, L ? 17 : 20, '#7d90b8', 'left', 0, L ? cw * .47 - 34 : cw * .42); }
     if (L && land) { box(14, 16, 58, 30, 15, '#fff'); text(L[i].name, 43, 32, 17, INK, 'center'); }
-    if (mine.badges.includes(i)) medal(land ? cw - 34 : cw * .4, land ? 42 : ch * .3, 15, MEDAL[i]);
+    if (mine.badges.includes(i)) medal(land || L ? cw - 34 : cw * .4, land ? 42 : L ? 40 : ch * .3, 15, MEDAL[i]);
     g.restore();
   });
 }

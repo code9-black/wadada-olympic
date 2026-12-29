@@ -99,7 +99,7 @@ function omok(leave: () => void, again: () => void, party?: Party): Game {
     }
     if (over()) { if (overAt < 0) { if (landed()) finish(); } else if (clock - overAt > 5) { claps(0); roar(0); } return; }
     if (!started()) return; if (!begun) { begun = clock; sfx.push(false); foeAt = clock + .8; } if (party && party.t > party.limit - 4) { timeUp = true; return; }
-    if (t.turn === other && !pal && !link?.offline && clock > foeAt) { if (st < MINDS.length) { add(other, think(t.board, other + 1, MINDS[st])); return; } brain ??= new Brain(t.board, other + 1, SKILLS[st - MINDS.length]); if (clock - foeAt > 4) brain.hurry(); const c = brain.run(9); if (c >= 0) { brain = null; add(other, c); } return; } // 센 상대는 화면을 그리는 사이사이에 조금씩 생각한다
+    if (t.turn === other && !pal && !link?.offline && clock > foeAt) { if (st < MINDS.length) { add(other, think(t.board, other + 1, MINDS[st])); return; } brain ??= new Brain(t.board, other + 1, SKILLS[st - MINDS.length]); if (clock - foeAt > 2.4) brain.hurry(); const c = brain.run(9); if (c >= 0) { brain = null; add(other, c); } return; } // 센 상대는 화면을 그리는 사이사이에 조금씩 생각한다
     if (!link?.offline) turnT += dt; if (!pal) return; const left = TURN - turnT; if (t.turn === seat) { if (left < 8 && clock > beat && left > 0) { beat = clock + 1; sfx.heart(); } if (left <= 0) add(seat, ghost >= 0 && !drag && !t.board[ghost] ? ghost : PASS); } // 자리를 골라 두었으면 그 자리에 놓는다
   }
 
