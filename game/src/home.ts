@@ -16,7 +16,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const { sin, cos, PI, floor, max, min } = Math;
 const npc = (id: string) => NPCS.find(n => n.id === id)!;
 type C = CanvasRenderingContext2D;
-export type Screen = 'title' | 'sports' | 'pick' | 'locker' | 'race' | 'friends' | 'join' | 'lobby' | 'class' | 'code' | 'who' | 'best' | 'teacher' | 'moves' | 'drill';
+export type Screen = 'title' | 'sports' | 'pick' | 'locker' | 'race' | 'friends' | 'join' | 'lobby' | 'class' | 'code' | 'who' | 'best' | 'door' | 'teacher' | 'moves' | 'drill';
 export interface Home {
   clock: number; crowd: HTMLCanvasElement[]; /** 처음 켠 것처럼: 별명이 없으면 내 선수 만들기부터 */ begin(): void; /** 선생님 화면으로 */ teach(): void; go(to: Screen): void; /** 누구인지 고른 뒤에 갈 곳 */ then(): Screen; readonly mode: string; /** 별명과 캐릭터를 처음 만드는 중 */ first: boolean; /** 별명은 있고 캐릭터만 처음 만든다 */ dressUp(): void; done(): void; sound(): void; full: (() => void) | null;
   sports: Sport[]; sport: Sport; choose(id: string): void;

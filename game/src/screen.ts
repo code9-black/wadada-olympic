@@ -19,14 +19,15 @@ export function mount() {
 }
 /** 화면이 버벅이는 기기에서는 그림을 조금 거칠게 그려 빠르게 한다 */
 export const quality = { q: 1 };
-export function fit() {
+/** dense: 선생님 화면처럼 큰 화면에서 한눈에 많이 보여 줄 때. 글자를 덜 키운다 */
+export function fit(dense = false) {
   const w = innerWidth, h = innerHeight, land = w > h;
   let dpr = Math.min(devicePixelRatio || 1, 2);
   if (w * h * dpr ** 2 > 3.4e6) dpr = Math.max(1, Math.sqrt(3.4e6 / w / h)); // 느린 기기 배려
   dpr = Math.max(Math.min(1, dpr), dpr * quality.q); // 화면 점보다 거칠게는 그리지 않는다. 선이 계단처럼 깨지지 않게
   cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
   // 큰 화면에서는 글자와 버튼도 함께 커진다. W, H는 확대하기 전의 크기
-  const Z = view.Z = Math.max(1, Math.min(1.8, w / (land ? 860 : 480), h / (land ? 430 : 760)));
+  const Z = view.Z = Math.max(1, Math.min(1.8, w / (land ? dense ? 1180 : 860 : 480), h / (land ? dense ? 660 : 430 : 760)));
   view.W = w / Z; view.H = h / Z; view.D = dpr * Z;
   const probe = document.createElement('div'); // 노치와 둥근 모서리를 피할 여백
   probe.style.cssText = 'position:fixed;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';

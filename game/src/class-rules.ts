@@ -1,7 +1,13 @@
 /* 우리 반의 기록 규칙: 순위, 메달, 최고 선수. 화면도 통신도 모른다 */
 export interface Kid { id: string; name: string; look: string; /** 선생님이 확인한 별명인지 */ ok: boolean; /** 명단에 들어온 시각. 번호를 다시 쓰게 되어도 다른 아이로 알아본다 */ at: number }
 export interface Best { id: string; v: number; at: number }
-export interface Board { kids: Kid[]; best: Record<string, Best[]> }
+export type GateMode = 'ask' | 'shut';
+export interface Board {
+  kids: Kid[]; best: Record<string, Best[]>; /** 새 친구 받기. 없으면 누구나 바로, ask는 선생님이 허락하면, shut은 받지 않음. at은 문을 닫은 때 */ gate?: { m: GateMode; at: number } | null;
+  /** 선생님이 막아 둔 아이 */ bar?: string[]; /** 지금 들어와 있는 아이 */ on?: string[];
+}
+/** 들어와도 되는지. 문을 닫기 전부터 있던 아이와 선생님이 허락한 아이는 그대로 들어온다. 같은 규칙을 데이터베이스도 지킨다 */
+export const standing = (b: Board, k: Kid): 'in' | 'wait' | 'bar' => b.bar?.includes(k.id) ? 'bar' : !k.ok && b.gate && k.at > b.gate.at ? 'wait' : 'in';
 interface Rule { low?: boolean; text: (v: number) => string }
 const STAGE = ['예선', '준결승', '결승'];
 /** 대결 종목의 기록: 이긴 단계가 높을수록, 그다음은 점수가 클수록 좋다. 쉬운 상대로 점수를 쌓아도 결승을 이길 수 없다 */
