@@ -17,12 +17,16 @@ export class NetError extends Error { constructor(readonly kind: Trouble) { supe
 export interface Mate extends Looks { id: string; name: string; watch: boolean; at: number; done: number }
 export type Profile = Looks & { name: string };
 /** at은 총소리가 나는 서버 시각, tracks는 조마다 여덟 레인의 참가자 번호('' = NPC) */
-export interface Start { n: number; at: number; seed: number; st: number; tracks: string[][]; /** 종목 */ g: string }
+export interface Start { n: number; at: number; seed: number; st: number; tracks: string[][]; /** 종목 */ g: string; /** 고른 규칙(오목의 렌주룰이면 1) */ rule?: number }
 /** 함께 할 수 있는 종목. 순서가 곧 번호라서 뒤에만 더한다. limit은 출발 신호부터 모두 끝났다고 보는 시간(초) */
 export const GAMES: { id: string; limit: number; pair?: boolean }[] = [{ id: 'run', limit: RULE.limit }, { id: 'swim', limit: 75 }, { id: 'archery', limit: 75 }, { id: 'bar', limit: 45 }, { id: 'jump', limit: 95 }, { id: 'javelin', limit: 95 }, { id: 'fence', limit: 110, pair: true }, { id: 'tkd', limit: 80, pair: true }, { id: 'omok', limit: 900, pair: true }];
 export const gameOf = (id: string) => GAMES.find(k => k.id === id) ?? GAMES[0];
 /* 방장이 고른 종목과 NPC 실력을 숫자 하나로 적는다. 데이터베이스가 0에서 2 사이의 숫자만 받기 때문이다. 가까운 정수가 실력, 벗어난 만큼이 종목 */
-const pack = (st: number, g: string) => { const k = Math.max(0, GAMES.findIndex(x => x.id === g)) / 100; return st === 2 ? 2 - k : st + k; };
+/* 고른 규칙은 0.004로 더한다. 예전 판은 반올림해서 종목만 읽는다. 출발 신호에서는 씨앗 숫자의 소수 .5가 규칙 1이다(오목은 렌주룰, 양궁은 새 난이도) */
+const pack = (st: number, g: string, rule: number) => { const k = Math.max(0, GAMES.findIndex(x => x.id === g)) / 100 + (rule ? .004 : 0); return st === 2 ? 2 - k : st + k; };
+/* 어려워진 양궁(2026-12-29)을 아는 화면인지. 새로 고침하지 않은 옛 화면이 한 방에 있으면 바람이 서로 달라져서 불공평하다.
+   그래서 새 화면은 들어온 시각 끝에 .5를 붙여 알리고, 선수 모두가 새 화면일 때만 방장이 씨앗 끝에 .5를 붙여 새 난이도로 시작한다 */
+const fresh = (m: Mate) => m.at % 1 !== 0, stampAt = (t: number) => Math.floor(t) + .5;
 
 const within = <T>(p: Promise<T>, ms: number, kind: Trouble) => new Promise<T>((ok, no) => { const t = setTimeout(() => no(new NetError(kind)), ms); p.then(v => { clearTimeout(t); ok(v); }, e => { clearTimeout(t); no(e); }); });
 /* 새로 고쳐도 같은 자리로 돌아오도록 번호를 이 탭에 적어 둔다 */
@@ -46,7 +50,7 @@ export const server = () => db!;
 export { within };
 export const net = {
   /** 방이 모이는 곳. 반마다(또는 학교마다) 따로다. 방에 들어갈 때만 바뀐다 */ zone: '',
-  id: myId(), code: '', online: false, npc: 0, game: 'run', mates: [] as Mate[], race: null as Start | null,
+  id: myId(), code: '', online: false, npc: 0, game: 'run', rule: 0, mates: [] as Mate[], race: null as Start | null,
   /** 나간 친구도 경기 중에는 이름과 모습이 남는다 */
   known: new Map<string, Mate>(),
   onRace: (_: Start) => {},
@@ -87,12 +91,13 @@ export const net = {
   },
   profile(who: Profile) { me = who; if (net.code) void announce().catch(() => {}); },
   setWatch(on: boolean) { watching = on; void announce().catch(() => {}); },
-  setNpc(st: number) { void set(at('npc'), pack(st, net.game)).catch(() => {}); },
-  setGame(g: string) { void set(at('npc'), pack(net.npc, g)).catch(() => {}); },
+  setNpc(st: number) { void set(at('npc'), pack(st, net.game, net.rule)).catch(() => {}); },
+  setGame(g: string) { void set(at('npc'), pack(net.npc, g, net.rule)).catch(() => {}); },
+  setRule(rule: number) { void set(at('npc'), pack(net.npc, net.game, rule)).catch(() => {}); },
   /** 방장이 출발 신호를 보낸다 */
   start(lead: number) {
-    const ids = net.mates.filter(m => !m.watch).map(m => m.id); if (!ids.length || !net.free) return;
-    const r: Start = { n: (net.race?.n ?? 0) + 1, at: Math.round(net.now() + lead * 1000), seed: Math.random() * 2 ** 31 | 0, st: net.npc, g: net.game, tracks: gameOf(net.game).pair ? makePairs(ids) : makeTracks(ids) };
+    const players = net.mates.filter(m => !m.watch), ids = players.map(m => m.id); if (!ids.length || !net.free) return;
+    const r: Start = { n: (net.race?.n ?? 0) + 1, at: Math.round(net.now() + lead * 1000), seed: (Math.random() * 2 ** 31 | 0) + ((net.game === 'omok' ? net.rule : net.game === 'archery' && players.every(fresh)) ? .5 : 0), st: net.npc, g: net.game, tracks: gameOf(net.game).pair ? makePairs(ids) : makeTracks(ids) };
     void set(at('race'), { n: r.n, at: r.at, seed: r.seed, st: r.st, g: r.g, lanes: r.tracks.map(t => t.join(',')).join(';') }).catch(() => {});
   },
   send(track: number, s: Sample, fin: boolean) {
@@ -126,11 +131,11 @@ async function read(code: string, path: string) {
   try { return await within(get(ref(db!, `halls/${net.zone}/` + code + path)), 9000, 'offline'); }
   catch (e) { throw e instanceof NetError ? e : new NetError(/permission/i.test(String(e)) ? 'closed' : 'offline'); }
 }
-function reset() { net.code = ''; net.mates = []; net.race = null; net.known.clear(); net.npc = 0; net.game = 'run'; watching = false; finished = 0; }
+function reset() { net.code = ''; net.mates = []; net.race = null; net.known.clear(); net.npc = 0; net.game = 'run'; net.rule = 0; watching = false; finished = 0; }
 /* 내 자리를 알린다. 끊기면 서버가 지우고, 다시 붙으면 되살린다 */
 async function announce() {
   const spot = at('players/' + net.id); await onDisconnect(spot).remove();
-  const put = () => set(spot, { n: me!.name, l: packLook(me!).slice(0, digits), at: joined, w: watching, d: finished });
+  const put = () => set(spot, { n: me!.name, l: packLook(me!).slice(0, digits), at: stampAt(joined), w: watching, d: finished });
   // 규칙을 새로 게시하기 전에는 모습을 세 자리만 받는다. 그때는 머리, 옷, 액세서리만 보낸다
   try { await put(); } catch (e) { if (digits === 3) throw e; digits = 3; await put(); }
 }
@@ -146,10 +151,10 @@ async function enter(code: string, who: Profile) {
       s.forEach(c => { const v = c.val(); list.push({ ...readLook(v.l), id: c.key!, name: String(v.n), watch: v.w === true, at: Number(v.at), done: Number(v.d) || 0 }); });
       list.sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1)); net.mates = list; for (const m of list) net.known.set(m.id, m);
     }, gone),
-    onValue(at('npc'), s => { const v = Math.max(0, Math.min(2, Number(s.val()) || 0)); net.npc = Math.round(v); net.game = GAMES[Math.round(Math.abs(v - net.npc) * 100)]?.id ?? 'run'; }, gone),
+    onValue(at('npc'), s => { const v = Math.max(0, Math.min(2, Number(s.val()) || 0)); net.npc = Math.round(v); const k = Math.round(Math.abs(v - net.npc) * 1000); net.game = GAMES[Math.round(k / 10)]?.id ?? 'run'; net.rule = k % 10 ? 1 : 0; }, gone),
     onValue(at('race'), s => {
       const v = s.val(); if (!v) { net.race = null; return; }
-      const r: Start = { n: Number(v.n), at: Number(v.at), seed: Number(v.seed), st: Number(v.st), g: String(v.g ?? 'run'), tracks: String(v.lanes).split(';').map(t => t.split(',')) };
+      const r: Start = { n: Number(v.n), at: Number(v.at), seed: Math.floor(Number(v.seed)), rule: Number(v.seed) % 1 ? 1 : 0, st: Number(v.st), g: String(v.g ?? 'run'), tracks: String(v.lanes).split(';').map(t => t.split(',')) };
       if (net.race?.n === r.n && net.race.at === r.at) return; net.race = r; const k = GAMES.find(x => x.id === r.g); if (k && r.tracks.every(t => t.length === (k.pair ? 2 : 8))) net.onRace(r);
     }, gone)
   ];

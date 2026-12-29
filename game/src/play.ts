@@ -24,8 +24,19 @@ export interface Game {
   /** playing이 false인 종목이 직접 쓰는 키. 받아 썼으면 true */
   key?(code: string): boolean;
   /** 경기 중에 기술 하나를 바로 쓰는 키(키보드만). 받아 썼으면 true. again은 누르고 있어서 되풀이된 것 */
-  tech?(code: string, late: number, again: boolean): boolean;
+  tech?(code: string, late: number, again: boolean, by?: 'touch' | 'key'): boolean;
+  /** 화면의 이 자리에 기술 버튼이 있으면 그 키의 이름. 없으면 왼쪽, 오른쪽 버튼으로 친다. 좌표는 view의 W, H 기준 */
+  spot?(x: number, y: number): string | null;
   update(dt: number): void; draw(a: Area): void;
+}
+/** 기술을 골라서 하거나 따로 연습하는 종목. 이것을 채우면 상대 고르기 화면에 '연습모드'와 '기술 고르기' 버튼이 생긴다 */
+export interface Move { name: string; level: string; /** 쉬운 풀이 */ what: string; /** 점수처럼 이름 곁에 쓸 말 */ gain: string; risky?: boolean; /** 카드의 그림. 가운데가 (x, y)이고 크기가 s */ art: (x: number, y: number, s: number, clock: number) => void }
+export interface Moves {
+  list: Move[];
+  /** 경기에서 할 기술을 고르는 종목만. count개를 고른다. sum은 고른 것에 대한 한마디 */
+  pick?: { count: number; get: () => number[]; set: (l: number[]) => void; sum: (l: number[]) => string };
+  /** 기술 k를 연습한다. 점수도 시간도 없고, 기록과 순위에 남기지 않는다. leave는 기술 목록으로, again은 처음부터, play는 경기하러 */
+  drill: (k: number, leave: () => void, again: () => void, play: () => void) => Game;
 }
 /** 종목 고르기와 상대 고르기 화면에 보여 줄 것 */
 export interface Sport {
@@ -34,12 +45,15 @@ export interface Sport {
   rivals: Look[][];
   /** 예선, 준결승, 결승 말고 다른 단계를 쓰는 종목. rivals와 개수가 같다 */
   levels?: { name: string; word: string; line: string }[];
+  /** 규칙을 고르는 종목. 고른 번호는 rec(id).rule */
+  rules?: { names: string[]; lines: string[]; /** 대기실에 쓰는 짧은 말 */ brief: string[] };
   /** 경기를 새로 만든다. 100m는 main.ts에 있어서 비워 둔다 */
   /** 종목 카드에서 동작의 진행. 비우면 달리기처럼 되풀이한다 */
   ph?: (clock: number) => number;
   /** 종목 카드에서 선수 뒤에 그릴 것 */
   art?: (w: number, h: number, clock: number) => void;
   /** party가 있으면 친구들과 함께 하는 경기 */
+  moves?: Moves;
   make: ((leave: () => void, again: () => void, party?: Party) => Game) | null;
   /** 구경 화면에서 소식을 보여 주는 법. 없으면 아직 혼자 하기만 되는 종목이다. order는 앞선 쪽이 음수 */
   /** 구경 화면을 직접 그리는 종목 */
@@ -86,17 +100,23 @@ export function topBar(clock: string, place: string, dots: Dot[], marks: number[
 }
 
 /* ----- 아래쪽: 두 버튼과 가운데 칸 ----- */
-export interface Pads { L: boolean; R: boolean; next: Side | null; /** 두 버튼을 함께 누를 때 */ both: boolean; /** both일 때 버튼에 쓸 말. 비우면 '함께!' */ word?: string; /** 왼쪽, 오른쪽 버튼에 쓸 말. 비우면 '왼쪽', '오른쪽' */ names?: [string, string]; /** 이름 아래에 붙일 쉬운 풀이 */ means?: [string, string]; clock: number; pop: number }
+export interface Pads { L: boolean; R: boolean; next: Side | null; /** 두 버튼을 함께 누를 때 */ both: boolean; /** both일 때 버튼에 쓸 말. 비우면 '함께!' */ word?: string; /** 왼쪽, 오른쪽 버튼에 쓸 말. 비우면 '왼쪽', '오른쪽' */ names?: [string, string]; /** 이름 아래에 붙일 쉬운 풀이 */ means?: [string, string]; clock: number; pop: number; /** 위쪽에 버튼 두 개(R, U)를 더 보여 준다 */ up?: { L: boolean; R: boolean; next: Side | null } }
+/** 버튼이 네 개일 때 위쪽과 아래쪽을 나누는 높이 */
+export const padLine = (a: { SH: number; PAD: number }) => a.SH + 13 + (view.H - a.SH - 13 - Math.max(12, view.b)) * .46;
 export function pads(a: Area, p: Pads, middle: (x: number, y: number, w: number, h: number) => void) {
-  const { W, H } = view, gap = 10, x0 = view.l + 12, w = W - x0 - view.r - 12, mid = w * (W > H ? .3 : .28), kw = (w - mid - gap * 2) / 2, y = a.SH + 13, h = H - y - Math.max(12, view.b), beat = calm ? .6 : .5 + .5 * Math.sin(p.clock * 14);
+  const { W, H } = view, gap = 10, x0 = view.l + 12, w = W - x0 - view.r - 12, mid = w * (W > H ? .3 : .28), kw = (w - mid - gap * 2) / 2, y = a.SH + 13, h = H - y - Math.max(12, view.b), y00 = y, h00 = h, beat = calm ? .6 : .5 + .5 * Math.sin(p.clock * 14);
   g.fillStyle = '#dff2ff'; g.fillRect(0, a.SH, W, a.PAD); g.fillStyle = '#fff'; g.fillRect(0, a.SH, W, 4);
   if (p.both) { g.globalAlpha = .5 + .5 * beat; box(x0 - 7, y - 7, w + 14, h + 12, 28, TRACK); g.globalAlpha = 1; box(x0 + kw + gap / 2, y, mid + gap, h - 2, 20, '#fff3ee'); }
-  const key = (s: Side, x: number, name: string, hint: string, fill: string, dark: string, col: string) => {
-    const on = p[s], d = on ? 6 : 0; let px = Math.min(clamp(kw * (p.both ? .25 : .16), 22, p.both ? 60 : 46), p.word ? h * .36 : 99); box(x, y, kw, h, 22, dark); box(x, y + d, kw, h - 11, 22, fill);
+  const key = (s: Side, x: number, name: string, hint: string, fill: string, dark: string, col: string, y = y00, h = h00, on = p[s], next = p.next) => {
+    const d = on ? 6 : 0; let px = Math.min(clamp(kw * (p.both ? .25 : .16), 22, p.both ? 60 : 46), p.word ? h * .36 : 99); box(x, y, kw, h, 22, dark); box(x, y + d, kw, h - 11, 22, fill);
     if (on) { g.globalAlpha = .3; box(x, y + d, kw, h - 11, 22, '#fff'); g.globalAlpha = 1; }
-    if (p.next === s || p.both) { g.lineWidth = p.both ? 5 + 5 * beat : 6; g.strokeStyle = '#fff'; path(x + 5, y + d + 5, kw - 10, h - 21, 18); g.stroke(); }
+    if (next === s || p.both) { g.lineWidth = p.both ? 5 + 5 * beat : 6; g.strokeStyle = '#fff'; path(x + 5, y + d + 5, kw - 10, h - 21, Math.min(18, (h - 21) / 2)); g.stroke(); }
+    if (p.up && !p.both && h < 112) { const f = Math.min(px, h * .4, 30), short = hint.slice(-1), nw = width(name, f), k = h * .2, m = y + d + (h - 11) / 2 + 1, x1 = x + (kw - nw - k * 2 - 14) / 2; text(name, x1, m, f, col); g.fillStyle = 'rgba(255,255,255,.9)'; g.beginPath(); g.arc(x1 + nw + 12 + k, m, k + 2, 0, 7); g.fill(); text(short, x1 + nw + 12 + k, m + 1, k * 1.5, INK, 'center'); return; } // 낮은 버튼에서는 이름 곁에 키를 쓴다
     const say = p.both ? p.word ?? '함께!' : name, my = y + d + (h - 11) / 2 - 8, cut = h > 150 && width(say, px) > kw - 14 ? say.indexOf(' ') : -1; if (cut > 0) { px = Math.min(px, h * .22, px * (kw - 26) / Math.max(width(say.slice(cut + 1), px), 1)); text(say.slice(0, cut), x + kw / 2, my - px * 1.05, px, col, 'center', 0, kw - 14); text(say.slice(cut + 1), x + kw / 2, my, px, col, 'center', 0, kw - 14); } else text(say, x + kw / 2, my, px, col, 'center', 0, kw - 30); const ex = p.both ? '' : p.means?.[s === 'L' ? 0 : 1] ?? '', hy = y + d + (h - 11) / 2 + px * .6 + 2; if (ex && h > 130) { text('(' + ex + ')', x + kw / 2, hy + 2, 18, col, 'center', 0, kw - 24); text(hint, x + kw / 2, hy + 22, 15, col, 'center', 0, kw - 24); } else text(ex ? `(${ex}) ${hint}` : hint, x + kw / 2, hy, 15, col, 'center', 0, kw - 10);
   };
+  if (p.up && !p.both) { const cut = padLine(a), top = cut - y - 3, y2 = cut + 3, h2 = y + h - y2;
+    key('L', x0, '왼쪽 위', 'R', '#9068ea', '#6f49c9', '#fff', y, top, p.up.L, p.up.next); key('R', x0 + w - kw, '오른쪽 위', 'U', '#ff7ab0', '#dc5089', '#fff', y, top, p.up.R, p.up.next);
+    key('L', x0, '왼쪽', '← 또는 F', BLUE, '#2f62d0', '#fff', y2, h2); key('R', x0 + w - kw, '오른쪽', '→ 또는 J', SUN, '#e89f1c', INK, y2, h2); middle(x0 + kw + gap, y, mid, h); return; }
   key('L', x0, p.names?.[0] ?? '왼쪽', '← 또는 F', BLUE, '#2f62d0', '#fff'); key('R', x0 + w - kw, p.names?.[1] ?? '오른쪽', '→ 또는 J', SUN, '#e89f1c', INK);
   middle(x0 + kw + gap, y, mid, h);
 }
@@ -107,9 +127,31 @@ export function bars(list: [number, Kind][], q: number, judge: string, col: stri
   box(x, foot + 8, w, 11, 6, '#fff'); if (q > .04) box(x, foot + 8, w * q, 11, 6, TRACK); text('막대 키를 똑같이 맞춰요!', x + w / 2, y + h - 9, 14, INK, 'center', 0, w);
 }
 
+/* ----- 연습 ----- */
+/** 연습의 빠르기: 천천히 시작해 이어서 성공하면 빨라지고, 거듭 놓치면 느려진다. 실제 빠르기에서 세 번 성공하면 익힌 것 */
+export class Coach {
+  step = 0; wins = 0; row = 0; miss = 0; done = false; readonly need = [2, 2, 3];
+  get rate() { return [.6, .8, 1][this.step]; }
+  get word() { return ['느리게', '조금 빠르게', '실제 빠르기'][this.step]; }
+  /** 익히기까지 얼마나 왔나 0~1 */
+  get far() { return this.done ? 1 : (this.need.slice(0, this.step).reduce((a, b) => a + b, 0) + this.row) / 7; }
+  /** 한 번 해 본 결과. 빠르기가 바뀌면 up이나 down */
+  tell(ok: boolean): 'up' | 'down' | 'done' | '' {
+    if (ok) { this.wins++; this.miss = 0; if (++this.row < this.need[this.step]) return ''; if (this.step === 2) { this.done = true; return 'done'; } this.step++; this.row = 0; return 'up'; }
+    if (this.step < 2) this.row = 0; if (++this.miss < 2 || !this.step) return ''; this.step--; this.row = this.miss = 0; return 'down';
+  }
+}
+/** 기술을 익힌 뒤의 화면 */
+export function learned(name: string, wins: number, kit: Kit, age: number, clock: number, leave: () => void, again: () => void, play: () => void) {
+  const { W, H } = view, land = W > H, w = Math.min(420, land ? W * .52 : W - 28), h = 224, x = land ? W - view.r - 18 - w : (W - w) / 2, y = land ? (H - h) / 2 : H - view.b - 18 - h, cx = land ? (W - w - 18) / 2 : W / 2, base = land ? H * .9 : y - 30, u = Math.min(land ? H * .5 : base * .42, 300);
+  drum(cx, base, u * .42, u * .26, SUN); athlete(myLook(), cx, base - u * .26, u, 'cheer', calm ? 1 : clock * 5, 'joy', false, kit);
+  box(x, y, w, h, 28, PAPER, 6); text(`${name}, 익혔어요!`, x + w / 2, y + 36, 29, '#ff5a4c', 'center', 0, w - 30); text(`실제 빠르기로 3번 성공! (모두 ${wins}번)`, x + w / 2, y + 70, 17, INK, 'center', 0, w - 30);
+  const off = age < .8, bw = (w - 40) / 2; button('다른 기술 연습', x + 16, y + 94, bw, 50, leave, { off, px: 18 }); button('한 번 더 연습', x + 24 + bw, y + 94, bw, 50, again, { off, px: 18 }); button('경기하러 가기!', x + 16, y + 152, w - 32, 56, play, { off, px: 25, fill: TRACK, col: '#fff', big: true });
+}
+
 /* ----- 시상식 ----- */
 export interface Row { name: string; look: Look; me?: boolean; npc?: boolean; score: string; out?: boolean }
-export interface Result { title: string; notes: string[]; rows: Row[]; place: number; next: string; age: number; clock: number; kit: Kit; /** 함께하기면 아래 버튼이 대기실과 방장의 다시 시작이 된다 */ party?: Party }
+export interface Result { title: string; notes: string[]; rows: Row[]; place: number; next: string; /** 왼쪽 버튼의 말. 없으면 종목 고르기 */ back?: string; age: number; clock: number; kit: Kit; /** 함께하기면 아래 버튼이 대기실과 방장의 다시 시작이 된다 */ party?: Party }
 export function podium(r: Result, leave: () => void, again: () => void) {
   const { W, H } = view, land = W > H, rows = r.rows.length, need = 26 + 34 + r.notes.length * 20 + 8 + rows * 27 + 10 + 56, cw = land ? Math.min(430, W * .52) : W - 28, ch = Math.min(need, H - 12), bx = land ? W - view.r - 14 - cw : 14, by0 = land ? (H - ch) / 2 : H - view.b - 14 - ch;
   const cx = land ? (W - cw - 14) / 2 : W / 2, base = land ? H * .93 : by0 - 20, u = land ? Math.min(cx * .5, H * .24) : Math.min(W * .2, base * .3), ph = calm ? 1 : r.clock * 5;
@@ -123,5 +165,5 @@ export function podium(r: Result, leave: () => void, again: () => void) {
   r.rows.forEach((o, i) => { if (o.me) box(x, y, w, lh, 10, '#ffe08a'); const m = y + lh / 2 + 1, f = Math.min(18, lh * .72); text(String(i + 1), x + 10, m, f, INK); text(o.name, x + 38, m, f, INK); if (o.npc) text('컴퓨터', x + 44 + width(o.name, f), m, 13, '#7d90b8'); text(o.score, x + w - 10, m, f, INK, 'right'); y += lh; });
   // 경기하던 손가락이 버튼을 잘못 누르지 않게 잠깐 잠근다
   const off = r.age < .8, by = by0 + 13 + h - 56, w1 = (w - 8) * .36; if (r.party) { const n = r.party.next; button('대기실', x, by, w1, 56, leave, { off, px: 18 }); button(n.label, x + w1 + 8, by, w - w1 - 8, 56, () => n.go?.(), { off: off || !n.go, fill: TRACK, col: '#fff', px: n.go ? 25 : 19, big: true }); return; }
-  button('종목 고르기', x, by, w1, 56, leave, { off, px: 18 }); button(r.next, x + w1 + 8, by, w - w1 - 8, 56, again, { off, fill: TRACK, col: '#fff', px: 25, big: true });
+  button(r.back ?? '종목 고르기', x, by, w1, 56, leave, { off, px: 18 }); button(r.next, x + w1 + 8, by, w - w1 - 8, 56, again, { off, fill: TRACK, col: '#fff', px: 25, big: true });
 }

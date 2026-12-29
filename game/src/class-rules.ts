@@ -12,16 +12,16 @@ export const zoneOf = (code: string, b: Board) => b.wide && b.school ? b.school 
 /** 들어와도 되는지. 문을 닫기 전부터 있던 아이와 선생님이 허락한 아이는 그대로 들어온다. 같은 규칙을 데이터베이스도 지킨다 */
 export const standing = (b: Board, k: Kid): 'in' | 'wait' | 'bar' => b.bar?.includes(k.id) ? 'bar' : !k.ok && b.gate && k.at > b.gate.at ? 'wait' : 'in';
 interface Rule { low?: boolean; text: (v: number) => string }
-const STAGE = ['예선', '준결승', '결승'];
-/** 대결 종목의 기록: 이긴 단계가 높을수록, 그다음은 점수가 클수록 좋다. 쉬운 상대로 점수를 쌓아도 결승을 이길 수 없다 */
+/** 대결 종목의 기록: 이긴 단계가 높을수록, 그다음은 점수가 클수록 좋다. 쉬운 상대로 점수를 쌓아도 높은 단계를 이길 수 없다 */
 export const duelMark = (stage: number, score: number) => (stage * 100) + Math.max(1, Math.min(99, score));
-/** 오목은 다섯 단계다. 서버가 300보다 작은 수만 받으므로 4단계는 296과 297 사이, 5단계는 298과 299 사이에 적는다(3단계는 많아야 295) */
-export const omokMark = (stage: number, score: number) => stage < 3 ? duelMark(stage, score) : 290 + stage * 2 + Math.max(1, Math.min(99, score)) / 100;
-const omokText = (v: number) => { const top = v > 296, s = top ? Math.round((v % 1) * 100) : v % 100; return `${top ? (v > 298 ? 5 : 4) : (v / 100 | 0) + 1}단계 ${100 - s}수 승리`; };
+/** 오목, 펜싱, 태권도는 다섯 단계다. 서버가 300보다 작은 수만 받으므로 4단계는 296과 297 사이, 5단계는 298과 299 사이에 적는다(3단계는 많아야 295. 태권도와 펜싱도 그렇다) */
+export const omokMark = (stage: number, score: number) => stage < 3 ? duelMark(stage, stage === 2 ? Math.min(95, score) : score) : 290 + stage * 2 + Math.max(1, Math.min(99, score)) / 100;
+const five = (v: number): [number, number] => { const top = v > 296; return [top ? (v > 298 ? 5 : 4) : (v / 100 | 0) + 1, top ? Math.round((v % 1) * 100) : v % 100]; };
+const omokText = (v: number) => { const [n, s] = five(v); return `${n}단계 ${100 - s}수 승리`; };
 export const RULES: Record<string, Rule> = {
   run: { low: true, text: v => v.toFixed(2) + '초' }, swim: { low: true, text: v => v.toFixed(2) + '초' },
   archery: { text: v => v + '점' }, bar: { text: v => v.toFixed(2) + '점' }, jump: { text: v => v.toFixed(2) + 'm' }, javelin: { text: v => v.toFixed(2) + 'm' },
-  fence: { text: v => `${STAGE[v / 100 | 0]} ${v % 100}점 차` }, tkd: { text: v => `${STAGE[v / 100 | 0]} ${v % 100}점` },
+  fence: { text: v => { const [n, s] = five(v); return `${n}단계 ${s}점 차`; } }, tkd: { text: v => { const [n, s] = five(v); return `${n}단계 ${s}점`; } },
   omok: { text: omokText }
 };
 export const better = (sport: string, a: number, b: number) => RULES[sport].low ? a < b : a > b;

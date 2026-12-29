@@ -94,10 +94,11 @@ export function drawLobby(h: Home) {
   g.imageSmoothingEnabled = false; g.drawImage(qr(invite()), land ? mx - q / 2 : px + pw - q - 16, land ? py + 98 : py + 16, q, q); g.imageSmoothingEnabled = true;
   text(invite().replace(/^https?:\/\//, '').replace(/\/?#.*/, ''), mx, py + ph - (land ? 16 : 24), 15, INK, 'center', 0, land ? pw - 18 : pw - q - 44);
   // 모인 친구들
-  const gx = land ? px + pw + 14 : 14, gw = W - r - 14 - gx, gy = land ? t + 62 : py + ph + 44, foot = land ? 84 : 158, gh = H - b - foot - 14 - gy;
-  const sport = h.sports.find(s => s.id === net.game), named = sport?.name ?? '', sw = land ? min(210, gw * .37) : W * .5, sx = land ? W - r - 12 - 140 - 8 - sw : W - r - 14 - sw, sy = land ? t + 10 : gy - 44;
-  text(runners ? runners + '명 모였다!' : '친구들 모여라!', land ? (gx + sx) / 2 : (14 + sx) / 2, land ? t + 33 : gy - 22, 28, '#fff', 'center', 9, sx - gx - 12); // 오른쪽은 종목과 NPC 자리
+  const gx = land ? px + pw + 14 : 14, gw = W - r - 14 - gx, gy0 = land ? t + 62 : py + ph + 44, ruled = h.sports.find(s => s.id === net.game)?.rules, gy = gy0 + (ruled ? 40 : 0), foot = land ? 84 : 158, gh = H - b - foot - 14 - gy;
+  const sport = h.sports.find(s => s.id === net.game), named = sport?.name ?? '', sw = land ? min(210, gw * .37) : W * .5, sx = land ? W - r - 12 - 140 - 8 - sw : W - r - 14 - sw, sy = land ? t + 10 : gy0 - 44;
+  text(runners ? runners + '명 모였다!' : '친구들 모여라!', land ? (gx + sx) / 2 : (14 + sx) / 2, land ? t + 33 : gy0 - 22, 28, '#fff', 'center', 9, sx - gx - 12); // 오른쪽은 종목과 NPC 자리
   if (host) button(named + ' ▾', sx, sy, sw, 44, () => { sfx.tick(true); h.go('sports'); }, { px: 22, fill: SUN }); else { box(sx, sy, sw, 40, 20, '#fff', 3); text(named, sx + sw / 2, sy + 21, 22, '#ff5a4c', 'center', 0, sw - 16); }
+  if (ruled) { const s = ruled.names[net.rule]; text(ruled.brief[net.rule], sx - 10, gy0 + 17, 17, '#fff', 'right', 5, sx - gx - 10); if (host) button(s + ' ▾', sx, gy0 - 1, sw, 36, () => { sfx.tick(true); net.setRule(net.rule ? 0 : 1); }, { px: 18, fill: '#fff' }); else { box(sx, gy0, sw, 34, 17, '#fff', 3); text(s, sx + sw / 2, gy0 + 18, 18, INK, 'center', 0, sw - 16); } }
   let cols = 1, cell = 0; for (let c = 1; c <= 11; c++) { const s = min(gw / c, gh / ceil(max(list.length, 4) / c) / 1.25); if (s > cell) { cell = s; cols = c; } } cell = min(cell, 118);
   const rows = ceil(list.length / cols), oy = gy + (gh - rows * cell * 1.25) / 2;
   list.forEach((m, i) => {
@@ -110,7 +111,8 @@ export function drawLobby(h: Home) {
   // 아래 버튼
   const by = H - b - foot, half = land ? gw * .27 : (gw - 10) / 2, y2 = land ? by + 6 : by, bh = land ? 62 : 54, race = net.race, on = !!race && net.now() < race.at + gameOf(race.g).limit * 1000 && !net.free;
   button(net.watch ? '구경할래' : '같이 할래', gx, y2, half, bh, () => { sfx.tick(true); net.setWatch(!net.watch); }, { px: 21, sub: '누르면 바뀌어요', fill: net.watch ? '#d5e6fb' : '#fff' });
-  button('꾸미기', gx + half + 10, y2, land ? half * .72 : half, bh, () => { sfx.tick(true); h.go('locker'); }, { px: 21, fill: '#fff' });
+  const mw = land ? half * .72 : half, two = !!sport?.moves?.pick && !net.watch, lw1 = two ? (mw - 6) / 2 : mw; button('꾸미기', gx + half + 10, y2, lw1, bh, () => { sfx.tick(true); h.go('locker'); }, { px: 21, fill: '#fff' });
+  if (two) button('기술', gx + half + 16 + lw1, y2, lw1, bh, () => { sfx.tick(true); h.go('moves'); }, { px: 21, fill: SUN }); // 경기에서 할 기술 고르기
   const x3 = land ? gx + half * 1.72 + 20 : gx, w3 = gx + gw - x3, y3 = land ? by - 2 : by + 64, h3 = land ? 78 : 84;
   if (on && !race!.tracks.some(k => k.includes(net.id))) pill('구경하기!', x3 + 4, y3, w3 - 8, h3, () => net.onRace(race!), { main: true, t: ck, ...SKY });
   else if (host && !on) pill(runners ? '시작!' : '할 친구가 없어요', x3 + 4, y3, w3 - 8, h3, () => { if (runners) start(); }, { main: runners > 0, t: ck, px: runners ? undefined : 20, ...(runners ? CORAL : { fill: '#a9b8d4', edge: '#8fa0c2' }) });

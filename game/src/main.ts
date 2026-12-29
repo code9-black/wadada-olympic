@@ -8,6 +8,7 @@ import { klass, classLink, teacherHash, ticketIn } from './class.ts';
 import { blocked, classDigit, drawBest, drawCode, drawWho, enroll, fields, joinClass, say as notice, sweep, typing, veil } from './classroom.ts';
 import { prepare, prepareSome } from './sprite.ts';
 import { cv, g, view, quality, mount, fit, text, width, box, path, athlete, button, tap, clearSpots, click, enter, hold, SUN, PAPER, TRACK, BLUE, FONT } from './screen.ts';
+import { drawMoves } from './moves.ts';
 import { dash, drum, drawTitle, drawSports, drawPick, drawLocker, type Home, type Screen } from './home.ts';
 import { SPORTS, sportOf } from './sports.ts';
 import type { Game } from './play.ts';
@@ -83,8 +84,14 @@ function newRace() {
 /* 고른 종목을 시작한다 */
 function play() {
   const s = sportOf(save.sport); if (!s.make) { newRace(); return; }
-  mode = 'event'; solo = true; downs.clear(); music(false); nick.hidden = true; nick.blur(); parts = []; ui.big = ''; layout();
+  mode = 'event'; solo = true; drill = false; downs.clear(); music(false); nick.hidden = true; nick.blur(); parts = []; ui.big = ''; layout();
   E = s.make(() => home.go(s.levels ? 'pick' : 'sports'), () => { unlock(save.sound); wipe = clock; play(); });
+}
+/* 기술 하나를 되풀이해서 익힌다. 기록과 순위에 남지 않는다 */
+let drill = false;
+function practice(k: number) {
+  const m = sportOf(save.sport).moves; if (!m) return; const again = () => { unlock(save.sound); wipe = clock; practice(k); };
+  mode = 'event'; solo = drill = true; downs.clear(); music(false); nick.hidden = true; nick.blur(); parts = []; ui.big = ''; wipe = clock; layout(); E = m.drill(k, () => home.go('drill'), again, () => home.go('pick'));
 }
 /* ----- 친구와 함께 달리기 ----- */
 /* 출발 신호를 받았다. 내 조에서 달리고, 구경하기로 했으면 1조를 본다 */
@@ -151,7 +158,7 @@ const live = () => mode === 'race' || (mode === 'event' && !!E?.playing);
 const stopAt = () => { const px = clamp(view.W * .026, 18, 28); return { x: view.W - view.r - 32, y: view.t + 8 + px + 12 + 28 + (view.H > view.W ? 12 : 0) }; };
 const onStop = (e: PointerEvent) => { const p = stopAt(); return solo && live() && Math.hypot(e.clientX / view.Z - p.x, e.clientY / view.Z - p.y) < 25; };
 function stop() { if (!solo || !live() || halt !== null) return; letGo(); halt = 'ask'; pause(true); still = document.createElement('canvas'); still.width = cv.width; still.height = cv.height; still.getContext('2d')!.drawImage(cv, 0, 0); }
-function quit() { halt = null; pause(false); claps(0); home.go('sports'); }
+function quit() { halt = null; pause(false); claps(0); home.go(drill && mode === 'event' ? 'drill' : 'sports'); }
 const resume = () => { if (halt === 'ask') { halt = 1.5; eaten = true; pause(false); } };
 function drawStop() {
   if (!solo || !live()) { halt = null; return; } const { W, H } = view;
@@ -159,7 +166,7 @@ function drawStop() {
   g.fillStyle = 'rgba(38,70,120,.55)'; g.fillRect(0, 0, W, H);
   if (halt !== 'ask') { text(String(Math.max(1, Math.ceil(halt * 2))), W / 2, H * .45, clamp(H * .3, 90, 200), '#fff', 'center', 16); return; }
   tap(0, 0, W, H, () => {}); const w = Math.min(400, W - 28), h = 186, x = (W - w) / 2, y = (H - h) / 2, bw = (w - 46) / 2;
-  box(x, y, w, h, 28, '#fff', 6); text('잠깐 멈췄어요', W / 2, y + 42, 28, INK, 'center', 0, w - 30); text('나가면 지금 경기는 사라져요.', W / 2, y + 76, 18, '#7d90b8', 'center', 0, w - 30);
+  box(x, y, w, h, 28, '#fff', 6); text('잠깐 멈췄어요', W / 2, y + 42, 28, INK, 'center', 0, w - 30); text(drill && mode === 'event' ? '나가면 기술 목록으로 가요.' : '나가면 지금 경기는 사라져요.', W / 2, y + 76, 18, '#7d90b8', 'center', 0, w - 30);
   button('나가기', x + 18, y + h - 80, bw, 62, quit, { px: 20 }); button('계속하기!', x + 28 + bw, y + h - 80, bw, 62, resume, { px: 22, fill: TRACK, col: '#fff', big: true });
 }
 
@@ -213,7 +220,7 @@ addEventListener('keydown', e => {
   else if (mode === 'sports' && !net.inside) { save.sport = SPORTS[clamp(SPORTS.indexOf(sportOf(save.sport)) + (s === 'L' ? -1 : 1), 0, SPORTS.length - 1)].id; store(); sfx.tick(s === 'L'); }
 });
 // 달리는 동안에는 화면의 왼쪽 절반, 오른쪽 절반이 모두 버튼이다
-cv.addEventListener('pointerdown', e => { if (halt !== null) { eaten = false; if (halt === 'ask') hold({ x: e.clientX / view.Z, y: e.clientY / view.Z }); return; } if (onStop(e)) { stop(); eaten = true; return; } if (mode === 'race' && !R.live?.watch) press(e.clientX < innerWidth / 2 ? 'L' : 'R', e.timeStamp, 'touch'); else if (mode === 'event' && E?.playing) { const s = e.clientX < innerWidth / 2 ? 'L' : 'R'; downs.set('p' + e.pointerId, s); E.press(s, (e.timeStamp - prev) / 1000, 'touch'); eaten = true; } else {
+cv.addEventListener('pointerdown', e => { if (halt !== null) { eaten = false; if (halt === 'ask') hold({ x: e.clientX / view.Z, y: e.clientY / view.Z }); return; } if (onStop(e)) { stop(); eaten = true; return; } if (mode === 'race' && !R.live?.watch) press(e.clientX < innerWidth / 2 ? 'L' : 'R', e.timeStamp, 'touch'); else if (mode === 'event' && E?.playing) { const spot = E.spot?.(e.clientX / view.Z, e.clientY / view.Z); if (spot) { E.tech?.(spot, (e.timeStamp - prev) / 1000, false, 'touch'); eaten = true; return; } const s = e.clientX < innerWidth / 2 ? 'L' : 'R'; downs.set('p' + e.pointerId, s); E.press(s, (e.timeStamp - prev) / 1000, 'touch'); eaten = true; } else {
   const x = e.clientX / view.Z, y = e.clientY / view.Z; if (mode === 'event' && E?.point && finger === null && E.point('down', x, y, e.pointerType !== 'mouse')) { finger = e.pointerId; eaten = true; wake(); } else if (finger === null) { eaten = false; hold({ x, y }); } } });
 let finger: number | null = null; // 판을 누르고 있는 손가락. 다른 손가락은 못 본 척한다
 addEventListener('pointermove', e => { if (e.pointerId === finger && mode === 'event') E?.point?.('move', e.clientX / view.Z, e.clientY / view.Z, e.pointerType !== 'mouse'); });
@@ -485,6 +492,7 @@ const FUN = ['번개토끼', '씩씩한곰', '날쌘여우', '웃는고래', '�
 const home: Home = {
   clock: 0, crowd: [], begin: () => begins(), teach: () => teacherDoor(home), full: document.fullscreenEnabled ? () => void full() : null, friends: () => home.go('friends'),
   sports: SPORTS, get room() { return net.inside; }, get sport() { return sportOf(net.inside ? net.game : save.sport); }, choose(id) { if (net.inside) net.setGame(id); else { save.sport = id; store(); } },
+  practice: k => { unlock(save.sound); practice(k); },
   sound() { save.sound = !save.sound; store(); unlock(save.sound); setOn(save.sound); },
   get mode() { return mode; }, get first() { return first; }, then() { const to = next; next = 'title'; return to; },
   dressUp() { const to = home.then(); home.go('locker'); first = true; after = to; },
@@ -520,7 +528,7 @@ function frame(now: number) {
   g.setTransform(view.D, 0, 0, view.D, 0, 0); clearSpots();
   home.clock = clock; home.crowd = tile;
   const frozen = halt !== null && live() && still?.width === cv.width && still.height === cv.height; if (halt === null) still = null;
-  if (frozen) { g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(still!, 0, 0); g.setTransform(view.D, 0, 0, view.D, 0, 0); } else if (mode === 'title') drawTitle(home); else if (mode === 'sports') drawSports(home); else if (mode === 'event') E!.draw({ SH, PAD, crowd: tile }); else if (mode === 'pick') drawPick(home); else if (mode === 'friends') drawFriends(home); else if (mode === 'join') drawJoin(home); else if (mode === 'lobby') drawLobby(home); else if (mode === 'race') drawRace(); else if (mode === 'result') drawResult(); else if (mode === 'code') drawCode(home); else if (mode === 'who') drawWho(home); else if (mode === 'best') drawBest(home); else if (mode === 'door') drawDoor(home); else if (mode === 'teacher') drawTeacher(home);
+  if (frozen) { g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(still!, 0, 0); g.setTransform(view.D, 0, 0, view.D, 0, 0); } else if (mode === 'title') drawTitle(home); else if (mode === 'sports') drawSports(home); else if (mode === 'event') E!.draw({ SH, PAD, crowd: tile }); else if (mode === 'pick') drawPick(home); else if (mode === 'moves' || mode === 'drill') drawMoves(home); else if (mode === 'friends') drawFriends(home); else if (mode === 'join') drawJoin(home); else if (mode === 'lobby') drawLobby(home); else if (mode === 'race') drawRace(); else if (mode === 'result') drawResult(); else if (mode === 'code') drawCode(home); else if (mode === 'who') drawWho(home); else if (mode === 'best') drawBest(home); else if (mode === 'door') drawDoor(home); else if (mode === 'teacher') drawTeacher(home);
   else { const s = drawLocker(home); nick.hidden = !s.h || blocked(); Object.assign(nick.style, { left: s.x * view.Z + 'px', top: s.y * view.Z + 'px', width: s.w + 'px', transform: `scale(${view.Z})`, transformOrigin: '0 0' }); }
   if (!frozen) for (const p of parts) if (p.kind === 'paper') { g.save(); g.translate(p.x, p.y); g.rotate(p.r); g.fillStyle = p.c; g.fillRect(-6, -4, 12, 8); g.restore(); }
   drawStop();

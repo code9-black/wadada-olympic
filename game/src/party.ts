@@ -25,6 +25,8 @@ export class Party {
   /** 모두가 함께 쓰는 시계(초). 0이 출발 신호 */
   get t() { return (performance.now() - this.gun) / 1000; }
   get st() { return this.race.st; }
+  /** 모두 새 화면이라 새 난이도로 하는 경기 */
+  get renewed() { return this.race.rule === 1; }
   /** 같은 조는 어느 기기에서나 같은 무작위 수를 얻는다. salt가 다르면 다른 줄기 */
   rnd(salt = 0) { return seeded(this.race.seed + this.track * 7919 + salt * 104729); }
   /** 조가 여럿일 때의 이름 */

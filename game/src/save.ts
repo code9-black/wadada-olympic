@@ -4,11 +4,12 @@ import { SHIRTS, SHOES, type Look } from './athlete.ts';
 import { PLAIN, type Looks } from './look.ts';
 const KEY = 'wadada.v2', OLD = 'wadada.v1'; // 경기가 길어져서 예전 기록은 쓰지 않고 별명, 모습, 뱃지만 옮긴다
 /** 종목 하나의 기록. 100m의 기록은 예전부터 쓰던 자리(save 바로 아래)에 그대로 둔다 */
-export interface Record1 { best: { touch: number | null; key: number | null }; recent: number[]; badges: number[]; stage: number }
+export interface Record1 { best: { touch: number | null; key: number | null }; recent: number[]; badges: number[]; stage: number; /** 고른 규칙(오목) */ rule?: number }
 const fresh = () => ({
   sport: 'run', ev: {} as Record<string, Record1>,
   nick: '', look: { ...PLAIN } as Looks, best: { touch: null as number | null, key: null as number | null },
-  recent: [] as number[], badges: [] as number[], sound: true, stage: 0
+  recent: [] as number[], badges: [] as number[], sound: true, stage: 0,
+  /** 종목마다 경기에서 하려고 고른 기술, 연습에서 익힌 기술 */ moves: {} as Record<string, number[]>, learned: {} as Record<string, number[]>
 });
 export const save = fresh();
 let slot = ''; const place = (s: string) => s ? KEY + '.' + s : KEY;
