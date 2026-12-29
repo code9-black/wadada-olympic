@@ -1,7 +1,9 @@
 /* 오목 규칙과 컴퓨터 상대. 화면도 통신도 모른다.
    19×19줄, 다섯 개 이상을 먼저 이으면 이긴다. 못 두는 자리(금수)는 없다.
+   렌주룰을 고르면 검은 돌 쪽 기기가 금수를 못 두게 막는다(omok-renju.ts). 그래서 판을 읽는 법은 두 규칙이 같다.
    한 판은 두 사람이 남긴 기록(logs)만으로 정해지므로, 끊겼다 돌아와도 기록을 다시 읽으면 판이 되살아난다 */
 import type { Look } from './athlete.ts';
+import { foulAt, padded, wrap } from './omok-renju.ts';
 export const N = 19, CELLS = N * N;
 /** 기록에 적는 수. 0~360은 놓은 자리, 나머지는 시간이 지나 넘어감, 그만두기, 상대가 오래 없어서 끝냄 */
 export const PASS = 400, QUIT = 401, GONE = 402;
@@ -101,23 +103,25 @@ export const MINDS: Mind[] = [
 ];
 const near = (b: Board) => { const out: number[] = []; for (let c = 0; c < CELLS; c++) { if (b[c]) continue; const x = c % N, y = c / N | 0; let ok = false; for (let v = Math.max(0, y - 2); v <= Math.min(N - 1, y + 2) && !ok; v++) for (let u = Math.max(0, x - 2); u <= Math.min(N - 1, x + 2); u++) if (b[at(u, v)]) { ok = true; break; } if (ok) out.push(c); } return out; };
 /** 넷을 계속 만들어 이기는 첫 수를 찾는다. fuel은 읽는 양의 한도 */
-function chase(b: Board, c: number, deep: number, fuel: { n: number }): number {
-  if (deep <= 0 || fuel.n <= 0) return -1; const o = 3 - c, list = near(b); let must = -1; fuel.n -= list.length;
-  for (const p of list) { const s = shapes(b, p, c); if (s.includes(7)) return p; if (must < 0 && shapes(b, p, o).includes(7)) must = p; }
+function chase(b: Board, c: number, deep: number, fuel: { n: number }, renju = false): number {
+  if (deep <= 0 || fuel.n <= 0) return -1; const o = 3 - c, list = near(b), out = (p: number) => renju && banned(b, p); let must = -1; fuel.n -= list.length;
+  for (const p of list) { const s = shapes(b, p, c); if (s.includes(7) && !(c === 1 && out(p))) return p; if (must < 0 && shapes(b, p, o).includes(7) && !(o === 1 && out(p))) must = p; }
   for (const p of must >= 0 ? [must] : list) {
-    const s = shapes(b, p, c); if (!s.some(k => k === 5 || k === 6)) continue; if (s.includes(6) || s.filter(k => k === 5).length > 1) return p;
-    b[p] = c; let stop = -1; for (const q of near(b)) if (shapes(b, q, c).includes(7)) { stop = q; break; }
-    let win = false; if (stop >= 0) { b[stop] = o; win = !five(b, stop) && chase(b, c, deep - 1, fuel) >= 0; b[stop] = 0; } b[p] = 0; if (win) return p;
+    const s = shapes(b, p, c); if (!s.some(k => k === 5 || k === 6) || c === 1 && out(p)) continue; if (s.includes(6) || s.filter(k => k === 5).length > 1) return p;
+    b[p] = c; let stop = -1; for (const q of near(b)) if (shapes(b, q, c).includes(7) && !(c === 1 && out(q))) { stop = q; break; }
+    let win = false; if (stop >= 0 && o === 1 && out(stop)) win = true; else if (stop >= 0) { b[stop] = o; win = !five(b, stop) && chase(b, c, deep - 1, fuel, renju) >= 0; b[stop] = 0; } b[p] = 0; if (win) return p;
   } return -1;
 }
-/** 컴퓨터가 둘 자리. c는 자기 돌(1, 2) */
-export function think(b: Board, c: number, m: Mind, rnd: () => number = Math.random): number {
-  const o = 3 - c, list = near(b); if (!list.length) return b[at(9, 9)] ? b.indexOf(0) : at(9, 9);
+/** 렌주룰에서 검은 돌이 못 두는 자리인지 */
+export const banned = (b: Board, p: number) => foulAt(wrap(b), padded(p)) !== '';
+/** 컴퓨터가 둘 자리. c는 자기 돌(1, 2). 둘 곳이 없으면 PASS */
+export function think(b: Board, c: number, m: Mind, rnd: () => number = Math.random, renju = false): number {
+  const o = 3 - c, w = renju ? wrap(b) : null, no = new Set<number>(), list = near(b).filter(p => { if (!w || !foulAt(w, padded(p))) return true; no.add(p); return c === 2; }); if (!list.length) { if (!b[at(9, 9)] && !no.has(at(9, 9))) return at(9, 9); for (let p = 0; p < CELLS; p++) if (!b[p] && !no.has(p)) return p; return PASS; }
   // 첫 응수는 가까운 자리 가운데서 고른다
-  const all = list.map(p => ({ p, a: shapes(b, p, c), d: shapes(b, p, o) })), pick = (l: typeof all) => l[Math.floor(rnd() * l.length)].p;
+  const all = list.map(p => ({ p, a: shapes(b, p, c), d: no.has(p) ? [0, 0, 0, 0] : shapes(b, p, o) })), pick = (l: typeof all) => l[Math.floor(rnd() * l.length)].p;
   const win = all.filter(k => k.a.includes(7)); if (win.length && rnd() < m.own) return pick(win);
   const block = all.filter(k => k.d.includes(7)), saw4 = rnd() < m.see4, saw3 = rnd() < m.see3; if (block.length && saw4) return block.sort((p, q) => worth(q.a) - worth(p.a))[0].p;
-  if (m.deep) { const p = chase(b, c, m.deep, { n: 60000 }); if (p >= 0) return p; }
+  if (m.deep) { const p = chase(b, c, m.deep, { n: 60000 }, renju); if (p >= 0) return p; }
   let best = -1, top = -1; for (const k of all) {
     let d = worth(k.d); if (!saw4 && d >= 1e6) d = 0; if (!saw3 && d >= 30000) d = 300; else if (!saw3) d = Math.min(d, 300); let a = worth(k.a); if (rnd() > m.own) a = Math.min(a, 200);
     const x = k.p % N, y = k.p / N | 0, mid = 9 - Math.max(Math.abs(x - 9), Math.abs(y - 9)), v = (a + d * m.guard + mid * 2 + 20) * Math.exp((rnd() - .5) * 2 * m.blur); if (v > top) { top = v; best = k.p; }
