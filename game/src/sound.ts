@@ -1,8 +1,7 @@
 /* 소리: 음악, 관중, 박수는 녹음(모두 CC0, 출처는 src/sound/CREDITS.md), 짧은 효과음은 Web Audio로 만든다.
    지지직거리지 않게 하는 세 가지: 모든 소리는 0에서 부드럽게 시작하고 끝난다, 한꺼번에 나는 소리의 수를 막는다,
    마지막에 소리 크기를 눌러 최대 크기를 넘지 않는다 */
-import tuneUrl from './sound/tune.mp3';
-import tune2Url from './sound/tune2.mp3';
+import { LOUD, SONGS, pick, type Place } from './songs.ts';
 import crowdUrl from './sound/crowd.mp3';
 import clapsUrl from './sound/claps.mp3';
 import yayUrl from './sound/yay.mp3';
@@ -11,62 +10,80 @@ import kidsUrl from './sound/kids.mp3';
 import winUrl from './sound/win.mp3';
 import clapUrl from './sound/clap.mp3';
 
-const FILES = { tune: tuneUrl, tune2: tune2Url, crowd: crowdUrl, claps: clapsUrl, yay: yayUrl, roar: roarUrl, kids: kidsUrl, win: winUrl, clap: clapUrl };
+const FILES = { crowd: crowdUrl, claps: clapsUrl, yay: yayUrl, roar: roarUrl, kids: kidsUrl, win: winUrl, clap: clapUrl };
 type Name = keyof typeof FILES;
 /* 되풀이하는 소리의 한 바퀴 길이(초). 파일은 이보다 조금 길어서 이음매가 안 들린다 */
-const TURN: Partial<Record<Name, number>> = { tune: 17.440635, tune2: 45.405215, crowd: 8.2, claps: 4.4 };
+const TURN: Partial<Record<Name, number>> = { crowd: 8.2, claps: 4.4 };
+const CROWD = .6; // 관중과 박수를 줄이는 정도
 const HEAD = .1; // 되풀이를 시작하는 자리
 
 let ac: AudioContext | null = null, out: GainNode, noiseBuf: AudioBuffer, voices = 0;
 const bufs: Partial<Record<Name, AudioBuffer>> = {}, loops: Partial<Record<Name, { src: AudioBufferSourceNode; g: GainNode }>> = {}, want: Partial<Record<Name, number>> = {};
 
 async function bytes(url: string) {
-  if (!url.startsWith('data:')) return (await fetch(url)).arrayBuffer();
+  if (!url.startsWith('data:')) return fetch(url).then(r => { if (!r.ok) throw new Error('소리 파일'); return r.arrayBuffer(); });
   const s = atob(url.slice(url.indexOf(',') + 1)), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b.buffer;
 }
 async function loadAll(a: AudioContext) { // 하나씩 풀어서 느린 기기가 멈칫하지 않게 한다
-  for (const n of ['tune', 'clap', 'crowd', 'claps', 'yay', 'roar', 'win', 'kids', 'tune2'] as Name[]) {
+  for (const n of ['clap', 'crowd', 'claps', 'yay', 'roar', 'win', 'kids'] as Name[]) {
     try { const raw = await bytes(FILES[n]); bufs[n] = await new Promise<AudioBuffer>((ok, no) => { void a.decodeAudioData(raw, ok, no)?.catch(no); }); if (want[n]) level(n, want[n]!, .4); } catch { /* 이 소리 없이 계속 */ }
   }
 }
 export function unlock(on: boolean) { // 브라우저는 버튼을 누른 뒤에만 소리를 허락한다
-  if (ac) { if (ac.state !== 'running') void ac.resume(); return; }
+  live = on; if (ac) { if (ac.state !== 'running') void ac.resume(); return; }
   try {
     const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    const a = new AC({ latencyHint: .04 }); out = a.createGain(); out.gain.value = on ? 1 : 0; // 조금 넉넉히 미리 계산해 느린 기기에서도 끊기지 않게
-    const lim = a.createDynamicsCompressor(), end = a.createGain(); lim.threshold.value = -8; lim.knee.value = 4; lim.ratio.value = 20; lim.attack.value = .002; lim.release.value = .16; end.gain.value = .5;
+    const a = new AC({ latencyHint: .06 }); out = a.createGain(); out.gain.value = on ? 1 : 0; // 조금 넉넉히 미리 계산해 느린 기기에서도 끊기지 않게
+    const lim = a.createDynamicsCompressor(), end = a.createGain(); lim.threshold.value = -4; lim.knee.value = 4; lim.ratio.value = 20; lim.attack.value = .002; lim.release.value = .16; end.gain.value = .6;
     out.connect(lim); lim.connect(end); end.connect(a.destination);
     noiseBuf = a.createBuffer(1, a.sampleRate, a.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    ac = a; void loadAll(a);
+    ac = a; void loadAll(a); if (place) void next();
   } catch { ac = null; }
 }
 /* 되풀이하는 소리의 크기를 천천히 바꾼다. 0이면 잦아든 뒤 멈춘다 */
 function level(n: Name, v: number, slow: number) {
   want[n] = v; if (!ac) return; const buf = bufs[n]; let l = loops[n];
-  if (v > 0 && !l && buf) { const src = ac.createBufferSource(), g = ac.createGain(); src.buffer = buf; src.loop = true; src.loopStart = HEAD; src.loopEnd = HEAD + TURN[n]!; g.gain.value = 0; src.connect(g); g.connect(out); src.start(0, n === 'tune' || n === 'tune2' ? 0 : HEAD); l = loops[n] = { src, g }; }
+  if (v > 0 && !l && buf) { const src = ac.createBufferSource(), g = ac.createGain(); src.buffer = buf; src.loop = true; src.loopStart = HEAD; src.loopEnd = HEAD + TURN[n]!; g.gain.value = 0; src.connect(g); g.connect(out); src.start(0, HEAD); l = loops[n] = { src, g }; }
   if (!l) return; const t = ac.currentTime; l.g.gain.cancelScheduledValues(t); l.g.gain.setTargetAtTime(v, t, slow);
   if (v <= 0) { delete loops[n]; l.src.stop(t + slow * 6); }
 }
-/** 배경 음악. 친구들을 만나는 화면(lobby)에서는 다른 곡 */
-export function music(on: boolean, lobby = false) {
-  for (const [n, v] of [['tune', on && !lobby ? .5 : 0], ['tune2', on && lobby ? .36 : 0]] as [Name, number][]) if ((want[n] ?? 0) !== v) level(n, v, v ? .25 : .12);
+/* 배경 음악: 자리마다 songs.ts의 목록에서 한 곡을 골라 그 곡만 내려받고, 끝나면 다른 곡으로 넘어간다. 못 받으면 음악 없이 계속한다 */
+let live = false, place: Place | null = null, turn = 0, song: { src: AudioBufferSourceNode; g: GainNode } | null = null, late = 0;
+const LAST = 'wadada.song.', last: Partial<Record<Place, string>> = {};
+function hushSong(slow: number) { if (!song || !ac) return; const { src, g } = song, t = ac.currentTime; song = null; src.onended = null; if (g.gain.cancelAndHoldAtTime) g.gain.cancelAndHoldAtTime(t); else g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, slow); src.stop(t + slow * 7); }
+async function next() {
+  const a = ac, at = place, my = ++turn; hushSong(.12); if (!a || !at || !live) return;
+  const list = SONGS[at]; try { last[at] ??= localStorage.getItem(LAST + at) ?? ''; } catch { /* 저장이 막힌 기기 */ }
+  const url = pick(list, last[at] ?? ''); if (!url) return;
+  try {
+    const wait = late - performance.now(); if (wait > 0) await new Promise(ok => setTimeout(ok, wait)); if (my !== turn) return;
+    const raw = await bytes(url); if (my !== turn) return;
+    const buf = await new Promise<AudioBuffer>((ok, no) => { void a.decodeAudioData(raw, ok, no)?.catch(no); }); if (my !== turn) return;
+    last[at] = url; try { localStorage.setItem(LAST + at, url); } catch { /* 저장이 막힌 기기 */ }
+    const src = a.createBufferSource(), g = a.createGain(), t = a.currentTime + .05, end = t + buf.duration, v = LOUD[at]; src.buffer = buf; src.connect(g); g.connect(out);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .4); g.gain.setValueAtTime(v, Math.max(t + .4, end - 2.5)); g.gain.linearRampToValueAtTime(0, Math.max(t + .5, end - .05));
+    src.onended = () => { if (my === turn) void next(); }; src.start(t); song = { src, g };
+  } catch { if (my === turn) late = performance.now() + 20000; if (my === turn && at === place) void next(); } // 인터넷이 끊겼으면 20초 뒤에 다시
 }
-export const setOn = (on: boolean) => { if (ac) out.gain.setTargetAtTime(on ? 1 : 0, ac.currentTime, .03); };
+/** 배경 음악이 나올 자리. null이면 잦아든다. 팡파르가 먼저인 자리는 wait초 뒤에 시작한다 */
+export function music(at: Place | null, wait = 0) { if (at === place) return; place = at; late = performance.now() + wait * 1000; void next(); }
+export const setOn = (on: boolean) => { const was = live; live = on; if (on !== was) void next(); if (ac) out.gain.setTargetAtTime(on ? 1 : 0, ac.currentTime, .03); };
 export const pause = (off: boolean) => { if (ac) void (off ? ac.suspend() : ac.resume()); };
-/** 관중 웅성거림의 크기 0~1 */
-export const roar = (v: number) => { if (Math.abs((want.crowd ?? 0) - v) > .03 || (!v && want.crowd)) level('crowd', v, .35); };
+/** 관중 웅성거림의 크기 0~1. 녹음이 잡음과 비슷해서 작게 내고, 아주 작은 소리(0.1까지)는 '지지직'으로 들리므로 아예 끈다 */
+export const roar = (loud: number) => { const v = loud <= .1 ? 0 : loud * CROWD; if (Math.abs((want.crowd ?? 0) - v) > .03 || (!v && want.crowd)) level('crowd', v, .35); };
 /** 이어지는 박수의 크기 0~1 */
-export const claps = (v: number) => { if ((want.claps ?? 0) !== v) level('claps', v, v ? .25 : .5); };
+export const claps = (loud: number) => { const v = loud * CROWD; if ((want.claps ?? 0) !== v) level('claps', v, v ? .25 : .5); };
 
+const SHORT = .72; // 짧은 소리를 줄이는 정도. 겹쳐도 마지막 누르개가 거의 일하지 않아야 소리가 찌그러지지 않는다
 const MOST = 22; // 한꺼번에 나는 짧은 소리의 수
 function hush(node: AudioScheduledSourceNode) { voices++; node.onended = () => { voices--; }; }
 function shot(n: Name, vol: number, wait = 0, rate = 1, pan = 0) {
   const buf = bufs[n]; if (!ac || !buf || voices >= MOST) return;
-  const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = buf; s.playbackRate.value = rate; g.gain.value = vol; s.connect(g);
+  const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = buf; s.playbackRate.value = rate; g.gain.value = vol * SHORT; s.connect(g);
   if (pan && ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(out); } else g.connect(out);
   hush(s); s.start(ac.currentTime + wait);
 }
-function shape(g: GainNode, t: number, vol: number, len: number, rise: number) { g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + rise); g.gain.exponentialRampToValueAtTime(.001, t + len); g.gain.linearRampToValueAtTime(0, t + len + .01); }
+function shape(g: GainNode, t: number, vol: number, len: number, rise: number) { g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol * SHORT, t + rise); g.gain.exponentialRampToValueAtTime(.001, t + len); g.gain.linearRampToValueAtTime(0, t + len + .01); }
 function noise(len: number, freq: number, vol: number, type: BiquadFilterType = 'lowpass') {
   if (!ac || voices >= MOST) return;
   const t = ac.currentTime, n = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();

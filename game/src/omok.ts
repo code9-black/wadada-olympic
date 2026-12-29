@@ -153,7 +153,7 @@ function omok(leave: () => void, again: () => void, party?: Party): Game {
   }
   // 시험 도구가 판을 읽고 대신 둔다. 공개하는 판에는 들어가지 않는다
   if (import.meta.env.PUBLIC_PROBE) Object.assign(window, { __omok: () => ({ n: t.moves.length, hash: t.moves.join('.'), seat, over: t.over, won: t.won, why: t.why, renju, no: [...no], wait: link?.waiting }), __omokPlay: () => { if (mine()) { const c = think(t.board, seat + 1, MINDS[party ? seat : 2], Math.random, renju); if (c === PASS) add(seat, c); else choose(c); put(); } }, __omokQuit: bye, __omokSet: (a: number[], b: number[]) => { t.logs[0].push(...a); t.logs[1].push(...b); t.run(); foeAt = 1e9; }, __omokPick: (c: number) => choose(c) });
-  return { playing: false, press() {}, point, key, update, draw };
+  return { playing: false, tune: 'omok', press() {}, point, key, update, draw };
 }
 
 /* ----- 구경: 모든 판을 한눈에. 판을 누르면 크게 ----- */
@@ -169,7 +169,7 @@ export function omokWatch(p: Party, leave: () => void): Game {
     if (big >= 0) one(games[big], l + 12, y0, w0, hh); else { const n = games.length; let cols = 1, size = 0; for (let c = 1; c <= n; c++) { const s = min((w0 - 12 * (c - 1)) / c, (hh / ceil(n / c) - 12) / 1.14); if (s > size) { size = s; cols = c; } } const rows = ceil(n / cols), cw = size + 12, ch = min(hh / rows, size * 1.14 + 16); games.forEach((k, i) => { const x = l + 12 + (w0 - cw * cols) / 2 + (i % cols) * cw, y = y0 + (hh - ch * rows) / 2 + floor(i / cols) * ch; tap(x, y, cw, ch, () => { big = i; sfx.tick(true); }); one(k, x + 6, y, cw - 12, ch - 6); }); }
     const w = min(320, W * .42), n = p.next, y = H - b - 62; button(big >= 0 && games.length > 1 ? '모두 보기' : '나가기', W / 2 - w - 6, y, w, 52, () => { if (big >= 0 && games.length > 1) big = -1; else leave(); }, { px: 20, fill: '#fff' }); button(n.label, W / 2 + 6, y, w, 52, () => n.go?.(), { px: n.go ? 25 : 18, off: !n.go, big: true, fill: TRACK, col: '#fff' });
   }
-  return { playing: false, press() {}, point: () => false, key: () => false, update(dt) { clock += dt; for (const k of games) if (k.t.moves.length !== k.n) { const jump = k.t.moves.length - k.n; k.n = k.t.moves.length; if (jump < 3) { k.fresh = k.t.last; k.at = clock; } } }, draw };
+  return { playing: false, tune: 'omok', press() {}, point: () => false, key: () => false, update(dt) { clock += dt; for (const k of games) if (k.t.moves.length !== k.n) { const jump = k.t.moves.length - k.n; k.n = k.t.moves.length; if (jump < 3) { k.fresh = k.t.last; k.at = clock; } } }, draw };
 }
 
 /* 종목 카드: 작은 판 위의 돌들 */

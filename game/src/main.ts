@@ -84,14 +84,14 @@ function newRace() {
 /* 고른 종목을 시작한다 */
 function play() {
   const s = sportOf(save.sport); if (!s.make) { newRace(); return; }
-  mode = 'event'; solo = true; drill = false; downs.clear(); music(false); nick.hidden = true; nick.blur(); parts = []; ui.big = ''; layout();
+  began = false; mode = 'event'; solo = true; drill = false; downs.clear(); music(null); nick.hidden = true; nick.blur(); parts = []; ui.big = ''; layout();
   E = s.make(() => home.go(s.levels ? 'pick' : 'sports'), () => { unlock(save.sound); wipe = clock; play(); });
 }
 /* 기술 하나를 되풀이해서 익힌다. 기록과 순위에 남지 않는다 */
-let drill = false;
+let drill = false, began = false; // began: 경기를 시작한 적이 있다. 끝나면 시상식 음악
 function practice(k: number) {
   const m = sportOf(save.sport).moves; if (!m) return; const again = () => { unlock(save.sound); wipe = clock; practice(k); };
-  mode = 'event'; solo = drill = true; downs.clear(); music(false); nick.hidden = true; nick.blur(); parts = []; ui.big = ''; wipe = clock; layout(); E = m.drill(k, () => home.go('drill'), again, () => home.go('pick'));
+  began = false; mode = 'event'; solo = drill = true; downs.clear(); music(null); nick.hidden = true; nick.blur(); parts = []; ui.big = ''; wipe = clock; layout(); E = m.drill(k, () => home.go('drill'), again, () => home.go('pick'));
 }
 /* ----- 친구와 함께 달리기 ----- */
 /* 출발 신호를 받았다. 내 조에서 달리고, 구경하기로 했으면 1조를 본다 */
@@ -104,7 +104,7 @@ function called(r: Start) {
 /* 100m가 아닌 종목을 친구들과 한다 */
 function together(r: Start, track: number, look: boolean) {
   const s = SPORTS.find(k => k.id === r.g); if (!s?.make || !s.board) return; const p = new Party(r, track, look), leave = () => { net.unfollow(); home.go('lobby'); };
-  unlock(save.sound); wipe = clock; mode = 'event'; solo = false; downs.clear(); eaten = false; music(false); claps(0); nick.hidden = true; nick.blur(); parts = []; ui.big = ''; layout(); 
+  unlock(save.sound); wipe = clock; began = drill = false; mode = 'event'; solo = false; downs.clear(); eaten = false; music(null); claps(0); nick.hidden = true; nick.blur(); parts = []; ui.big = ''; layout(); 
   const need: Record<string, number> = { archery: 38, bar: 38, jump: 38, javelin: 38, ...(p.seats.includes(null) && { fence: 95, tkd: 58 }) }; // 친구와 겨루던 중이면 경기가 되살아난다
   if (p.back && p.limit - p.t < (need[r.g] ?? 0)) { p.done(); leave(); return; } // 새로 고침하고 돌아왔는데 처음부터 다시 하기에는 늦었다
   E = look ? (s.watch ?? ((q: Party, out: () => void) => watching(q, s, out)))(p, leave) : s.make(leave, leave, p); layout();
@@ -145,7 +145,7 @@ function tell(l: Live, end: boolean) {
 }
 function begin(run: Runner[], mine: LocalRunner, setLen: number, live: Live | null) {
   R = { run, mine, live, phase: 'mark', pt: 0, t: 0, scale: 1, setLen, early: false, fins: 0, demo: 0, hb: 0, said: {}, sayT: -1, wait: 0, freeze: 0, close: null, snap: false, photo: false, shot: null, place: 8, board: [], title: '', notes: [], next: 0, at: 0 };
-  mode = 'race'; solo = !live; music(false); nick.hidden = true; nick.blur(); cam = 0; parts = []; bars = []; taps = { touch: 0, key: 0 };
+  mode = 'race'; solo = !live; music(null); nick.hidden = true; nick.blur(); cam = 0; parts = []; bars = []; taps = { touch: 0, key: 0 };
   Object.assign(ui, { big: '제자리에', say: '', q: 0, next: null, clock: '0.00', place: !live ? '100m' : live.race.tracks.length > 1 ? live.track + 1 + '조' : live.watch ? '구경' : '100m' }); judge('');
   Object.assign(fx, { lite: fx.lite, pop: 0, ring: 0, combo: 0, big: -9, slow: 0 }); claps(0); layout(); prepare(run.map(r => r.look), laneH * 2.65, view.D); roar(.3); sfx.ready();
 }
@@ -241,7 +241,8 @@ function update(dt: number) {
   clock += dt; shake = Math.max(0, shake - dt); fx.pop = Math.max(0, fx.pop - dt * 5); fx.ring = Math.max(0, fx.ring - dt * 3.2);
   for (const p of parts) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.r += dt * 5; }
   parts = parts.filter(p => p.life > 0);
-  if (mode === 'event') { E!.update(dt); return; }
+  if (mode === 'event') { E!.update(dt); if (E!.playing) began = true; if (mode === 'event') { if (E!.tune) music(E!.tune); else if (began && !E!.playing && !drill) music('award', 3.5); else music(null); } return; }
+  if (mode === 'result') music('award', 3.5);
   if (mode === 'result' && clock - R.at > 4) { claps(0); roar(.1); }
   if (mode === 'result' && R.live) { follow(R.live); return; } // 아직 달리는 친구의 기록을 기다린다
   if (mode !== 'race') return;
@@ -485,7 +486,7 @@ function drawResult() {
 /* ----- 처음 화면들 사이 오가기 ----- */
 let wipe = -9; // 화면이 바뀔 때 색 띠가 휙 지나간다
 const social = () => mode === 'friends' || mode === 'join' || mode === 'lobby' || net.inside;
-const hall = () => { if (mode === 'race' || mode === 'result' || mode === 'event') return; roar(social() ? 0 : .08); claps(0); music(true, social()); };
+const hall = () => { if (mode === 'race' || mode === 'result' || mode === 'event') return; roar(0); claps(0); music(social() ? 'lobby' : 'title'); };
 const wake = () => { unlock(save.sound); hall(); };
 let after: Screen = 'title', first = false, next: Screen = 'title'; // after: 꾸미기를 마치면 돌아갈 곳, next: 누구인지 고른 뒤에 갈 곳
 const FUN = ['번개토끼', '씩씩한곰', '날쌘여우', '웃는고래', '용감한콩', '쌩쌩거북', '통통감자', '반짝별', '와다닭', '빠른만두'];

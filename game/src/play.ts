@@ -1,6 +1,7 @@
 /* 새 종목이 함께 쓰는 틀: 종목의 모양(Sport, Game), 위쪽 기록판, 두 버튼 조작판, 튀는 입자, 시상식.
    새 종목은 Game을 만들고 sports.ts의 목록에 한 줄을 더하면 화면에 나타난다 */
 import { clamp, type Side, type Kind } from './rules.ts';
+import type { Place } from './songs.ts';
 import { INK, SHIRTS, type Look, type Pose, type Sport as Kit } from './athlete.ts';
 import { myLook } from './save.ts';
 import { g, view, text, width, box, path, athlete, button, SUN, PAPER, TRACK, BLUE } from './screen.ts';
@@ -15,6 +16,8 @@ export interface Area { SH: number; PAD: number; crowd: HTMLCanvasElement[] }
 export interface Game {
   /** true면 화면 왼쪽, 오른쪽 절반이 두 버튼이다. false면 그려 둔 버튼을 누른다 */
   readonly playing: boolean;
+  /** 하는 동안 내내 나올 음악의 자리(오목) */
+  readonly tune?: Place;
   /** late: 누른 시각이 지금 화면보다 얼마나 앞뒤인지(초) */
   press(side: Side, late: number, by: 'touch' | 'key'): void;
   /** 버튼에서 손을 떼는 순간. '꾹 누르기'가 있는 종목만 만든다. ok가 false면 뗀 것이 아니라 끊긴 것(알림 창, 화면 전환) */
