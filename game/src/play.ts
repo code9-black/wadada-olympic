@@ -43,6 +43,8 @@ export interface Sport {
   rivals: Look[][];
   /** 예선, 준결승, 결승 말고 다른 단계를 쓰는 종목. rivals와 개수가 같다 */
   levels?: { name: string; word: string; line: string }[];
+  /** 규칙을 고르는 종목. 고른 번호는 rec(id).rule */
+  rules?: { names: string[]; lines: string[]; /** 대기실에 쓰는 짧은 말 */ brief: string[] };
   /** 경기를 새로 만든다. 100m는 main.ts에 있어서 비워 둔다 */
   /** 종목 카드에서 동작의 진행. 비우면 달리기처럼 되풀이한다 */
   ph?: (clock: number) => number;
