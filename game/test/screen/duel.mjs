@@ -1,4 +1,4 @@
-// 펜싱(fence)이나 태권도(tkd) 한 판을 말풍선을 따라 하고 장면을 찍는다. 인자: 종목 폭 높이 결과폴더 단계(0~2) 방식(read, keys: 바로 가기 키, mash, idle, touch). U로 주소
+// 펜싱(fence)이나 태권도(tkd) 한 판을 말풍선을 따라 하고 장면을 찍는다. 인자: 종목 폭 높이 결과폴더 단계(0~4) 방식(read, keys: 바로 가기 키, mash, idle, touch). U로 주소
 import {createRequire} from 'module';import fs from 'fs';const {chromium}=createRequire(import.meta.url)('playwright');
 const [,,id,W,H,out,st='0',mode='read']=process.argv;fs.mkdirSync(out,{recursive:true});const isT=mode==='touch';
 const b=await chromium.launch(process.env.U?.startsWith('https')?{args:['--proxy-server='+process.env.HTTPS_PROXY]}:{}),c=await b.newContext({viewport:{width:+W,height:+H},hasTouch:isT,isMobile:isT}),p=await c.newPage(),errs=[];p.on('pageerror',e=>{errs.push(e.message);console.log(e.stack.slice(0,600))});p.on('console',m=>m.type()==='error'&&errs.push(m.text()));
@@ -10,15 +10,15 @@ const step=k=>p.evaluate(k=>__step(k),k),T=()=>p.evaluate(()=>[...__txt]);let n=
 const code={L:'KeyF',R:'KeyJ',UL:'KeyR',UR:'KeyU',CU:'KeyG',CD:'KeyH'},at={L:[.15,.92],R:[.85,.92],UL:[.15,.71],UR:[.85,.71],CU:[.5,.71],CD:[.5,.92]};
 const tap=async(...ks)=>{if(isT){const pts=ks.map((k,i)=>({x:W*at[k][0],y:H*at[k][1],id:i+1}));for(let i=1;i<=pts.length;i++){await d.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:pts.slice(0,i)});await step(1)}await d.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})}else{for(const k of ks){await p.evaluate(c=>__k('keydown',c),code[k]);await step(1)}for(const k of ks)await p.evaluate(c=>__k('keyup',c),code[k])}};
 const tapText=async s=>{const v=await p.evaluate(s=>__pos[s]&&[__pos[s][0]*innerWidth/__pos[s][2],__pos[s][1]*innerWidth/__pos[s][2]],s);if(!v)throw Error('글자 없음 '+s);isT?await p.touchscreen.tap(...v):await p.mouse.click(...v)};
-const name={fence:'펜싱',tkd:'태권도'}[id];await step(40);await tapText('혼자하기');await step(45);await shot('sports');await tapText(name);await step(45);await shot('pick');await tapText(['예선','준결승','결승'][+st]);await step(60);await shot('intro');await tap('L');
+const name={fence:'펜싱',tkd:'태권도'}[id];await step(40);await tapText('혼자하기');await step(45);await shot('sports');await tapText(name);await step(45);await shot('pick');{const w=['쉬움','보통','어려움','고수','최고수'][+st],s=await T();await tapText(s.includes(w)?w:`${+st+1}단계 ${w}`)}await step(60);await shot('intro');await tap('L');
 const seen={},once=async(k,w=0)=>{if(!seen[k]){seen[k]=1;if(w)await step(w);await shot(k)}};let f=0,busy=0;
 const KEYS=['빗나감','피했다!','파라드! 막았다!','리포스트!','챙!','챙! 막혔다','투슈! +1','한 점 내줬어요','경례!','뒤차기 4점!','4점 내줬어요','머리 돌려차기 3점!','2점 내줬어요','3점 내줬어요','막은 다음 받아차기!','3점 받아차기!','막혔다!','팡! 똑같네','헛발질!','이겼다!','아깝다!'];
 // 말풍선의 끝말로 버튼을 고른다. 준결승부터는 상대 머리 위 이름표를 본다
 const SAY=[['얼굴막기!','UL'],['머리 돌려차기!','UR'],['머리 받아차기!','UR'],['몸통막기!','L'],['몸통 돌려차기!','R'],['몸통 받아차기!','R'],['파라드로 막아요','UL'],['롱페로 피해요','L'],['빈틈이다! 팡트!','UR'],['닿는다! 팡트!','UR'],['(리포스트)','UR'],['빈틈이다! 마르쉬!','R'],['다가가요','R']],TAG=[['뒤차기','CU',38],['몸통 돌려차기','L',2],['머리 돌려차기','UL',2]];
-for(;f<60*150;f+=3){await step(3);const s=await T(),has=x=>s.some(y=>y.includes(x));if(has('종목 고르기'))break;for(const k of KEYS)if(has(k))await once(k.replace(/[!? +]/g,''),k==='경례!'?22:2);
+for(;f<60*150;f+=3){await step(3);const s=await T(),has=x=>s.some(y=>y.includes(x));if(has('단계 고르기'))break;for(const k of KEYS)if(has(k))await once(k.replace(/[!? +]/g,''),k==='경례!'?22:2);
  if(mode==='idle')continue;if(mode==='mash'){await tap(['L','R','UL','UR','CU','CD'][Math.random()*6|0]);continue}
  if(f<busy)continue;const talk=s.filter(x=>x.endsWith('!')||x.endsWith('요')||x.endsWith(')')).filter(x=>x.length>7);
  if(+st===0){const g=SAY.find(([k])=>talk.some(x=>x.endsWith(k)));if(g){await step(6);f+=6;await once('g-'+g[0].replace(/[!? ()]/g,''));await tap(g[1]);await step(3);await once('do-'+g[1]+g[0].slice(0,2));busy=f+(g[1]==='R'&&id==='fence'?12:26)}}
  else{const n=await p.evaluate(()=>{const v=Object.entries(__tag).filter(([k,t])=>t[1]>=performance.now()-60&&t[0]>innerWidth*.5);return v.length?v[0][0]:''});const g=TAG.find(([k])=>k===n);if(n==='빈틈'){await step(5);f+=5;await once('gap');await tap(Math.random()<.5?'CD':'R');busy=f+50}else if(g){await once('tag-'+n);await step(g[2]);f+=g[2];await tap(g[1]);await step(4);await once('do-'+g[1]);busy=f+40}else if(n&&n.endsWith('막기')){await tap(n==='몸통막기'?'UR':'R');busy=f+30}}}
 await step(70);await shot('result');const s=await T();console.log(out,'초',(f/60).toFixed(0),'|',s.filter(x=>/대 \d|기록|뱃지/.test(x)).join(' / '),'| 오류',errs.length,errs.slice(0,3));
-await tapText('종목 고르기');await step(45);console.log((await T()).includes('어떤 종목을 할래?')?'돌아가기 통과':'돌아가기 실패',await p.evaluate(()=>localStorage['wadada.v2']));await b.close();
+await tapText('단계 고르기');await step(45);console.log((await T()).some(x=>x.includes('몇 단계랑'))?'돌아가기 통과':'돌아가기 실패',await p.evaluate(()=>localStorage['wadada.v2']));await b.close();

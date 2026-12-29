@@ -2,7 +2,7 @@
 import { Bout, FENCERS, FENCE_RIVALS, HALF, LEAP, REACH, STRETCH } from '../src/fence-rules.ts';
 import { answer, FIGHTERS, Match, TKD_RIVALS, type Act, type Move } from '../src/tkd-rules.ts';
 import { seeded, type Side } from '../src/rules.ts';
-const H = 1 / 120, N = 250, PCT = (v: number) => (v * 100).toFixed(0).padStart(3) + '%';
+const H = 1 / 120, N = 200, PCT = (v: number) => (v * 100).toFixed(0).padStart(3) + '%';
 let bad = 0; const want = (name: string, ok: boolean) => { if (!ok) { bad++; console.log('  실패:', name); } };
 type Kid = 'good' | 'kid' | 'chase' | 'mash' | 'mashBoth' | 'idle' | 'same' | 'quick' | 'low' // quick: 머리차기를 늘 먼저 차기로, low: 얼굴막기를 모르는 아이
  | 'block' | 'wall' | 'spinner' | 'dodger'; // block: 롱페 대신 파라드, wall: 파라드만 마구 누르다 찌르기, spinner: 뒤차기만, dodger: 빠지기만 하다 뒤차기
@@ -45,12 +45,12 @@ function tkd(st: number, how: Kid, seed: number): Out {
   return { win: 0, me: m.score[0], foe: m.score[1], sec: t };
 }
 for (const [name, play, kinds] of [['펜싱', fence, ['good', 'kid', 'block', 'wall', 'chase', 'mash', 'mashBoth', 'idle']], ['태권도', tkd, ['good', 'kid', 'quick', 'low', 'chase', 'same', 'mash', 'mashBoth', 'spinner', 'dodger', 'idle']]] as [string, typeof fence, Kid[]][]) {
-  console.log(name + ' 승률 (예선 / 준결승 / 결승), 평균 점수, 시간');
+  console.log(name + ' 승률 (1단계에서 5단계까지), 평균 점수, 시간');
   for (const how of kinds) {
-    const r = [0, 1, 2].map(st => { const a = Array.from({ length: N }, (_, i) => play(st, how, i * 7 + 3)), s = (f: (o: Out) => number) => a.reduce((p, o) => p + f(o), 0) / N; return { win: s(o => o.win), me: s(o => o.me), foe: s(o => o.foe), sec: s(o => o.sec) }; });
+    const r = [0, 1, 2, 3, 4].map(st => { const a = Array.from({ length: N }, (_, i) => play(st, how, i * 7 + 3)), s = (f: (o: Out) => number) => a.reduce((p, o) => p + f(o), 0) / N; return { win: s(o => o.win), me: s(o => o.me), foe: s(o => o.foe), sec: s(o => o.sec) }; });
     console.log(' ', how.padEnd(9), r.map(o => `${PCT(o.win)} ${o.me.toFixed(1)}:${o.foe.toFixed(1)} ${o.sec.toFixed(0)}초`).join('  /  '));
-    if (how === 'good') want(name + ' 잘하는 아이', r[0].win > .9 && r[1].win > .7 && r[2].win > .4); if (how === 'kid') want(name + ' 보통 아이', r[0].win > .7 && r[1].win > .35 && r[2].win > .08 && r[2].win < .65);
-    if (how === 'mash' || how === 'mashBoth' || how === 'same' || how === 'spinner' || how === 'dodger' || how === 'wall') want(name + ' 마구 누르기 ' + how, r[0].win < .22 && r[1].win < .12 && r[2].win < .08); if (how === 'low') want(name + ' 얼굴막기가 쓸모 있음', r[1].win < .5 && r[2].win < .15); if (how === 'idle') want(name + ' 가만히 있기', r.every(o => o.win < .01));
+    if (how === 'good') want(name + ' 잘하는 아이', r[0].win > .9 && r[1].win > .7 && r[2].win > .4 && r[3].win < r[2].win && r[3].win > .12 && r[4].win < r[3].win && r[4].win > .04); if (how === 'kid') want(name + ' 보통 아이', r[0].win > .7 && r[1].win > .35 && r[2].win > .08 && r[2].win < .65);
+    if (how === 'mash' || how === 'mashBoth' || how === 'same' || how === 'spinner' || how === 'dodger' || how === 'wall') want(name + ' 마구 누르기 ' + how, r[0].win < .22 && r[1].win < .12 && r[2].win < .08 && r[3].win < .08 && r[4].win < .08); if (how === 'low') want(name + ' 얼굴막기가 쓸모 있음', r[1].win < .5 && r[2].win < .15); if (how === 'idle') want(name + ' 가만히 있기', r.every(o => o.win < .01));
   }
 }
 if (bad) process.exit(1); console.log('통과');

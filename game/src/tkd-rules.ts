@@ -23,9 +23,11 @@ export const answer = (m: Move): Move => m === 'body' ? 'guard' : m === 'head' ?
 export interface Fighter { act: Act; t: number; /** 발이 닿는 때, 또는 동작이 끝나는 때 */ end: number }
 export interface Stage { name: string; badge: string; body: number; head: number; /** 뒤차기의 준비 시간. 0이면 이 단계에는 뒤차기와 빠지기가 없다 */ spin: number; guard: number; /** 막힌 뒤 휘청이는 시간 */ off: number; react: number; counter: number; feint: number; rest: [number, number]; /** 준비 동작의 이름을 보여 준다 */ tag: boolean }
 export const TKD_STAGES: Stage[] = [
-  { name: '예선', badge: '브론즈', body: .95, head: 1.2, spin: 0, guard: 1.5, off: 1.15, react: .42, counter: .85, feint: 0, rest: [.75, 1.5], tag: true },
-  { name: '준결승', badge: '실버', body: .62, head: .82, spin: 1.05, guard: .98, off: .85, react: .34, counter: .8, feint: .16, rest: [.55, 1.3], tag: true },
-  { name: '결승', badge: '골드', body: .54, head: .76, spin: .84, guard: .9, off: .68, react: .28, counter: .95, feint: .36, rest: [.4, 1.15], tag: false }
+  { name: '1단계', badge: '브론즈', body: .95, head: 1.2, spin: 0, guard: 1.5, off: 1.15, react: .42, counter: .85, feint: 0, rest: [.75, 1.5], tag: true },
+  { name: '2단계', badge: '실버', body: .62, head: .82, spin: 1.05, guard: .98, off: .85, react: .34, counter: .8, feint: .16, rest: [.55, 1.3], tag: true },
+  { name: '3단계', badge: '골드', body: .54, head: .76, spin: .84, guard: .9, off: .68, react: .28, counter: .95, feint: .36, rest: [.4, 1.15], tag: false },
+  { name: '4단계', badge: '다이아', body: .5, head: .71, spin: .78, guard: .84, off: .62, react: .25, counter: .97, feint: .42, rest: [.35, 1], tag: false },
+  { name: '5단계', badge: '태권 왕', body: .46, head: .66, spin: .72, guard: .78, off: .56, react: .22, counter: 1, feint: .5, rest: [.28, .85], tag: false }
 ];
 /* ----- NPC의 성격: 좋아하는 동작이 다르다 ----- */
 export interface Rival { id: string; name: string; line: string; like: { guard: number; high: number; body: number; head: number; spin?: number }; sly: number; look: Look }
@@ -34,9 +36,11 @@ export const FIGHTERS: Rival[] = [
   { id: 'chick', name: '병아리', line: '몸통 돌려차기를 좋아해!', like: { guard: .5, high: .4, body: 1.8, head: .7 }, sly: 1, look: { hair: 5, hairC: '#d9912f', shirt: '#ff5a4c', skin: '#f7cfa5', acc: 0 } },
   { id: 'kangaroo', name: '캥거루', line: '높이 차! 머리 돌려차기 대장!', like: { guard: .4, high: .5, body: 1, head: 1.7, spin: .9 }, sly: .8, look: { hair: 2, hairC: '#8a4f2a', shirt: '#ff5a4c', skin: '#e9b98a', acc: 0 } },
   { id: 'fox', name: '여우', line: '차는 척 속임수를 써!', like: { guard: .65, high: .65, body: 1, head: 1 }, sly: 1.9, look: { hair: 1, hairC: '#d2622a', shirt: '#ff5a4c', skin: '#f7cfa5', acc: 0 } },
+  { id: 'tiger', name: '호랑이 관장', line: '빠르고 묵직해! 뒤차기를 조심해!', like: { guard: .5, high: .5, body: 1, head: 1.1, spin: .9 }, sly: 1, look: { hair: 1, hairC: '#c9701f', shirt: '#ff5a4c', skin: '#e9b98a', acc: 1 } },
+  { id: 'dragon', name: '전설의 용', line: '전설이야. 끝까지 보고 골라!', like: { guard: .6, high: .6, body: 1, head: 1, spin: .8 }, sly: 1.1, look: { hair: 4, hairC: '#2d6f5c', shirt: '#ff5a4c', skin: '#f3c092', acc: 2 } },
   { id: 'champ', name: '챔피언', line: '내 버릇까지 읽어. 이길 수 있어?', like: { guard: .6, high: .6, body: 1, head: 1 }, sly: 1, look: { hair: 0, hairC: '#22203a', shirt: '#ff5a4c', skin: '#c98d5c', acc: 6 } }
 ];
-export const TKD_RIVALS = [['panda', 'chick'], ['kangaroo', 'fox'], ['champ']];
+export const TKD_RIVALS = [['panda', 'chick'], ['kangaroo', 'fox'], ['champ'], ['tiger'], ['dragon']];
 
 export type Event = 'guard' | 'kick' | 'foeBody' | 'foeHead' | 'foeGuard' | 'swap' | 'feint' | 'block' | 'blockHigh' | 'foeBlock' | 'foeBlockHigh' | 'hitBody' | 'hitHead' | 'hitSpin' | 'foeHitBody' | 'foeHitHead' | 'foeHitSpin' | 'foeSpin' | 'back' | 'evade' | 'foeEvade' | 'clash' | 'whiff' | 'slip' | 'foeWhiff';
 const fresh = (): Fighter => ({ act: 'free', t: 0, end: 0 });
@@ -45,6 +49,8 @@ export class Match {
   private S: Stage; private R: Rival; private rnd: () => number; private seen: Act[] = []; private now = 0; private at = { L: -9, R: -9 }; private want: { m: Move; t: number } | null = null; private wait = 1; private habit: Record<Move, number> = { guard: 0, high: 0, body: 0, head: 0, spin: 0, back: 0 }; private told: Move[] = []; private judged = false; private saw = false; private tired = 0; private turn = -1; private soft: number;
   constructor(st: number, rival: Rival, recent: number[] = [], rnd = Math.random) { this.S = TKD_STAGES[st]; this.R = rival; this.rnd = rnd; const avg = recent.length ? recent.reduce((a, b) => a + b, 0) / recent.length : 0; this.soft = 1 + clamp(-avg * .02, 0, .16); }
   get stage() { return this.S; }
+  /** 연습: 상대가 이것만 되풀이한다. 'off'는 휘청이고 서 있기. rate가 작을수록 느리다 */
+  drill: { m: Move | 'off'; rate: number } | null = null;
 
   /* ----- 두 버튼: 왼쪽 몸통막기, 오른쪽 몸통차기, 함께 머리차기 ----- */
   press(side: Side, late = 0) {
@@ -83,7 +89,7 @@ export class Match {
   }
 
   /* ----- NPC: 조금 전의 내 모습만 본다. 내가 자주 쓰는 동작을 기억해 그것을 이기는 동작을 조금 더 고른다 ----- */
-  private rest() { const [a, b] = this.S.rest; this.wait = (a + this.rnd() * (b - a)) * this.soft; this.turn = -1; }
+  private rest() { if (this.drill) { this.wait = 1; return; } const [a, b] = this.S.rest; this.wait = (a + this.rnd() * (b - a)) * this.soft; this.turn = -1; }
   private pick(but?: Move): Move {
     const h = this.habit, sum = 2 + h.guard + h.high + h.body + h.head + h.spin + h.back, w = (m: Move) => m === but || (this.told.length > 1 && this.told.every(q => q === m)) ? 0 : (m === 'back' ? 0 : m === 'spin' ? this.S.spin ? this.R.like.spin ?? .55 : 0 : this.R.like[m]) * (1 + 1.6 * BEATS[m].reduce((p, q) => p + h[q], 0) / sum);
     const all: Move[] = ['guard', 'high', 'body', 'head', 'spin']; let z = this.rnd() * all.reduce((p, m) => p + w(m), 0); for (const m of all) { z -= w(m); if (z < 0) return m; } return 'body';
@@ -93,6 +99,7 @@ export class Match {
     this.events.push(blocks(m) ? 'foeGuard' : m === 'body' ? 'foeBody' : m === 'head' ? 'foeHead' : 'foeSpin'); this.turn = this.rnd() < S.feint * this.R.sly * (blocks(m) ? .5 : 1) ? .24 + this.rnd() * .1 : -1;
   }
   private think(h: number) {
+    if (this.drill) { if (this.foe.act !== 'free') return; this.wait -= h; if (this.wait > 0) return; const { m, rate } = this.drill; if (m === 'off') { Object.assign(this.foe, { act: 'off', t: 0, end: 1.5 / rate }); this.events.push('foeGuard'); } else { this.show(m, 1 / rate); this.turn = -1; } return; }
     const { foe, S } = this, see = this.seen[Math.max(0, this.seen.length - 1 - Math.round(S.react * this.soft / h))]; if (see !== 'off') this.judged = false; if (see !== 'spin') this.saw = false; else if (!this.saw && this.me.act === 'spin') { this.saw = true; if (this.rnd() < S.counter && (foe.act === 'free' || blocks(foe.act))) { this.show('body'); this.turn = -1; foe.end = Math.min(foe.end, .3); return; } } // 느린 뒤차기를 보면 빠른 몸통차기로 끊는다
     if (this.turn > 0 && foe.t >= this.turn && (this.kicks(foe) || blocks(foe.act))) { const m = blocks(foe.act) ? other(foe.act) : this.pick(foe.act as Move); this.show(m); this.turn = -1; this.events.push('feint'); return; } // 차는 척하다가 다른 동작, 또는 막은 팔 바꾸기. 새 동작의 준비는 처음부터 보여 준다
     if (foe.act !== 'free') return; this.wait -= h;
