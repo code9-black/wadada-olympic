@@ -92,7 +92,7 @@ export function drawLobby(h: Home) {
   box(px, py, pw, ph, 24, '#fff', 5); const mx = land ? px + pw / 2 : px + 24 + (pw - q - 50) / 2;
   text('방 번호', mx, py + 24, 18, '#6b7ba6', 'center'); text(net.code, mx, py + (land ? 66 : 76), land ? min(66, pw * .3) : 66, '#ff5a4c', 'center', 0, pw - 20);
   g.imageSmoothingEnabled = false; g.drawImage(qr(invite()), land ? mx - q / 2 : px + pw - q - 16, land ? py + 98 : py + 16, q, q); g.imageSmoothingEnabled = true;
-  text(invite().replace(/^https?:\/\//, '').replace(/\/?#.*/, ''), mx, py + ph - (land ? 16 : 24), 15, INK, 'center', 0, land ? pw - 18 : pw - q - 44);
+  text(invite().replace(/^https?:\/\//, '').replace(/\/?[?#].*/, ''), mx, py + ph - (land ? 16 : 24), 15, INK, 'center', 0, land ? pw - 18 : pw - q - 44);
   // 모인 친구들
   const gx = land ? px + pw + 14 : 14, gw = W - r - 14 - gx, gy0 = land ? t + 62 : py + ph + 44, ruled = h.sports.find(s => s.id === net.game)?.rules, gy = gy0 + (ruled ? 40 : 0), foot = land ? 84 : 158, gh = H - b - foot - 14 - gy;
   const sport = h.sports.find(s => s.id === net.game), named = sport?.name ?? '', sw = land ? min(210, gw * .37) : W * .5, sx = land ? W - r - 12 - 140 - 8 - sw : W - r - 14 - sw, sy = land ? t + 10 : gy0 - 44;

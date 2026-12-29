@@ -111,7 +111,7 @@ const openQR = () => { sheet = { kind: 'qr' }; sure = ''; line.value = klass.boa
 function paper(): HTMLCanvasElement {
   const url = classUrl(), name = klass.board.name ?? '', key = url + name; if (poster && posterOf === key) return poster; const c = document.createElement('canvas'), p = c.getContext('2d')!, w = c.width = 1240, q = 860; c.height = 1754; p.fillStyle = '#fff'; p.fillRect(0, 0, w, 1754); p.fillStyle = '#4a86ff'; p.fillRect(0, 0, w, 300); p.textAlign = 'center'; p.textBaseline = 'middle';
   const put = (s: string, y: number, px: number, col: string) => { p.font = `${px}px JuaLite,Jua,"Malgun Gothic",sans-serif`; p.fillStyle = col; p.fillText(s, w / 2, y, w - 120); }; put(name || '와다다 올림픽', 125, 120, '#fff'); put(name ? '와다다 올림픽' : '우리 반 QR', 235, 54, '#dbe6ff');
-  p.imageSmoothingEnabled = false; p.drawImage(qr(url), (w - q) / 2, 350, q, q); put('카메라로 QR을 찍으면 우리 반으로 들어가요', 1270, 52, INK); put('반 번호', 1390, 50, '#7084b0'); put(nice(klass.code), 1500, 150, '#ff5a4c'); put(url.split('#')[0].replace(/^https?:\/\//, ''), 1660, 40, '#7084b0'); poster = c; posterOf = key; return c;
+  p.imageSmoothingEnabled = false; p.drawImage(qr(url), (w - q) / 2, 350, q, q); put('카메라로 QR을 찍으면 우리 반으로 들어가요', 1270, 52, INK); put('반 번호', 1390, 50, '#7084b0'); put(nice(klass.code), 1500, 150, '#ff5a4c'); put(url.split(/[?#]/)[0].replace(/^https?:\/\//, ''), 1660, 40, '#7084b0'); poster = c; posterOf = key; return c;
 }
 /* 인쇄하는 동안만 게임을 가리고 종이 그림을 보인다 */
 function print_() {

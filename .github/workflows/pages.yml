@@ -24,7 +24,9 @@ jobs:
         working-directory: connection-test
       - run: npm ci && npm run check && npm test && npm run build
         working-directory: game
-      - run: mkdir -p site && cp -r game/dist/. site/ && cp -r connection-test/dist site/test
+      - run: npm ci && npm run check && npm test && npm run build
+        working-directory: near
+      - run: mkdir -p site && cp -r game/dist/. site/ && cp -r connection-test/dist site/test && cp -r near/dist site/near
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site

@@ -1,0 +1,8 @@
+{
+  "name": "wadada-near",
+  "private": true,
+  "type": "module",
+  "scripts": { "check": "tsc --noEmit", "build": "rsbuild build", "test": "node --experimental-transform-types --no-warnings test/server.ts" },
+  "dependencies": { "firebase": "^13.5.1", "qrcode-generator": "^2.0.4" },
+  "devDependencies": { "@rsbuild/core": "^2.3.10", "typescript": "^5.9.3" }
+}
