@@ -145,7 +145,7 @@ export class FriendBout {
   get gap() { return this.f[1].x - this.f[0].x; }
   private reset() { this.f[0].x = -GAP / 2; this.f[1].x = GAP / 2; for (const f of this.f) { f.set('free'); f.go = 0; f.rip = f.idle = 0; } this.held = [[false, false], [false, false]]; }
   input(p: 0 | 1, c: number) {
-    const s = c & 1, o = 1 - s, f = this.f[p], now = this.tick * H; if (c > 1) { this.held[p][s] = false; if (c === 2 && this.rules > 2) { if (this.up[p] === this.tick && this.phase === 'play') f.parade(); this.up[p] = this.tick; } return; } // 같은 순간에 왼쪽을 두 번 떼면 파라드 if (this.phase !== 'play') return;
+    const s = c & 1, o = 1 - s, f = this.f[p], now = this.tick * H; if (c > 1) { this.held[p][s] = false; if (c === 2 && this.rules > 2) { if (this.up[p] === this.tick && this.phase === 'play') f.parade(); this.up[p] = this.tick; } return; } /* 같은 순간에 왼쪽을 두 번 떼면 파라드 */ if (this.phase !== 'play') return;
     const both = this.held[p][o] || now - this.at[p][o] < PAIR; this.held[p][s] = true; this.at[p][s] = now; this.again[p] = now + .3;
     if (both) { if (f.act === 'step' && f.t < PAIR + .02) f.x = f.from; if (f.lunge(f.rip > 0 ? .3 : DRAW)) { this.at[p] = [-9, -9]; f.rip = 0; } } else f.walk(s ? 1 : -1);
   }
