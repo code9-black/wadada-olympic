@@ -7,23 +7,30 @@ import type { Look } from './athlete.ts';
 export const STEP = 2.5, MOST = 4, ARROWS = 5, CLOCK = 15; // CLOCK: 한 발에 쓸 수 있는 시간(초)
 export const FULL = .45;            // 이만큼은 당겨야 나간다. 더 짧으면 쏘지 않고 다시 겨눈다
 const PAIR = .22;                   // 이 안에 두 버튼을 누르면 함께 누른 것이라 조준은 그대로 둔다
-const SETTLE = 1.05, SHAKE = 3.4;   // 흔들림이 잦아드는 때, 팔이 떨리기 시작하는 때
+const SETTLE = 1.05;                // 흔들림이 잦아드는 때
 
-export interface Stage { name: string; badge: string; winds: number[]; /** 겨누는 동안에도 바람이 바뀐다 */ gust: boolean; /** 바람이 몇 칸인지 화살표로 알려 준다 */ count: boolean; sway: number; ref: number }
+export interface Stage { name: string; badge: string; winds: number[]; /** 겨누는 동안에도 바람이 바뀐다 */ gust: boolean; /** 바람이 몇 칸인지 화살표로 알려 준다 */ count: boolean; sway: number; /** 조준점이 움직이는 빠르기 */ quick: number; /** 당기고 이만큼(초) 지나면 팔이 떨린다 */ tire: number; /** 돌풍이 바뀌기까지 가장 짧은 시간 */ hold: number; /** 컴퓨터의 실수. 1보다 작으면 덜 틀린다 */ slip: number; ref: number }
+/* 2026-12-29에 선생님이 해 보고 '조금 더 어렵게'라고 해서 단계마다 바람, 흔들림, 상대를 한 뼘씩 올렸다 */
 export const BOW_STAGES: Stage[] = [
-  { name: '예선', badge: '브론즈', winds: [1, 1, 2, 2], gust: false, count: true, sway: .45, ref: 44 },
-  { name: '준결승', badge: '실버', winds: [1, 2, 2, 3, 3], gust: false, count: false, sway: 1, ref: 45 },
-  { name: '결승', badge: '골드', winds: [1, 2, 3, 3], gust: true, count: false, sway: 1.1, ref: 45 }
+  { name: '예선', badge: '브론즈', winds: [1, 2, 2], gust: false, count: true, sway: .8, quick: 1.1, tire: 3.2, hold: 2.1, slip: .85, ref: 44 },
+  { name: '준결승', badge: '실버', winds: [1, 2, 3, 3], gust: false, count: false, sway: 1.15, quick: 1.2, tire: 2.9, hold: 2.1, slip: .87, ref: 45 },
+  { name: '결승', badge: '골드', winds: [1, 2, 3, 3], gust: true, count: false, sway: 1.2, quick: 1.3, tire: 2.6, hold: 1.8, slip: .97, ref: 45 }
+];
+/** 함께하기의 단계. 한 방에 옛 화면과 새 화면이 섞여도 바람과 흔들림이 같도록 2026-12-29 아침 판과 똑같이 둔다 */
+export const PARTY_STAGES: Stage[] = [
+  { name: '예선', badge: '브론즈', winds: [1, 1, 2, 2], gust: false, count: true, sway: .45, quick: 1, tire: 3.4, hold: 2.1, slip: 1, ref: 44 },
+  { name: '준결승', badge: '실버', winds: [1, 2, 2, 3, 3], gust: false, count: false, sway: 1, quick: 1, tire: 3.4, hold: 2.1, slip: 1, ref: 45 },
+  { name: '결승', badge: '골드', winds: [1, 2, 3, 3], gust: true, count: false, sway: 1.1, quick: 1, tire: 3.4, hold: 2.1, slip: 1, ref: 45 }
 ];
 
 /* ----- 바람: +는 오른쪽. 한 발마다 바뀐다 ----- */
 export interface Wind { base: number; /** 돌풍일 때의 세기. 돌풍이 없으면 base와 같다 */ alt: number; hold: number; blow: number; from: number }
-export function planWinds(st: number, n: number, rnd = Math.random): Wind[] {
-  const S = BOW_STAGES[st], list: Wind[] = []; const calm = 2 + (rnd() * 3 | 0); let was = 0;
+export function planWinds(S: Stage, n: number, rnd = Math.random): Wind[] {
+  const list: Wind[] = []; const calm = 2 + (rnd() * 3 | 0); let was = 0;
   for (let i = 0; i < n; i++) {
-    let base = 0; if (i !== calm || st === 2) for (let k = 0; k < 30; k++) { base = S.winds[rnd() * S.winds.length | 0] * (rnd() < .5 ? -1 : 1); if (base !== was) break; }
+    let base = 0; if (i !== calm || S.gust) for (let k = 0; k < 30; k++) { base = S.winds[rnd() * S.winds.length | 0] * (rnd() < .5 ? -1 : 1); if (base !== was) break; }
     was = base; const alt = S.gust ? base + Math.sign(base) : base;
-    list.push({ base, alt, hold: 2.1 + rnd() * .8, blow: 1.3 + rnd() * .5, from: rnd() * 1.2 });
+    list.push({ base, alt, hold: S.hold + rnd() * .8, blow: 1.3 + rnd() * .5, from: rnd() * 1.2 });
   }
   return list;
 }
@@ -41,8 +48,8 @@ export function hitAt(x: number, y: number): Hit { const d = Math.hypot(x, y); r
 export type Act = 'move' | 'edge' | 'draw' | 'shot' | 'soft' | null;
 export class Bow {
   aim = 0; /** 당기기 시작한 시각. 당기지 않으면 null */ pull: number | null = null;
-  private held = { L: false, R: false }; private at = -9; private before = 0; private seed: number; readonly sway: number;
-  constructor(sway: number, rnd = Math.random) { this.sway = sway; this.seed = rnd() * 9; }
+  private held = { L: false, R: false }; private at = -9; private before = 0; private seed: number; readonly S: Stage;
+  constructor(S: Stage, rnd = Math.random) { this.S = S; this.seed = rnd() * 9; }
   press(side: Side, t: number): Act {
     const other = this.held[side === 'L' ? 'R' : 'L']; this.held[side] = true;
     if (other) { if (this.pull !== null) return null; if (t - this.at <= PAIR) this.aim = this.before; this.pull = t; return 'draw'; }
@@ -56,11 +63,13 @@ export class Bow {
   /** 흔들리는 크기. 당기면 잦아들고, 너무 오래 버티면 팔이 떨린다 */
   shake(t: number) {
     if (this.pull === null) return 0; const d = t - this.pull, k = clamp(d / SETTLE, 0, 1), e = k * k * (3 - 2 * k);
-    return 2.6 + (this.sway - 2.6) * e + clamp((d - SHAKE) / 2.5, 0, 1) * 2.2;
+    return 2.6 + (this.S.sway - 2.6) * e + clamp((d - this.S.tire) / 2.5, 0, 1) * 2.2;
   }
-  steady(t: number) { const d = this.pull === null ? 0 : t - this.pull; return d >= SETTLE * .85 && d <= SHAKE + .4; }
+  steady(t: number) { const d = this.pull === null ? 0 : t - this.pull; return d >= SETTLE * .85 && d <= this.S.tire + .4; }
+  /** 너무 오래 버텨 팔이 떨린다 */
+  tired(t: number) { return this.pull !== null && t - this.pull > this.S.tire; }
   /** 조준점이 지금 있는 곳 */
-  sight(t: number) { const a = this.shake(t), p = t * 1; return { x: this.aim * STEP + a * Math.sin(p * 2.9 + this.seed), y: a * .9 * Math.sin(p * 2.1 + this.seed * 2.3) }; }
+  sight(t: number) { const a = this.shake(t), p = t * this.S.quick; return { x: this.aim * STEP + a * Math.sin(p * 2.9 + this.seed), y: a * .9 * Math.sin(p * 2.1 + this.seed * 2.3) }; }
   shoot(t: number, wind: number): Hit {
     const s = this.sight(t); if (this.pull === null) { s.x += Math.sin(this.seed * 7) * 4.5; s.y += Math.cos(this.seed * 7) * 4.5; } // 시간이 다 돼서 저절로 나간 화살
     this.pull = null; return hitAt(s.x + wind * STEP, s.y);
@@ -79,10 +88,10 @@ export const ARCHERS: Archer[] = [
 export const RIVALS = [['bear', 'squirrel'], ['hawk', 'owl'], ['champ']];
 const norm = (rnd: () => number) => Math.sqrt(-2 * Math.log(1 - rnd())) * Math.cos(6.2832 * rnd());
 /** 경기 전에 NPC의 화살을 모두 정한다. 경기 중에는 바꾸지 않는다 */
-export function planShots(a: Archer, st: number, winds: Wind[], recent: number[], rnd = Math.random): Hit[] {
-  const S = BOW_STAGES[st], avg = recent.length ? recent.reduce((p, q) => p + q, 0) / recent.length : S.ref, soft = 1 + clamp((S.ref - avg) * .02, -.08, .3); // 자주 지면 조금 약해진다
+export function planShots(a: Archer, S: Stage, winds: Wind[], recent: number[], rnd = Math.random): Hit[] {
+  const avg = recent.length ? recent.reduce((p, q) => p + q, 0) / recent.length : S.ref, soft = 1 + clamp((S.ref - avg) * .02, -.08, .3), slip = soft * S.slip; // 자주 지면 조금 약해진다
   return winds.map(w => {
-    const off = rnd() < a.forget * soft ? w.base : rnd() < ((a.strong && Math.abs(w.base) > 2 ? a.strong : a.miss) * soft) ? (rnd() < .5 ? -1 : 1) : 0;
-    return hitAt(off * STEP + norm(rnd) * a.jit * soft, norm(rnd) * a.jit * soft);
+    const off = rnd() < a.forget * slip ? w.base : rnd() < ((a.strong && Math.abs(w.base) > 2 ? a.strong : a.miss) * slip) ? (rnd() < .5 ? -1 : 1) : 0;
+    return hitAt(off * STEP + norm(rnd) * a.jit * slip, norm(rnd) * a.jit * slip);
   });
 }
