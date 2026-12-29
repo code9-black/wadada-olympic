@@ -6,7 +6,7 @@ import { sfx, roar, claps } from './sound.ts';
 import { klass } from './class.ts';
 import { duelMark } from './class-rules.ts';
 import { prepareList, prepareSome, stamp } from './sprite.ts';
-import { g, view, text, width, box, path, SUN, PAPER, TRACK, BLUE } from './screen.ts';
+import { g, view, text, width, box, path, SUN, PAPER, TRACK } from './screen.ts';
 import { Drops, buzz, calm, podium, type Area, type Result } from './play.ts';
 import type { Party } from './party.ts';
 
@@ -16,8 +16,8 @@ export interface Person { name: string; look: Look; line: string }
 /** 장면 번호를 stamp가 쓰는 박자로 바꾼다 */
 export const scene = (n: number) => (n + .5) / 16 * PI * 2;
 
-/** 기술 하나를 누르는 법. pad: 화면의 두 버튼 가운데 무엇을(왼쪽, 오른쪽, 함께, 왼쪽 두 번), key: 키보드의 키 */
-export interface Tech { name: string; easy?: string; col: string; pad: 'L' | 'R' | 'both' | 'LL'; key: string }
+/** 기술 하나와 버튼. cell: 버튼의 자리 [왼쪽 0, 가운데 1, 오른쪽 2][위 0, 아래 1, 위아래 모두 2]. 키보드의 키도 같은 자리에 있다(위는 R, U, 아래는 F, J, 가운데는 G, H) */
+export interface Tech { id: string; name: string; easy?: string; cell: [0 | 1 | 2, 0 | 1 | 2]; key: string; col: string; dark: string; ink?: string }
 
 export class Duel {
   clock = 0; shake = 0; freeze = 0; word = ''; wordAt = -9; wc = TRACK; long = 1; /** 가로 화면에서 큰 글자를 둘 자리: -1 왼쪽(나에게 좋은 일), 1 오른쪽, 0 가운데 */ side = 0; say = ''; lit = { L: 0, R: 0 }; taps = { touch: 0, key: 0 }; drops = new Drops(); res: Result | null = null; resAt = 0;
@@ -34,14 +34,33 @@ export class Duel {
   burst(x: number, y: number, n: number, cols: string[], power = 1) { for (let k = 0; k < (calm ? n / 3 : n); k++) { const z = Math.random() * 6.3, v = this.h * (.5 + Math.random() * 1.4) * power; this.drops.add({ kind: 'star', x, y, vx: cos(z) * v, vy: sin(z) * v, fall: this.h * 1.4, life: .55, s: this.h * (.03 + Math.random() * .05), c: cols[k % cols.length], r: z }); } }
   /** 키보드로 하는 중인가. 아직 안 눌렀으면 기기를 보고 짐작한다 */
   get keys() { const { touch, key } = this.taps; return touch + key ? key > touch : !matchMedia('(pointer: coarse)').matches; }
-  /** 경기 전에 버튼 자리에 보여 주는 '누르는 법'. 손가락이면 버튼 그림만, 키보드면 키도 함께 */
-  howto(a: Area, list: Tech[], wait: boolean) {
-    const { W, H } = view, x0 = view.l + 12, w = W - x0 - view.r - 12, y0 = a.SH + 10, h = H - y0 - max(10, view.b), cols = W > H ? 2 : 1, rows = Math.ceil(list.length / cols), px = clamp(h * .13, 17, 26), ch = min((h - px * 1.5) / rows, 76), cw = w / cols, keys = this.keys;
-    g.fillStyle = '#dff2ff'; g.fillRect(0, a.SH, W, a.PAD); g.fillStyle = '#fff'; g.fillRect(0, a.SH, W, 4); text(wait ? '누르는 법  ·  아무 버튼이나 누르면 시작!' : '누르는 법', W / 2, y0 + px * .65, px, wait && this.clock % 1 < .6 ? TRACK : INK, 'center', 0, w);
+  /** 버튼의 자리와 크기 */
+  private cell(a: Area, [c, r]: Tech['cell']) { const { W, H } = view, gap = 10, x0 = view.l + 12, w = W - x0 - view.r - 12, mid = w * (W > H ? .3 : .28), kw = (w - mid - gap * 2) / 2, y = a.SH + 13, h = H - y - max(12, view.b), up = (h - 8) / 2; return { x: c === 0 ? x0 : c === 1 ? x0 + kw + gap : x0 + kw + mid + gap * 2, y: r === 1 ? y + up + 8 : y, w: c === 1 ? mid : kw, h: r === 2 ? h : up }; }
+  private area: Area | null = null; private hits = new Map<string, number>();
+  /** 화면의 이 자리에 있는 기술. 맨 아래 왼쪽과 오른쪽은 꾹 누르거나 함께 누를 수 있게 비워 둔다(예전처럼 왼쪽, 오른쪽 버튼) */
+  spot(x: number, y: number, list: Tech[]): Tech | null { if (!this.area || y < this.area.SH) return null; for (const t of list) { const q = this.cell(this.area, t.cell), basic = t.cell[0] !== 1 && t.cell[1] !== 0; if (!basic && x > q.x - 5 && x < q.x + q.w + 5 && y < q.y + q.h + 4 && (t.cell[1] === 0 || y > q.y - 4)) return t; } return null; }
+  hit(id: string, by: 'touch' | 'key') { this.hits.set(id, this.clock + .14); this.taps[by]++; }
+  /** 기술 버튼들. want가 지금 누르면 좋은 기술 */
+  keypad(a: Area, list: Tech[], want: string | null, down: { L: boolean; R: boolean }, middle?: (x: number, y: number, w: number, h: number) => void) {
+    this.area = a; const { W } = view, beat = calm ? .6 : .5 + .5 * sin(this.clock * 14), keys = this.keys; g.fillStyle = '#dff2ff'; g.fillRect(0, a.SH, W, a.PAD); g.fillStyle = '#fff'; g.fillRect(0, a.SH, W, 4);
+    for (const t of list) {
+      const q = this.cell(a, t.cell), side = t.cell[0] === 1 || t.cell[1] === 0 ? null : t.cell[0] ? 'R' : 'L', on = (this.hits.get(t.id) ?? -1) > this.clock || (!!side && (down[side as Side] || this.lit[side as Side] > this.clock)), d = on ? 5 : 0, r = min(20, q.h * .3), bh = q.h - 7, ink = t.ink ?? '#fff', m = q.y + d + bh / 2, room = q.w - 20;
+      if (want === t.id) { g.globalAlpha = .45 + .55 * beat; box(q.x - 5, q.y - 5, q.w + 10, q.h + 10, r + 5, TRACK); g.globalAlpha = 1; } box(q.x, q.y, q.w, q.h, r, t.dark); box(q.x, q.y + d, q.w, bh, r, t.col); if (on) { g.globalAlpha = .3; box(q.x, q.y + d, q.w, bh, r, '#fff'); g.globalAlpha = 1; } if (want === t.id) { g.lineWidth = 4; g.strokeStyle = '#fff'; path(q.x + 4, q.y + d + 4, q.w - 8, bh - 8, r - 3); g.stroke(); }
+      const [p, z] = t.name.split(' '), full = clamp(q.w * .13, 25, 40), sub = t.easy ? 1 : 0, one = min(full, bh * (sub ? .42 : .5), room / width(z && q.w < 170 && bh > 52 ? '가' : t.name, 10) * 10), cap = keys ? clamp(bh * .24, 13, 18) : 0, cy = m + (cap && bh > 74 ? cap * .5 : 0);
+      if (z && bh > 52 && (q.w < 170 || width(t.name, one) > room)) { const f = min(full, bh * .3, (room / max(width(z, 10), width(p, 10))) * 10); text(p, q.x + q.w / 2, cy - f * .58, f, ink, 'center', 0, room); text(z, q.x + q.w / 2, cy + f * .58, f, ink, 'center', 0, room); }
+      else { text(t.name, q.x + q.w / 2, cy - (sub ? one * .4 : 0), one, ink, 'center', 0, room - (cap && bh <= 74 ? cap * 2.6 : 0)); if (t.easy) text(t.easy, q.x + q.w / 2, cy + one * .62, clamp(one * .5, 12, 18), ink, 'center', 0, room); }
+      if (cap) { const c = cap * 1.35; box(q.x + 8, q.y + d + 7, c, c, 6, 'rgba(255,255,255,.92)'); text(t.key, q.x + 8 + c / 2, q.y + d + 7 + c / 2 + 1, cap, INK, 'center'); }
+    }
+    if (middle) { const q = this.cell(a, [1, 2]); middle(q.x, q.y, q.w, q.h); }
+  }
+  /** 경기 전에 버튼 자리에 보여 주는 '누르는 법'. 작은 그림의 칠한 칸이 누를 버튼이다. 키보드면 키도 함께 */
+  howto(a: Area, list: Tech[], wait: boolean, fresh = '') {
+    this.area = null; const { W, H } = view, x0 = view.l + 12, w = W - x0 - view.r - 12, y0 = a.SH + 10, h = H - y0 - max(10, view.b), cols = W > H ? list.length > 4 ? 3 : 2 : 1, rows = Math.ceil(list.length / cols), px = clamp(h * .13, 17, 26), ch = min((h - px * 1.5) / rows, 76), cw = w / cols, keys = this.keys, head = fresh || '누르는 법';
+    g.fillStyle = '#dff2ff'; g.fillRect(0, a.SH, W, a.PAD); g.fillStyle = '#fff'; g.fillRect(0, a.SH, W, 4); text(wait ? head + '  ·  아무 버튼이나 누르면 시작!' : head, W / 2, y0 + px * .65, px, wait && this.clock % 1 < .6 ? TRACK : INK, 'center', 0, w);
     list.forEach((t, i) => {
-      const x = x0 + (i % cols) * cw + 4, y = y0 + px * 1.5 + floor(i / cols) * ch + 3, bw = cw - 8, bh = ch - 6, m = y + bh / 2, k = min(bh * .62, 34), f = clamp(bh * .36, 15, 24); box(x, y, bw, bh, 16, '#fff');
-      ([['L', BLUE], ['R', SUN]] as const).forEach(([s, c], n) => { const on = t.pad === 'both' || t.pad[0] === s; box(x + 10 + n * (k * 1.35 + 5), m - k / 2, k * 1.35, k, 8, on ? c : '#e1eaf7'); }); const px0 = x + 10 + k * 2.7 + 10, how = t.pad === 'LL' ? '두 번' : t.pad === 'both' ? '함께' : '한 번', hw = width('두 번', f * .85); text(how, px0 + 2, m + 1, f * .85, t.pad === 'LL' || t.pad === 'both' ? TRACK : SOFT, 'left');
-      const nx = px0 + hw + 12, kw = keys ? max(k * 1.15, width(t.key, f) + 16) : 0, room = x + bw - 10 - kw - (kw ? 8 : 0) - nx; text(t.name + (t.easy ? ` (${t.easy})` : ''), nx, m + 1, f, t.col, 'left', 0, room); if (kw) { box(x + bw - 10 - kw, m - k / 2, kw, k, 8, INK); text(t.key, x + bw - 10 - kw / 2, m + 1, f, '#fff', 'center'); }
+      const x = x0 + (i % cols) * cw + 4, y = y0 + px * 1.5 + floor(i / cols) * ch + 3, bw = cw - 8, bh = ch - 6, m = y + bh / 2, k = min(bh * .72, 40), f = clamp(bh * .36, 15, 24), u = k * .46; box(x, y, bw, bh, 16, '#fff');
+      for (const o of list) { const [c, r] = o.cell; box(x + 9 + c * (u * 1.5 + 3), m - k / 2 + (r === 1 ? k * .54 : 0), u * 1.5, r === 2 ? k : u, 5, o === t ? t.col : '#dbe5f3'); }
+      const nx = x + 9 + 3 * (u * 1.5 + 3) + 8, kw = keys ? max(k * .9, f + 14) : 0, room = x + bw - 10 - kw - (kw ? 8 : 0) - nx; text(t.name + (t.easy ? ` (${t.easy})` : ''), nx, m + 1, f, INK, 'left', 0, room); if (kw) { box(x + bw - 10 - kw, m - k * .42, kw, k * .84, 8, INK); text(t.key, x + bw - 10 - kw / 2, m + 1, f, '#fff', 'center'); }
     });
   }
   /** 멈춤이면 true. 멈춘 동안에는 규칙을 진행하지 않는다 */

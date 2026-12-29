@@ -38,7 +38,7 @@ export const FIGHTERS: Rival[] = [
 ];
 export const TKD_RIVALS = [['panda', 'chick'], ['kangaroo', 'fox'], ['champ']];
 
-export type Event = 'guard' | 'kick' | 'foeBody' | 'foeHead' | 'foeGuard' | 'swap' | 'feint' | 'block' | 'blockHigh' | 'foeBlock' | 'foeBlockHigh' | 'hitBody' | 'hitHead' | 'hitSpin' | 'foeHitBody' | 'foeHitHead' | 'foeHitSpin' | 'foeSpin' | 'back' | 'evade' | 'clash' | 'whiff' | 'slip' | 'foeWhiff';
+export type Event = 'guard' | 'kick' | 'foeBody' | 'foeHead' | 'foeGuard' | 'swap' | 'feint' | 'block' | 'blockHigh' | 'foeBlock' | 'foeBlockHigh' | 'hitBody' | 'hitHead' | 'hitSpin' | 'foeHitBody' | 'foeHitHead' | 'foeHitSpin' | 'foeSpin' | 'back' | 'evade' | 'foeEvade' | 'clash' | 'whiff' | 'slip' | 'foeWhiff';
 const fresh = (): Fighter => ({ act: 'free', t: 0, end: 0 });
 export class Match {
   me = fresh(); foe = fresh(); score: [number, number] = [0, 0]; time = CLOCK; last = false; events: Event[] = []; /** 상대가 다가온 정도 0~1 */ near = 0; /** 마지막으로 벌어진 일을 말해 줄 때 쓴다 */ chain = 0;

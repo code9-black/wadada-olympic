@@ -24,7 +24,9 @@ export interface Game {
   /** playing이 false인 종목이 직접 쓰는 키. 받아 썼으면 true */
   key?(code: string): boolean;
   /** 경기 중에 기술 하나를 바로 쓰는 키(키보드만). 받아 썼으면 true. again은 누르고 있어서 되풀이된 것 */
-  tech?(code: string, late: number, again: boolean): boolean;
+  tech?(code: string, late: number, again: boolean, by?: 'touch' | 'key'): boolean;
+  /** 화면의 이 자리에 기술 버튼이 있으면 그 키의 이름. 없으면 왼쪽, 오른쪽 버튼으로 친다. 좌표는 view의 W, H 기준 */
+  spot?(x: number, y: number): string | null;
   update(dt: number): void; draw(a: Area): void;
 }
 /** 기술을 골라서 하거나 따로 연습하는 종목. 이것을 채우면 상대 고르기 화면에 '연습모드'와 '기술 고르기' 버튼이 생긴다 */
