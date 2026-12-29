@@ -4,7 +4,7 @@
 export const HZ = 60;
 /** c: 0 왼쪽 누름, 1 오른쪽 누름, 2 왼쪽 뗌, 3 오른쪽 뗌 */
 export interface Input { k: number; c: number }
-export interface Sim<S> { tick: number; /** 점수나 부딪힘처럼 짐작으로 먼저 보여 주면 안 되는 일의 횟수 */ big: number; input(seat: 0 | 1, c: number): void; step(): void; clone(): S }
+export interface Sim<S> { tick: number; /** 규칙의 판. 두 기기 가운데 낮은 쪽을 함께 쓴다 */ rules?: number; /** 점수나 부딪힘처럼 짐작으로 먼저 보여 주면 안 되는 일의 횟수 */ big: number; input(seat: 0 | 1, c: number): void; step(): void; clone(): S }
 export class Duet<S extends Sim<S>> {
   sure: S; guess: S; readonly seat: 0 | 1; readonly logs: [Input[], Input[]] = [[], []]; /** 상대의 버튼을 어디까지 다 들었나 */ heard = 0; private at: [number, number] = [0, 0];
   constructor(start: S, seat: 0 | 1) { this.sure = start; this.guess = start.clone(); this.seat = seat; }
@@ -18,6 +18,8 @@ export class Duet<S extends Sim<S>> {
 
 /* ----- 버튼 기록을 짧은 글자로: 열 번씩 한 조각. 조각마다 '여기까지 다 보냈다'는 시각이 붙는다 ----- */
 export const PART = 10;
+/** 이 게임의 1대1 규칙 판. 규칙을 바꾸면 하나 올리고, 예전 판의 계산도 남겨 둔다. 표시가 없는 기기는 1 */
+export const RULES = 2, MARK = 1295; // MARK: 판을 알리는 조각의 번호(zz). 예전 판은 못 본 척한다
 const b36 = (n: number, len: number) => Math.max(0, n).toString(36).padStart(len, '0').slice(-len);
 export const partKey = (id: string, i: number) => id.slice(0, 6) + b36(i, 2);
 export const writePart = (list: Input[], i: number, now: number) => b36(now, 3) + ',' + list.slice(i * PART, i * PART + PART).map(e => b36(e.k * 4 + e.c, 3)).join('');

@@ -2,18 +2,18 @@
 import type { Side } from './rules.ts';
 import { net } from './net.ts';
 import type { Party } from './party.ts';
-import { Duet, HZ, Inbox, PART, partKey, writePart, type Sim } from './versus.ts';
+import { Duet, HZ, Inbox, MARK, PART, RULES, partKey, readPart, writePart, type Sim } from './versus.ts';
 
 export class Link<S extends Sim<S>> {
-  readonly duet: Duet<S>; private party: Party; private inbox = new Inbox(); private ready: boolean; private sent = 0; private at = -9; private part = 0; private readonly foe: string;
+  readonly duet: Duet<S>; private party: Party; private inbox = new Inbox(); private ready: boolean; private sent = 0; private at = -9; private part = 0; private readonly foe: string; private theirs = 1;
   constructor(party: Party, start: S) {
     const seat = party.me as 0 | 1; this.party = party; this.duet = new Duet(start, seat); this.foe = party.seats[1 - seat]!.id; this.ready = !party.back;
-    party.onRaw = (key, body) => { if (body.length === 2 && key.startsWith(this.foe.slice(0, 6))) { this.inbox.put(parseInt(key.slice(6), 36), body); this.duet.heard = Math.max(this.duet.heard, this.inbox.pour(this.duet.logs[1 - seat])); } }; party.raws.forEach((b, k) => party.onRaw(k, b));
-    if (party.back) void this.recall();
+    party.onRaw = (key, body) => { if (body.length === 2 && key.startsWith(this.foe.slice(0, 6))) { const i = parseInt(key.slice(6), 36); if (i === MARK) { this.theirs = readPart(body).now; return; } this.inbox.put(i, body); this.duet.heard = Math.max(this.duet.heard, this.inbox.pour(this.duet.logs[1 - seat])); } }; party.raws.forEach((b, k) => party.onRaw(k, b));
+    party.raw(partKey(net.id, MARK), writePart([], 0, RULES)); if (party.back) void this.recall();
   }
   /** 새로 고침하고 돌아왔으면 내가 보냈던 버튼부터 다시 읽는다. 그러면 경기 전체가 되살아난다 */
   private async recall() {
-    for (let k = 0; k < 20 && !this.ready; k++) try { const all = await this.party.past(), box = new Inbox(); for (const [key, b] of Object.entries(all)) if (b.length === 2) box.put(parseInt(key.slice(6), 36), b); this.sent = box.pour(this.mine); this.part = Math.floor(this.mine.length / PART); this.ready = true; } catch { await new Promise(r => setTimeout(r, 700)); }
+    for (let k = 0; k < 20 && !this.ready; k++) try { const all = await this.party.past(), box = new Inbox(); for (const [key, b] of Object.entries(all)) if (b.length === 2 && parseInt(key.slice(6), 36) !== MARK) box.put(parseInt(key.slice(6), 36), b); this.sent = box.pour(this.mine); this.part = Math.floor(this.mine.length / PART); this.ready = true; } catch { await new Promise(r => setTimeout(r, 700)); }
   }
   private get mine() { return this.duet.logs[this.duet.seat]; }
   private get now() { return Math.max(0, Math.floor(this.party.t * HZ)); }
@@ -23,7 +23,9 @@ export class Link<S extends Sim<S>> {
   private send(now: number) {
     this.at = this.party.t; this.sent = Math.max(this.sent, now); const l = this.mine, last = Math.floor(l.length / PART); for (; this.part <= last; this.part++) this.party.raw(partKey(net.id, this.part), writePart(l, this.part, this.sent)); this.part = last;
   }
-  update() { if (this.ready && this.party.t >= 0 && net.online && this.party.t - this.at > .1) this.send(this.now); this.duet.run(this.now); }
+  update() { if (this.ready && this.party.t >= 0 && net.online && this.party.t - this.at > .1) this.send(this.now); if (!this.duet.sure.tick) this.duet.sure.rules = Math.min(RULES, this.theirs); if (this.ready) this.duet.run(this.now); }
+  /** 친구가 예전 판을 켜 두었다. 그러면 두 기기 모두 예전 규칙으로 겨룬다 */
+  get older() { return this.duet.heard > 0 && this.theirs < RULES; }
   /** 상대 소식이 끊긴 지 몇 초인지 */
   get quiet() { return Math.max(0, this.party.t - this.duet.heard / HZ); }
   /** 상대가 방을 나갔거나 오래 소식이 없다. 내 인터넷이 끊긴 것이면 기다린다 */

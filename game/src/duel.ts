@@ -6,7 +6,7 @@ import { sfx, roar, claps } from './sound.ts';
 import { klass } from './class.ts';
 import { duelMark } from './class-rules.ts';
 import { prepareList, prepareSome, stamp } from './sprite.ts';
-import { g, view, text, width, box, path, SUN, PAPER, TRACK } from './screen.ts';
+import { g, view, text, width, box, path, SUN, PAPER, TRACK, BLUE } from './screen.ts';
 import { Drops, buzz, calm, podium, type Area, type Result } from './play.ts';
 import type { Party } from './party.ts';
 
@@ -15,6 +15,9 @@ export const CORAL = '#ff5a4c', SOFT = '#7d90b8', FOE = '#8f6bff';
 export interface Person { name: string; look: Look; line: string }
 /** 장면 번호를 stamp가 쓰는 박자로 바꾼다 */
 export const scene = (n: number) => (n + .5) / 16 * PI * 2;
+
+/** 기술 하나를 누르는 법. pad: 화면의 두 버튼 가운데 무엇을(왼쪽, 오른쪽, 함께, 왼쪽 두 번), key: 키보드의 키 */
+export interface Tech { name: string; easy?: string; col: string; pad: 'L' | 'R' | 'both' | 'LL'; key: string }
 
 export class Duel {
   clock = 0; shake = 0; freeze = 0; word = ''; wordAt = -9; wc = TRACK; long = 1; /** 가로 화면에서 큰 글자를 둘 자리: -1 왼쪽(나에게 좋은 일), 1 오른쪽, 0 가운데 */ side = 0; say = ''; lit = { L: 0, R: 0 }; taps = { touch: 0, key: 0 }; drops = new Drops(); res: Result | null = null; resAt = 0;
@@ -29,6 +32,18 @@ export class Duel {
   /** 맞는 순간: 0.05초 멈춤, 떨림, 진동 */
   thump(big: boolean) { this.freeze = calm ? 0 : big ? .08 : .05; this.shake = big ? .2 : .13; buzz(big ? 70 : 40); }
   burst(x: number, y: number, n: number, cols: string[], power = 1) { for (let k = 0; k < (calm ? n / 3 : n); k++) { const z = Math.random() * 6.3, v = this.h * (.5 + Math.random() * 1.4) * power; this.drops.add({ kind: 'star', x, y, vx: cos(z) * v, vy: sin(z) * v, fall: this.h * 1.4, life: .55, s: this.h * (.03 + Math.random() * .05), c: cols[k % cols.length], r: z }); } }
+  /** 키보드로 하는 중인가. 아직 안 눌렀으면 기기를 보고 짐작한다 */
+  get keys() { const { touch, key } = this.taps; return touch + key ? key > touch : !matchMedia('(pointer: coarse)').matches; }
+  /** 경기 전에 버튼 자리에 보여 주는 '누르는 법'. 손가락이면 버튼 그림만, 키보드면 키도 함께 */
+  howto(a: Area, list: Tech[], wait: boolean) {
+    const { W, H } = view, x0 = view.l + 12, w = W - x0 - view.r - 12, y0 = a.SH + 10, h = H - y0 - max(10, view.b), cols = W > H ? 2 : 1, rows = Math.ceil(list.length / cols), px = clamp(h * .13, 17, 26), ch = min((h - px * 1.5) / rows, 76), cw = w / cols, keys = this.keys;
+    g.fillStyle = '#dff2ff'; g.fillRect(0, a.SH, W, a.PAD); g.fillStyle = '#fff'; g.fillRect(0, a.SH, W, 4); text(wait ? '누르는 법  ·  아무 버튼이나 누르면 시작!' : '누르는 법', W / 2, y0 + px * .65, px, wait && this.clock % 1 < .6 ? TRACK : INK, 'center', 0, w);
+    list.forEach((t, i) => {
+      const x = x0 + (i % cols) * cw + 4, y = y0 + px * 1.5 + floor(i / cols) * ch + 3, bw = cw - 8, bh = ch - 6, m = y + bh / 2, k = min(bh * .62, 34), f = clamp(bh * .36, 15, 24); box(x, y, bw, bh, 16, '#fff');
+      ([['L', BLUE], ['R', SUN]] as const).forEach(([s, c], n) => { const on = t.pad === 'both' || t.pad[0] === s; box(x + 10 + n * (k * 1.35 + 5), m - k / 2, k * 1.35, k, 8, on ? c : '#e1eaf7'); }); const px0 = x + 10 + k * 2.7 + 10, how = t.pad === 'LL' ? '두 번' : t.pad === 'both' ? '함께' : '한 번', hw = width('두 번', f * .85); text(how, px0 + 2, m + 1, f * .85, t.pad === 'LL' || t.pad === 'both' ? TRACK : SOFT, 'left');
+      const nx = px0 + hw + 12, kw = keys ? max(k * 1.15, width(t.key, f) + 16) : 0, room = x + bw - 10 - kw - (kw ? 8 : 0) - nx; text(t.name + (t.easy ? ` (${t.easy})` : ''), nx, m + 1, f, t.col, 'left', 0, room); if (kw) { box(x + bw - 10 - kw, m - k / 2, kw, k, 8, INK); text(t.key, x + bw - 10 - kw / 2, m + 1, f, '#fff', 'center'); }
+    });
+  }
   /** 멈춤이면 true. 멈춘 동안에는 규칙을 진행하지 않는다 */
   tick(dt: number) { this.clock += dt; this.shake = max(0, this.shake - dt); this.drops.step(dt); if (this.freeze > 0) { this.freeze -= dt; return true; } prepareSome(); return false; }
 

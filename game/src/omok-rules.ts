@@ -60,7 +60,7 @@ export class Pile {
    0 없음, 1 막힌 둘, 2 열린 둘, 3 막힌 셋, 4 열린 셋, 5 넷, 6 열린 넷, 7 다섯 */
 const memo = new Int8Array(3 ** 9).fill(-1);
 const run5 = (c: number[]) => { let n = 0; for (const v of c) { n = v === 1 ? n + 1 : 0; if (n >= 5) return true; } return false; };
-function read(c: number[]): number {
+export function read(c: number[]): number {
   let id = 0; for (const v of c) id = id * 3 + v; if (memo[id] >= 0) return memo[id]; let best = 0;
   if (run5(c)) best = 7; else { let wins = 0, sub = 0; for (let i = 0; i < 9; i++) if (c[i] === 0) { c[i] = 1; const v = read(c); c[i] = 0; if (v === 7) wins++; sub = Math.max(sub, v); } best = wins > 1 ? 6 : wins ? 5 : Math.max(0, sub === 6 ? 4 : sub === 5 ? 3 : sub === 4 ? 2 : sub === 3 ? 1 : 0); }
   return memo[id] = best;
@@ -85,10 +85,13 @@ export const PLAYERS: Rival[] = [
   { id: 'duckling', name: '아기 오리', line: '바둑돌은 동글동글 꽥!', look: { hair: 2, hairC: '#f6b800', shirt: '#ffe04a', skin: '#f7d9b8', acc: 0 } },
   { id: 'squirrel', name: '다람쥐', line: '도토리처럼 콕콕 둘 거야!', look: { hair: 1, hairC: '#b4532a', shirt: '#ffb067', skin: '#f3c092', acc: 1 } },
   { id: 'owl', name: '부엉이', line: '셋이 되면 바로 보여!', look: { hair: 3, hairC: '#5a3a86', shirt: '#b48cf2', skin: '#e9b98a', acc: 2 } },
+  { id: 'fox', name: '여우 박사', line: '함정을 파 놓고 기다리지!', look: { hair: 1, hairC: '#d2622a', shirt: '#2fb5a5', skin: '#f3c092', acc: 2 } },
+  { id: 'king', name: '오목 왕', line: '열 수 앞도 보이는걸?', look: { hair: 3, hairC: '#dfe5f2', shirt: '#8f3bd0', skin: '#f7cfa5', acc: 6 } },
   { id: 'champ', name: '챔피언', line: '몇 수 앞까지 보고 있어!', look: { hair: 0, hairC: '#22203a', shirt: '#22203a', skin: '#c98d5c', acc: 6 } }
 ];
-export const RIVALS = [['snail', 'duckling'], ['squirrel', 'owl'], ['champ']];
-export const LEVELS = [{ name: '예선', badge: '브론즈' }, { name: '준결승', badge: '실버' }, { name: '결승', badge: '골드' }];
+export const RIVALS = [['snail', 'duckling'], ['squirrel', 'owl'], ['champ'], ['fox'], ['king']];
+/** 혼자 둘 때 고르는 단계. 앞의 셋은 함께하기에서 짝이 없는 아이의 상대이기도 하다. 4, 5단계는 omok-brain.ts가 둔다 */
+export const LEVELS = [{ name: '1단계', word: '쉬움', line: '처음이라면 여기!', badge: '브론즈' }, { name: '2단계', word: '보통', line: '셋을 막을 줄 알아요', badge: '실버' }, { name: '3단계', word: '어려움', line: '실수가 거의 없어요', badge: '골드' }, { name: '4단계', word: '고수', line: '몇 수 앞을 읽어요', badge: '다이아' }, { name: '5단계', word: '최고수', line: '어른도 이기기 힘들어요', badge: '오목 왕' }];
 /** see4, see3: 상대의 넷과 셋을 알아보는 확률. own: 내 이기는 수를 알아보는 확률. blur: 마음이 흔들리는 정도. deep: 넷을 이어 몰아붙이는 수를 몇 번까지 읽는지 */
 export interface Mind { see4: number; see3: number; own: number; blur: number; guard: number; deep: number }
 export const MINDS: Mind[] = [

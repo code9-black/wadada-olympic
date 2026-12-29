@@ -109,14 +109,15 @@ function rig(pose: Pose, t: number): Rig {
       if (n === 9) return S({ hip: [-.06, -.31], lean: -.08, arms: [{ a: .95, k: 1.05 }, back], legs: on });
       if (n === 11) return S({ arms: [{ a: .5, k: 2.2 }, { a: -.3, k: .1 }], legs: [{ a: .06, k: .03, foot: 0 }, { a: -.06, k: .03, foot: 0 }] });
       return S({ hip: [-.03, -.32], lean: .02, arms: [{ a: .75, k: .95 }, back], legs: on }); }
-    case 'spar': { // 태권도 13장면. 0, 1 겨루기 자세, 2 막기, 3~5 몸통차기, 6~8 머리차기, 9 휘청, 10 맞음, 11 차렷, 12 경례
+    case 'spar': { // 태권도 14장면. 0, 1 겨루기 자세, 2 막기, 3~5 몸통차기, 6~8 머리차기, 9 휘청, 10 맞음, 11 차렷, 12 경례, 13 얼굴막기
       const n = Math.round(t / TAU * 16), stand: Limb = { a: -.1, k: .08, foot: 0 }, fists: [Limb, Limb] = [{ a: .7, k: 1.6 }, { a: .95, k: 1.65 }];
       if (n === 1) return S({ hip: [0, -.375], lean: .05, arms: [{ a: .85, k: 1.5 }, { a: .5, k: 1.8 }], legs: [{ a: .4, k: .42, foot: .1 }, { a: -.36, k: .42, foot: .3 }] });
       if (n === 2) return S({ hip: [-.05, -.32], lean: -.05, head: .08, reach: 1.2, arms: [{ to: [.2, -.4], bend: -1 }, { to: [.2, -.64], bend: 1 }], legs: [{ a: .62, k: .6, foot: 0 }, { a: -.5, k: .35, foot: 0 }] });
+      if (n === 13) return S({ hip: [-.05, -.345], lean: -.1, head: .1, reach: 1.25, arms: [{ to: [.24, -.98], bend: -1 }, { to: [.12, -1.02], bend: 1 }], legs: [{ a: .5, k: .5, foot: 0 }, { a: -.48, k: .3, foot: 0 }] });
       if (n === 3) return S({ hip: [-.02, -.36], lean: -.06, head: .06, arms: [{ a: -.5, k: 1.3 }, { a: 1, k: 1.6 }], legs: [{ a: 1.45, k: 1.75, foot: -.5 }, stand] });
       if (n === 4) return S({ hip: [.03, -.365], lean: -.2, head: .14, arms: [{ a: -.6, k: .9 }, { a: .9, k: 1.6 }], legs: [{ a: 1.6, k: .85, foot: -1.1 }, stand] });
       if (n === 5) return S({ hip: [.08, -.365], lean: -.34, head: .24, arms: [{ a: -.8, k: .5 }, { a: .8, k: 1.6 }], legs: [{ a: 1.68, k: .03, foot: -1.6 }, { a: -.24, k: .05, foot: .15 }] });
-      if (n === 6) return S({ hip: [-.1, -.32], lean: -.34, head: .28, reach: 1.1, arms: [{ a: 2.3, k: .5 }, { a: -2.2, k: -.4 }], legs: [{ a: .95, k: .5, foot: -.5 }, { a: -.05, k: .62, foot: 0 }] });
+      if (n === 6) return S({ hip: [-.1, -.32], lean: -.34, head: .28, arms: [{ a: -1.15, k: .25 }, { a: -.75, k: .3 }], legs: [{ a: .95, k: .5, foot: -.5 }, { a: -.05, k: .62, foot: 0 }] });
       if (n === 7) return S({ hip: [0, -.375], lean: -.42, head: .34, arms: [{ a: -.5, k: .8 }, { a: 1.2, k: 1.4 }], legs: [{ a: 2.15, k: 1.7, foot: -.8 }, stand] });
       if (n === 8) return S({ hip: [.06, -.4], lean: -.62, head: .5, arms: [{ a: -.9, k: .4 }, { a: .9, k: 1.2 }], legs: [{ a: 2.42, k: .02, foot: -2.2 }, { a: -.12, k: .03, foot: .5 }] });
       if (n === 9) return S({ hip: [.02, -.33], lean: .48, head: -.2, arms: [{ a: 1.9, k: .2 }, { a: -1.7, k: -.2 }], legs: [{ a: .7, k: .5, foot: 0 }, { a: -.6, k: .5, foot: .6 }] });

@@ -157,7 +157,7 @@ export function drawSports(h: Home) {
     if (s.id === 'bar') { const by = 8 + fh * .16, bh = fh * .78, a = calm ? .3 : sin(ck * 2.6) * .75; g.strokeStyle = '#fff'; g.lineWidth = 6; g.lineCap = 'round'; g.beginPath(); for (const q of [-1, 1]) { g.moveTo(cw / 2 + q * cw * .36, by); g.lineTo(cw / 2 + q * cw * .36, fh + 20); } g.stroke(); g.strokeStyle = '#ff6b58'; g.beginPath(); g.moveTo(cw * .1, by); g.lineTo(cw * .9, by); g.stroke(); g.save(); g.translate(cw / 2, by); g.rotate(-a); athlete(myLook(), 0, bh, bh, 'hang', (clamp(floor(4 + cos(ck * 2.6) * 4), 0, 8) + .5) / 16 * PI * 2, 'joy', false, 'bar'); g.restore(); }
     else { if (!wet) shade(s.art ? cw * .3 : cw / 2, fy, kh, 'rgba(120,40,20,.22)'); s.art?.(cw, fh + 8, calm ? 1 : ck); athlete(myLook(), s.art ? cw * .3 : cw / 2, fy, kh, s.pose, s.ph ? s.ph(calm ? 1 : ck) : calm ? 1 : ck * (wet ? 5 : 10), 'joy', false, s.kit); }
     if (wet) { g.fillStyle = 'rgba(56,182,234,.8)'; g.beginPath(); g.moveTo(0, fh + 9); for (let k = 0; k <= 24; k++) g.lineTo(cw * k / 24, 8 + fh * .5 + kh * .09 + sin(k * .9 + ck * 3) * 3); g.lineTo(cw, fh + 9); g.fill(); } g.restore();
-    text(s.name, cw / 2, 8 + fh + foot / 2 + 1, clamp(foot * .46, 20, 32), INK, 'center', 0, cw - 24); rec(s.id).badges.forEach(k => medal(cw - 30 - (2 - k) * 32, 42, 12, MEDAL[k])); g.restore();
+    text(s.name, cw / 2, 8 + fh + foot / 2 + 1, clamp(foot * .46, 20, 32), INK, 'center', 0, cw - 24); [...rec(s.id).badges].sort().slice(-3).forEach((k, i, l) => medal(cw - 30 - (s.levels ? l.length - 1 - i : 2 - k) * 32, 42, 12, MEDAL[k])); g.restore();
   });
 }
 
@@ -170,24 +170,27 @@ const RIVALS: { line: string; a: string; b: string }[] = [
   { line: '제대로 붙자!', a: '#b4dcff', b: '#69a5ff' },
   { line: '챔피언 나와라!', a: '#ffeb9c', b: '#ffbf3b' }
 ];
-const MEDAL = ['#e59a63', '#c3cee2', '#ffc331'];
+/** 다섯 단계 종목의 4, 5단계 카드 */
+const MORE: typeof RIVALS = [{ line: '', a: '#b9f3ea', b: '#3fbfb0' }, { line: '', a: '#e3c8ff', b: '#9a5be0' }];
+const MEDAL = ['#e59a63', '#c3cee2', '#ffc331', '#6fd8ea', '#c48bff'];
 function medal(x: number, y: number, r: number, col: string) { g.fillStyle = '#ff6b58'; g.beginPath(); g.moveTo(x - r * .75, y - r * 1.7); g.lineTo(x + r * .75, y - r * 1.7); g.lineTo(x + r * .3, y); g.lineTo(x - r * .3, y); g.fill(); g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = col; g.fill(); g.lineWidth = 3; g.strokeStyle = '#fff'; g.stroke(); text('1', x, y + 1, r * 1.1, '#fff', 'center'); }
 const CLOUDS: [number, number, number, number][] = [[.1, .3, 1, .6], [.88, .22, 1.2, .7], [.02, .95, 1.7, .9], [.98, .98, 1.8, .9]];
 export function drawPick(h: Home) {
-  const { W, H, l, t, b } = view, land = W > H, ck = h.clock, sp = h.sport, mine = rec(sp.id); scene('pick', c => sky(c, CLOUDS)); round('back', l + 10, t + 10, () => h.go(h.sports.length > 1 ? 'sports' : 'title'));
+  const { W, H, l, t, b } = view, land = W > H, ck = h.clock, sp = h.sport, mine = rec(sp.id), L = sp.levels, n0 = L?.length ?? 3; scene('pick', c => sky(c, CLOUDS)); round('back', l + 10, t + 10, () => h.go(h.sports.length > 1 ? 'sports' : 'title'));
   const M = sp.moves, mh = M && !land ? 58 : 0; // 기술이 있는 종목은 연습과 기술 고르기로 가는 버튼
   text(sp.ask, land && M ? (l + 60 + W - view.r - 12 - clamp(W * .15, 104, 150) * (M.pick ? 2 : 1) - 20) / 2 : W / 2, t + 36, land && !M ? clamp(H * .095, 32, 46) : land ? clamp(H * .08, 28, 42) : 38, '#fff', 'center', 8, land && M ? W * .42 : W - 130);
-  const pad = land ? max(l + 20, W * .05) : 20, y0 = t + (land ? H * .24 : 106) + mh, all = min(H - y0 - b - 22, land ? 460 : 690), gap = land ? W * .026 : 32, cw = land ? (W - pad * 2 - gap * 2) / 3 : W - pad * 2, ch = land ? all : (all - gap * 2) / 3, oy = (H - y0 - b - 22 - all) / 2;
-  RIVALS.forEach((v, i) => {
-    const x = land ? pad + i * (cw + gap) : pad, y = y0 + oy + (land ? 0 : i * (ch + gap)), on = mine.stage === i, S = STAGES[i], down = tap(x, y, cw, ch, () => { mine.stage = i; store(); h.go('race'); }, on), z = down ? .97 : 1, up = on && !calm ? sin(ck * 4) * 3 : 0;
+  const pad = land ? max(l + 20, W * .05) : 20, y0 = t + (land ? H * .24 : 106) + mh, all = min(H - y0 - b - 22, land ? 460 : 690), gap = (land ? W * .026 : 32) * (L ? .55 : 1), cw = land ? (W - pad * 2 - gap * (n0 - 1)) / n0 : W - pad * 2, ch = land ? min(all, L ? cw * 1.75 : all) : (all - gap * (n0 - 1)) / n0, oy = (H - y0 - b - 22 - (land ? ch : all)) / 2;
+  (L ? [...RIVALS, ...MORE] : RIVALS).forEach((v0, i) => { const v = L ? { ...v0, line: L[i].line } : v0;
+    const x = land ? pad + i * (cw + gap) : pad, y = y0 + oy + (land ? 0 : i * (ch + gap)), on = mine.stage === i, S = L ? { name: land ? L[i].word : L[i].name + ' ' + L[i].word } : STAGES[i], down = tap(x, y, cw, ch, () => { mine.stage = i; store(); h.go('race'); }, on), z = down ? .97 : 1, up = on && !calm ? sin(ck * 4) * 3 : 0;
     g.save(); g.translate(x + cw / 2, y + ch / 2 + up); g.scale(z, z); g.translate(-cw / 2, -ch / 2);
     path(4, 12, cw - 8, ch, 30); g.fillStyle = 'rgba(30,70,130,.17)'; g.fill(); if (on) box(-5, -5, cw + 10, ch + 10, 33, '#ff6b58'); box(0, 0, cw, ch, 28, '#fff');
     const fh = land ? ch * .66 : ch - 16, fx = land ? 8 : cw * .47, fw = land ? cw - 16 : cw * .53 - 8; path(fx, 8, fw, fh, 22); g.fillStyle = lin(g, 0, 8, 0, fh, v.a, v.b); g.fill(); g.save(); g.clip(); g.fillStyle = 'rgba(255,255,255,.3)'; g.beginPath(); g.ellipse(fx + fw / 2, fh + 8, fw * .75, fh * .3, 0, 0, 7); g.fill(); g.restore();
     const foot = land ? fh - 8 : fh - 6, who = sp.rivals[i], n = who.length, kh = land ? min(ch * .68, cw * (n === 1 ? .95 : .78)) : ch * .98;
     who.forEach((face, k) => { const kk = kh * (n === 1 ? 1.06 : 1), ax = fx + fw / 2 + (n === 1 ? 0 : (k - .5) * kk * .47); shade(ax, foot, kk, 'rgba(40,60,120,.2)'); athlete(face, ax, foot, kk, i === 0 ? 'stand' : n === 1 || sp.id !== 'run' ? 'cheer' : 'run', n === 1 || sp.id !== 'run' ? ck * 4 + k * 2 : ck * 10 + k * 2, i === 1 ? 'go' : 'joy', false, sp.kit); });
     if (land) { const m = (fh + 8 + ch) / 2, p = clamp(ch * .115, 22, 36); text(S.name, cw / 2, m - p * .45, p, INK, 'center'); text(v.line, cw / 2, m + p * .6, clamp(p * .62, 15, 21), '#7d90b8', 'center', 0, cw - 20); }
-    else { text(S.name, 24, ch * .38, 38, INK); text(v.line, 24, ch * .68, 20, '#7d90b8', 'left', 0, cw * .42); }
-    if (mine.badges.includes(i)) medal(land ? cw - 34 : cw * .4, land ? 42 : ch * .3, 15, MEDAL[i]);
+    else { text(S.name, 24, ch * .38, L ? min(28, ch * .3) : 38, INK, 'left', 0, L ? cw * .47 - 34 : cw * .42); text(v.line, 24, ch * .68, L ? 17 : 20, '#7d90b8', 'left', 0, L ? cw * .47 - 34 : cw * .42); }
+    if (L && land) { box(14, 16, 58, 30, 15, '#fff'); text(L[i].name, 43, 32, 17, INK, 'center'); }
+    if (mine.badges.includes(i)) medal(land || L ? cw - 34 : cw * .4, land ? 42 : L ? 40 : ch * .3, 15, MEDAL[i]);
     g.restore();
   });
   if (M) { const n = M.pick ? 2 : 1, bw = land ? clamp(W * .15, 104, 150) : (W - 40 - 10 * (n - 1)) / n, bh = land ? 46 : 50, y = land ? t + 11 : t + 66, x1 = W - view.r - (land ? 12 : 20); pill('연습모드', x1 - bw, y, bw, bh, () => h.go('drill'), { ...SKY, px: 20 }); if (M.pick) pill('기술 고르기', x1 - bw * 2 - 10, y, bw, bh, () => h.go('moves'), { fill: '#ffcb3d', edge: '#e89f1c', col: INK, px: 20 }); }
