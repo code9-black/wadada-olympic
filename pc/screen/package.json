@@ -1,0 +1,8 @@
+{
+  "name": "wadada-pc-screen",
+  "private": true,
+  "type": "module",
+  "scripts": { "check": "tsc --noEmit", "build": "rsbuild build" },
+  "dependencies": { "qrcode-generator": "^2.0.4" },
+  "devDependencies": { "@rsbuild/core": "^2.3.10", "typescript": "^5.9.3" }
+}

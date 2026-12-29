@@ -5,7 +5,7 @@ import { look, save } from './save.ts';
 import { sfx } from './sound.ts';
 import { g, view, text, width, box, athlete, button, tap, SUN } from './screen.ts';
 import { CORAL, SKY, pill, qr, roomSky, round, shade, type Home } from './home.ts';
-import { net, gameOf, NetError, MOST, type Profile, type Trouble } from './net.ts';
+import { net, PC, gameOf, NetError, MOST, type Profile, type Trouble } from './net.ts';
 import { klass } from './class.ts';
 
 const { min, max, ceil } = Math;
@@ -33,7 +33,7 @@ export function back(h: Home) { net.leave(); mark(''); typed = ''; trouble = nul
 
 /* ----- 안 될 때: 까닭을 짧게 말하고 할 수 있는 일을 보여 준다 ----- */
 const WHY: Record<Trouble, [string, string]> = {
-  offline: ['인터넷이 끊겼어요', '와이파이를 확인해 줘!'],
+  offline: [PC ? '선생님 PC와 끊겼어요' : '인터넷이 끊겼어요', '와이파이를 확인해 줘!'],
   blocked: ['여기 인터넷이 친구 방을 막았어요', '선생님께 이 화면을 보여 줘!'],
   closed: ['친구 방이 아직 안 열렸어요', '조금만 기다려 줘!'],
   empty: ['우리 반에는 그런 방이 없어요', '번호를 다시 볼까?'],

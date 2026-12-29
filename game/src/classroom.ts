@@ -9,7 +9,7 @@ import { g, view, text, width, box, path, athlete, button, tap, FONT, SUN, TRACK
 import { CORAL, SKY, drum, pill, qr, roomSky, round, shade, type Home } from './home.ts';
 import { klass } from './class.ts';
 import { RULES, nameOf, ranks, standing, stars, type Kid } from './class-rules.ts';
-import type { Trouble } from './net.ts';
+import { PC, type Trouble } from './net.ts';
 
 const { min, max, ceil, floor } = Math, SOFT = '#7d90b8', MEDAL = ['#ffc331', '#c3cee2', '#e59a63'];
 export const face = (k: Kid) => look(readLook(k.look));
@@ -31,7 +31,7 @@ export const typing = () => document.activeElement instanceof HTMLInputElement |
 
 /* ----- 기다리는 동안과 안 될 때 ----- */
 const WHY: Record<Trouble, [string, string]> = {
-  offline: ['인터넷이 끊겼어요', '와이파이를 확인해 주세요'], blocked: ['여기 인터넷이 게임 서버를 막았어요', '선생님께 이 화면을 보여 주세요'], closed: ['서버가 받아 주지 않았어요', '반 번호나 선생님 링크를 다시 확인해 주세요'],
+  offline: [PC ? '선생님 PC와 끊겼어요' : '인터넷이 끊겼어요', '와이파이를 확인해 주세요'], blocked: ['여기 인터넷이 게임 서버를 막았어요', '선생님께 이 화면을 보여 주세요'], closed: ['서버가 받아 주지 않았어요', '반 번호나 선생님 링크를 다시 확인해 주세요'],
   empty: ['그런 반이 없어요', '선생님의 새 번호를 다시 볼까요?'], ended: ['끝난 초대예요', '새 초대 번호를 받아 주세요'], full: ['자리가 꽉 찼어요', '선생님께 말씀드려 주세요']
 };
 let busy = '', trouble: Trouble | null = null, toast = '', toastAt = -9, typed = '';

@@ -1,0 +1,28 @@
+name: Teacher PC
+on:
+  push:
+    branches: [teacher-pc]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27'
+          cache: false
+      - run: npm ci
+        working-directory: game
+      - run: npm ci
+        working-directory: pc/screen
+      - run: node build.mjs 1229
+        working-directory: pc
+      - run: node smoke.mjs out/와다다올림픽.exe
+        working-directory: pc

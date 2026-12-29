@@ -9,7 +9,9 @@ import {
 import { packLook, readLook, type Looks } from './look.ts';
 import { RULE, makePairs, makeTracks, type Sample } from './rules.ts';
 
-const DB = import.meta.env.PUBLIC_DB || 'https://wadada-olympic-default-rtdb.asia-southeast1.firebasedatabase.app';
+/** 선생님 PC판인지. 이 화면을 보내 준 PC가 곧 서버다(pc/ 폴더). 공개판과 다른 곳은 이 표시를 쓰는 곳뿐이다 */
+export const PC = import.meta.env.PUBLIC_DB === 'here';
+const DB = PC ? `${location.protocol}//${location.host}/?ns=pc` : import.meta.env.PUBLIC_DB || 'https://wadada-olympic-default-rtdb.asia-southeast1.firebasedatabase.app';
 export const MOST = 32; // 한 방에 들어올 수 있는 사람. 8명씩 네 조
 /** offline 인터넷이 끊김, blocked 게임 서버만 막힘, closed 규칙이 아직 안 열림, empty 없는 방, full 꽉 찬 방 */
 export type Trouble = 'offline' | 'blocked' | 'closed' | 'empty' | 'full' | 'ended';

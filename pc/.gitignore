@@ -1,0 +1,5 @@
+site/
+out/
+screen/node_modules/
+screen/dist/
+*.syso
