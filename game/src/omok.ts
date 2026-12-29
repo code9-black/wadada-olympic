@@ -2,6 +2,7 @@
 import { clamp } from './rules.ts';
 import { CELLS, LEVELS, MINDS, N, NPC_PART, PASS, PLAYERS, Pile, RIVALS, Table, at, call, partOf, think, type Seat } from './omok-rules.ts';
 import { Brain, SKILLS } from './omok-brain.ts';
+import { FOUL_WORDS, RULE_LINES, RULE_NAMES, fouls, type Foul } from './omok-renju.ts';
 import { board, cellOf, spot, stone } from './omok-board.ts';
 import { OmokLink, TURN } from './omok-link.ts';
 import { INK, type Face, type Look, type Pose } from './athlete.ts';
@@ -29,9 +30,13 @@ function stones(t: Table, x: number, y: number, S: number, o: { fresh?: number; 
   if (last >= 0 && o.glow === undefined && (o.drop ?? 1) >= 1) { g.fillStyle = CORAL; g.beginPath(); g.arc(X(last), Y(last), max(2.2, u * .13), 0, 7); g.fill(); }
 }
 
+/** 검은 돌이 못 두는 자리에 작은 가위표 */
+function crosses(no: Map<number, Foul>, x: number, y: number, S: number) { const u = cellOf(S), r = u * .23; g.lineCap = 'round'; for (const [w, col] of [[.2, '#fff'], [.11, CORAL]] as [number, string][]) { g.lineWidth = max(col === CORAL ? 1.6 : 3, u * w); g.strokeStyle = col; g.beginPath(); for (const c of no.keys()) { const a = spot(x, S, c % N), b = spot(y, S, floor(c / N)); g.moveTo(a - r, b - r); g.lineTo(a + r, b + r); g.moveTo(a + r, b - r); g.lineTo(a - r, b + r); } g.stroke(); } }
+
 function omok(leave: () => void, again: () => void, party?: Party): Game {
   const link = party ? new OmokLink(party) : null, pal = party && link!.foe ? party.seats[1 - party.me] : null, R = rec('omok'), st = party?.st ?? R.stage, ids = RIVALS[st], who = ids[Math.random() * ids.length | 0], rival = PLAYERS.find(p => p.id === who)!;
   const t = link?.table ?? new Table(), seat: Seat = link?.seat ?? (st >= 2 ? 1 : 0), other = (1 - seat) as Seat, people: [Person, Person] = [{ name: save.nick || '나', look: myLook(), line: '' }, pal ? { name: pal.name, look: pal.look, line: '누가 이길까?' } : rival], drops = new Drops();
+  const renju = (party ? party.race.rule : R.rule) === 1; let no = new Map<number, Foul>(), read = -1; const foul = (c: number): Foul => seat === 0 ? no.get(c) ?? '' : ''; // 금수는 검은 돌 쪽 기기가 막는다
   let clock = 0, begun = 0, seen = 0, ghost = -1, pickAt = 0, drag: { x: number; y: number; same: boolean; moved: boolean; touch: boolean } | null = null, turnT = 0, beat = 0, foeAt = 0, fresh = -1, dropAt = -9, shake = 0, asking = false, tip = '', tipAt = -9, overAt = -1, timeUp = false, res: { title: string; notes: string[] } | null = null, look: Game | null = null, resumed = !!party?.back, brain: Brain | null = null;
   const says: [string, string] = ['', ''], sayAt: [number, number] = [-9, -9]; sfx.ready(); roar(0); claps(0);
   const over = () => t.over || timeUp, started = () => party ? party.t >= 0 : clock > 1.9, mine = () => started() && !over() && t.turn === seat && !(link && link.offline), note = (s: string) => { tip = s; tipAt = clock; };
@@ -52,8 +57,8 @@ function omok(leave: () => void, again: () => void, party?: Party): Game {
     const u = cellOf(S), fx = (x - spot(bx, S, 0)) / u, fy = (y - spot(by, S, 0)) / u; if (ghost >= 0 && drag && Math.hypot(fx - ghost % N, fy - floor(ghost / N)) < .64) return ghost;
     let best = -1, near = .95; for (let v = max(0, floor(fy) - 1); v <= min(LINES, floor(fy) + 2); v++) for (let h = max(0, floor(fx) - 1); h <= min(LINES, floor(fx) + 2); h++) { const c = at(h, v), d = Math.hypot(fx - h, fy - v); if (!t.board[c] && d < near) { near = d; best = c; } } return best;
   }
-  function choose(c: number) { if (c === ghost) return; ghost = c; pickAt = clock; if (c >= 0) sfx.tick(false); }
-  function put() { if (!mine() || ghost < 0 || t.board[ghost]) return; const c = ghost; ghost = -1; add(seat, c); }
+  function choose(c: number) { if (c === ghost) return; ghost = c; pickAt = clock; if (c >= 0) sfx.tick(false); const f = c >= 0 && foul(c); if (f) { note(FOUL_WORDS[f]); sfx.bad(); } else if (tip.includes('|')) tipAt = -9; }
+  function put() { if (!mine() || ghost < 0 || t.board[ghost] || foul(ghost)) return; const c = ghost; ghost = -1; add(seat, c); }
   function add(s: Seat, code: number) { if (link) link.add(s, code); else { t.logs[s].push(code); t.run(); } hear(); }
   function point(kind: 'down' | 'move' | 'up' | 'cancel', x: number, y: number, touch: boolean): boolean {
     if (look) return look.point?.(kind, x, y, touch) ?? false; if (kind === 'down') {
@@ -71,6 +76,7 @@ function omok(leave: () => void, again: () => void, party?: Party): Game {
   /* ----- 진행 ----- */
   /** 새로 놓인 수를 보고 소리와 효과를 낸다. 돌아와서 판을 되살릴 때는 조용히 */
   function hear() {
+    if (renju && read !== t.moves.length) { read = t.moves.length; no = t.over ? new Map() : fouls(t.board); if (ghost >= 0 && foul(ghost)) ghost = -1; }
     const n = t.moves.length - seen; if (n > 0) {
       const c = t.moves[t.moves.length - 1], s = (t.over && t.why === 'five' ? t.won : 1 - t.turn) as Seat, i = s === seat ? 0 : 1; seen = t.moves.length; turnT = 0; foeAt = clock + .7 + Math.random() * .8; if (ghost >= 0 && t.board[ghost]) ghost = -1;
       if (c < 0) { note(i ? '시간이 지나 내 차례가 됐어요' : '시간이 지나 차례가 넘어갔어요'); if (!i) ghost = -1; sfx.bad(); }
@@ -99,8 +105,8 @@ function omok(leave: () => void, again: () => void, party?: Party): Game {
     }
     if (over()) { if (overAt < 0) { if (landed()) finish(); } else if (clock - overAt > 5) { claps(0); roar(0); } return; }
     if (!started()) return; if (!begun) { begun = clock; sfx.push(false); foeAt = clock + .8; } if (party && party.t > party.limit - 4) { timeUp = true; return; }
-    if (t.turn === other && !pal && !link?.offline && clock > foeAt) { if (st < MINDS.length) { add(other, think(t.board, other + 1, MINDS[st])); return; } brain ??= new Brain(t.board, other + 1, SKILLS[st - MINDS.length]); if (clock - foeAt > 2.4) brain.hurry(); const c = brain.run(9); if (c >= 0) { brain = null; add(other, c); } return; } // 센 상대는 화면을 그리는 사이사이에 조금씩 생각한다
-    if (!link?.offline) turnT += dt; if (!pal) return; const left = TURN - turnT; if (t.turn === seat) { if (left < 8 && clock > beat && left > 0) { beat = clock + 1; sfx.heart(); } if (left <= 0) add(seat, ghost >= 0 && !drag && !t.board[ghost] ? ghost : PASS); } // 자리를 골라 두었으면 그 자리에 놓는다
+    if (t.turn === other && !pal && !link?.offline && clock > foeAt) { if (st < MINDS.length) { add(other, think(t.board, other + 1, MINDS[st], Math.random, renju)); return; } brain ??= new Brain(t.board, other + 1, SKILLS[st - MINDS.length], Math.random, renju); if (clock - foeAt > 2.4) brain.hurry(); const c = brain.run(9); if (c >= 0) { brain = null; add(other, c); } return; } // 센 상대는 화면을 그리는 사이사이에 조금씩 생각한다
+    if (!link?.offline) turnT += dt; if (!pal) return; const left = TURN - turnT; if (t.turn === seat) { if (left < 8 && clock > beat && left > 0) { beat = clock + 1; sfx.heart(); } if (left <= 0) add(seat, ghost >= 0 && !drag && !t.board[ghost] && !foul(ghost) ? ghost : PASS); } // 자리를 골라 두었으면 그 자리에 놓는다
   }
 
   /* ----- 그리기 ----- */
@@ -116,7 +122,7 @@ function omok(leave: () => void, again: () => void, party?: Party): Game {
   function clockAt(n: number, x: number, y: number, r: number) { const hot = n <= 8; g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = hot ? CORAL : '#eaf3fd'; g.fill(); g.lineWidth = 3; g.strokeStyle = hot ? '#fff' : SOFT; g.beginPath(); g.arc(x, y, r - 1.5, -PI / 2, -PI / 2 + PI * 2 * clamp(1 - turnT / TURN, 0, 1)); g.stroke(); text(String(n), x, y + 1, r, hot ? '#fff' : INK, 'center'); }
   const words = (): string => { if (!started()) return '곧 시작해요!'; if (link?.waiting) return link.waiting; if (clock - tipAt < 2.6) return tip; if (t.turn !== seat) { const n = people[1].name; return `${n}${nth(n) ? '이' : '가'} 생각하는 중`; } return ghost >= 0 ? '여기 맞나요? 놓기!' : t.moves.length < 2 ? '둘 곳을 콕 눌러요' : '내 차례예요!'; };
   function controls() {
-    const { x, y, w, h } = ctl, ready = mine() && ghost >= 0, pulse = ready && !calm ? sin(clock * 7) * 2 : 0;
+    const { x, y, w, h } = ctl, ready = mine() && ghost >= 0 && !foul(ghost), pulse = ready && !calm ? sin(clock * 7) * 2 : 0;
     if (res && clock - overAt > (t.line.length ? 1.6 : .5)) {
       const n = party?.next, off = clock - overAt < 2.1, next: [string, (() => void) | null, boolean] = !party ? [res.title === '이겼다!' && st < LEVELS.length - 1 ? LEVELS[st + 1].name + '로!' : '한 판 더!', again, true] : n!.go || net.free ? [n!.label, n!.go, true] : ['구경하기!', () => { look = omokWatch(new Party(party.race, 0, true), () => { look = null; }); }, false];
       const quit = party ? '대기실' : '단계 고르기', fill = { fill: next[2] ? TRACK : '#4a86ff', col: '#fff', big: true, off: off || !next[1], px: next[1] ? 25 : 18 }; box(x, y, w, h, 24, '#fff', 5);
@@ -124,29 +130,29 @@ function omok(leave: () => void, again: () => void, party?: Party): Game {
       else { text(res.title, x + 16, y + 26, 30, CORAL); const tw = width(res.title, 30); res.notes.slice(0, 3).forEach((s, i, l) => text(s, x + tw + 34, y + 18 + i * 22 + (3 - l.length) * 9, 16, INK, 'left', 0, w - tw - 46)); const q = w * .34; button(quit, x + 9, y + h - 71, q, 62, leave, { off, px: 18 }); button(next[0], x + q + 17, y + h - 71, w - q - 26, 62, () => next[1]?.(), fill); } return;
     }
     if (over()) return; const s = words(), hot = link?.waiting || clock - tipAt < 2.6; const quit = () => { asking = true; };
-    if (land) { button('그만하기', x, y, w, 42, quit, { fill: '#fff', px: 17 }); const mh = 62; box(x, y + 58, w, mh, 20, hot ? '#fff0b8' : '#fff', 4); text(s, x + w / 2, y + 58 + mh / 2 + 1, 20, INK, 'center', 0, w - 18); const bh = clamp(h * .3, 86, 120); if (h - 130 - bh > 60) { const r = 24, cy = y + 128 + (h - 130 - bh) / 2 - 8; text('다섯을 먼저 이으면 승리!', x + w / 2, cy - r - 12, 15, '#fff', 'center', 4, w); for (let k = 0; k < 5; k++) stone(seat === 1, x + w / 2 + (k - 2) * min(27, w / 6), cy + (calm ? 0 : -max(0, sin(clock * 3 - k * .5)) * 5), min(12, w / 14)); } button('놓기!', x - pulse, y + h - bh - 4 - pulse, w + pulse * 2, bh + pulse * 2, put, { fill: TRACK, col: '#fff', px: 36, off: !ready, big: true }); }
-    else { box(x, y, w, 46, 22, hot ? '#fff0b8' : '#fff', 4); text(s, W2(), y + 24, 21, INK, 'center', 0, w - 24); button('그만하기', x, y + 62, w * .27, 76, quit, { fill: '#fff', px: 17 }); button('놓기!', x + w * .27 + 10 - pulse, y + 62 - pulse, w * .73 - 10 + pulse * 2, 76 + pulse * 2, put, { fill: TRACK, col: '#fff', px: 34, off: !ready, big: true }); }
+    if (land) { button('그만하기', x, y, w, 42, quit, { fill: '#fff', px: 17 }); const mh = 62; box(x, y + 58, w, mh, 20, hot ? '#fff0b8' : '#fff', 4); { const [a, b] = s.split('|'); if (b) { text(a, x + w / 2, y + 58 + mh * .33, 20, CORAL, 'center', 0, w - 18); text(b, x + w / 2, y + 58 + mh * .72, 16, INK, 'center', 0, w - 18); } else text(s, x + w / 2, y + 58 + mh / 2 + 1, 20, INK, 'center', 0, w - 18); } const bh = clamp(h * .3, 86, 120); if (h - 130 - bh > 60) { const r = 24, cy = y + 128 + (h - 130 - bh) / 2 - 8; text('다섯을 먼저 이으면 승리!', x + w / 2, cy - r - 12, 15, '#fff', 'center', 4, w); if (renju && h > 380) { text('렌주룰: 검은 돌은', x + w / 2, cy + r + 10, 15, '#fff', 'center', 4, w); text('× 자리에 못 둬요', x + w / 2, cy + r + 30, 15, '#fff', 'center', 4, w); } for (let k = 0; k < 5; k++) stone(seat === 1, x + w / 2 + (k - 2) * min(27, w / 6), cy + (calm ? 0 : -max(0, sin(clock * 3 - k * .5)) * 5), min(12, w / 14)); } button('놓기!', x - pulse, y + h - bh - 4 - pulse, w + pulse * 2, bh + pulse * 2, put, { fill: TRACK, col: '#fff', px: 36, off: !ready, big: true }); }
+    else { box(x, y, w, 46, 22, hot ? '#fff0b8' : '#fff', 4); text(s.replace('|', ' '), W2(), y + 24, 21, INK, 'center', 0, w - 24); button('그만하기', x, y + 62, w * .27, 76, quit, { fill: '#fff', px: 17 }); button('놓기!', x + w * .27 + 10 - pulse, y + 62 - pulse, w * .73 - 10 + pulse * 2, 76 + pulse * 2, put, { fill: TRACK, col: '#fff', px: 34, off: !ready, big: true }); }
   }
   const W2 = () => view.W / 2;
   /** 고른 자리: 가로세로 줄이 빛나고 비치는 돌이 놓인다 */
-  function aim() { if (ghost < 0 || over()) return; const u = cellOf(S), x = px(ghost), y = py(ghost), w = max(2, u * .12); g.globalAlpha = .55; g.fillStyle = CORAL; g.fillRect(spot(bx, S, 0), y - w / 2, u * LINES, w); g.fillRect(x - w / 2, spot(by, S, 0), w, u * LINES); g.globalAlpha = 1; stone(seat === 1, x, y, u * .475, 0, .66); g.strokeStyle = CORAL; g.lineWidth = max(2, u * .11); g.beginPath(); g.arc(x, y, u * (.62 + (calm ? 0 : .06 * sin(clock * 8))), 0, 7); g.stroke(); }
+  function aim() { if (ghost < 0 || over()) return; const u = cellOf(S), x = px(ghost), y = py(ghost), w = max(2, u * .12); g.globalAlpha = .55; g.fillStyle = CORAL; g.fillRect(spot(bx, S, 0), y - w / 2, u * LINES, w); g.fillRect(x - w / 2, spot(by, S, 0), w, u * LINES); g.globalAlpha = 1; if (foul(ghost)) crosses(new Map([[ghost, '33']]), bx, by, S); else stone(seat === 1, x, y, u * .475, 0, .66); g.strokeStyle = CORAL; g.lineWidth = max(2, u * .11); g.beginPath(); g.arc(x, y, u * (.62 + (calm ? 0 : .06 * sin(clock * 8))), 0, 7); g.stroke(); }
   function loupe() { // 칸이 작은 화면에서는 손가락에 가린 자리를 크게 보여 준다
     if (!drag || cellOf(S) * view.Z > 36) return; const { W, H, t: top } = view, u = cellOf(S), r = clamp(min(W, H) * .17, 58, 84), k = clamp(40 / u, 1.7, 2.6), fx = ghost >= 0 ? px(ghost) : clamp(drag.x, bx, bx + S), fy = ghost >= 0 ? py(ghost) : clamp(drag.y, by, by + S);
-    let cx = clamp(drag.x, r + 8, W - r - 8), cy = drag.y - r - 46; if (cy < top + r + 6) { cy = clamp(drag.y - 20, top + r + 6, H - r - 6); cx = drag.x > W / 2 ? drag.x - r - 60 : drag.x + r + 60; } g.save(); g.shadowColor = 'rgba(40,30,20,.4)'; g.shadowBlur = 16; g.fillStyle = '#fff'; g.beginPath(); g.arc(cx, cy, r + 6, 0, 7); g.fill(); g.shadowBlur = 0; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.clip(); g.fillStyle = '#9fdcff'; g.fillRect(cx - r, cy - r, r * 2, r * 2); g.translate(cx, cy); g.scale(k, k); g.translate(-fx, -fy); board(bx, by, S); stones(t, bx, by, S); aim(); g.restore();
+    let cx = clamp(drag.x, r + 8, W - r - 8), cy = drag.y - r - 46; if (cy < top + r + 6) { cy = clamp(drag.y - 20, top + r + 6, H - r - 6); cx = drag.x > W / 2 ? drag.x - r - 60 : drag.x + r + 60; } g.save(); g.shadowColor = 'rgba(40,30,20,.4)'; g.shadowBlur = 16; g.fillStyle = '#fff'; g.beginPath(); g.arc(cx, cy, r + 6, 0, 7); g.fill(); g.shadowBlur = 0; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.clip(); g.fillStyle = '#9fdcff'; g.fillRect(cx - r, cy - r, r * 2, r * 2); g.translate(cx, cy); g.scale(k, k); g.translate(-fx, -fy); board(bx, by, S); stones(t, bx, by, S); crosses(no, bx, by, S); aim(); g.restore();
   }
   function opening() {
     const left = party ? -party.t : 1.9 - clock; if (left <= 0) return; const w = min(S * .92, 430), h = min(S * .72, w * .66), x = bx + (S - w) / 2, y = by + (S - h) / 2, q = clamp(left / .2, 0, 1); g.globalAlpha = q; box(x, y, w, h, 28, '#fff', 6); const kh = h * .5;
     [0, 1].forEach(i => { const p = people[i], cx = x + w * (i ? .77 : .23); box(cx - w * .19, y + h * .07, w * .38, h * .52, 18, i ? '#e2d9ff' : '#ffe3b0'); athlete(p.look, cx, y + h * .57, kh * .93, 'cheer', clock * 5 + i * 2, 'joy', !!i); text(p.name, cx, y + h * .67, clamp(h * .085, 14, 22), INK, 'center', 0, w * .36); }); g.fillStyle = TRACK; g.beginPath(); g.arc(x + w / 2, y + h * .33, h * .1, 0, 7); g.fill(); text(party && left < 3 ? String(ceil(left)) : '대', x + w / 2, y + h * .33 + 1, h * .11, '#fff', 'center');
-    const first = people[seat === 0 ? 0 : 1].name, s = `${first}${nth(first) ? '이' : '가'} 먼저 둬요`, f = clamp(h * .1, 16, 26), sw = min(w - 50, width(s, f)); stone(false, x + w / 2 - sw / 2 - 8, y + h * .85, f * .55); text(s, x + w / 2 + 14, y + h * .85 + 1, f, CORAL, 'center', 0, w - 50); g.globalAlpha = 1;
+    const first = people[seat === 0 ? 0 : 1].name, s = `${first}${nth(first) ? '이' : '가'} 먼저 둬요${renju ? ' (렌주룰)' : ''}`, f = clamp(h * .1, 16, 26), sw = min(w - 50, width(s, f)); stone(false, x + w / 2 - sw / 2 - 8, y + h * .85, f * .55); text(s, x + w / 2 + 14, y + h * .85 + 1, f, CORAL, 'center', 0, w - 50); g.globalAlpha = 1;
   }
   function askQuit() { const { W, H } = view; g.fillStyle = 'rgba(38,70,120,.55)'; g.fillRect(0, 0, W, H); tap(0, 0, W, H, () => {}); const w = min(400, W - 28), h = 186, x = (W - w) / 2, y = (H - h) / 2; box(x, y, w, h, 28, '#fff', 6); text('정말 그만할까요?', W / 2, y + 42, 28, INK, 'center', 0, w - 30); text(pal ? '그만하면 친구가 이겨요.' : '지금 판은 사라져요.', W / 2, y + 76, 18, SOFT, 'center', 0, w - 30); const bw = (w - 46) / 2; button('그만하기', x + 18, y + h - 80, bw, 62, bye, { px: 20 }); button('계속 두기!', x + 28 + bw, y + h - 80, bw, 62, () => { asking = false; }, { px: 22, fill: TRACK, col: '#fff', big: true }); }
   function draw(a: Parameters<Game['draw']>[0]) {
     if (look) { look.draw(a); return; } place(); roomSky(); const u = cellOf(S); card(1); card(0); g.save(); if (shake > 0 && !calm) g.translate(0, sin(shake * 60) * u * .07); board(bx, by, S);
-    const d = clamp((clock - dropAt) / .15, 0, 1); stones(t, bx, by, S, { fresh: d < 1 ? fresh : -1, drop: d * d, clock, ...(overAt >= 0 && t.line.length && { glow: clock - overAt }) }); const q = (clock - dropAt - .15) / .4; if (fresh >= 0 && q > 0 && q < 1) { g.globalAlpha = 1 - q; g.strokeStyle = '#fff'; g.lineWidth = u * .14 * (1 - q); g.beginPath(); g.arc(px(fresh), py(fresh), u * (.5 + q * .9), 0, 7); g.stroke(); g.globalAlpha = 1; } aim(); g.restore(); drops.draw(false);
+    const d = clamp((clock - dropAt) / .15, 0, 1); stones(t, bx, by, S, { fresh: d < 1 ? fresh : -1, drop: d * d, clock, ...(overAt >= 0 && t.line.length && { glow: clock - overAt }) }); const q = (clock - dropAt - .15) / .4; if (fresh >= 0 && q > 0 && q < 1) { g.globalAlpha = 1 - q; g.strokeStyle = '#fff'; g.lineWidth = u * .14 * (1 - q); g.beginPath(); g.arc(px(fresh), py(fresh), u * (.5 + q * .9), 0, 7); g.stroke(); g.globalAlpha = 1; } if (!over()) crosses(no, bx, by, S); aim(); g.restore(); drops.draw(false);
     controls(); if (!started()) opening(); loupe(); drops.draw(true); if (asking) askQuit();
   }
   // 시험 도구가 판을 읽고 대신 둔다. 공개하는 판에는 들어가지 않는다
-  if (import.meta.env.PUBLIC_PROBE) Object.assign(window, { __omok: () => ({ n: t.moves.length, hash: t.moves.join('.'), seat, over: t.over, won: t.won, why: t.why, wait: link?.waiting }), __omokPlay: () => { if (mine()) { choose(think(t.board, seat + 1, MINDS[party ? seat : 2])); put(); } }, __omokQuit: bye });
+  if (import.meta.env.PUBLIC_PROBE) Object.assign(window, { __omok: () => ({ n: t.moves.length, hash: t.moves.join('.'), seat, over: t.over, won: t.won, why: t.why, renju, no: [...no], wait: link?.waiting }), __omokPlay: () => { if (mine()) { const c = think(t.board, seat + 1, MINDS[party ? seat : 2], Math.random, renju); if (c === PASS) add(seat, c); else choose(c); put(); } }, __omokQuit: bye, __omokSet: (a: number[], b: number[]) => { t.logs[0].push(...a); t.logs[1].push(...b); t.run(); foeAt = 1e9; }, __omokPick: (c: number) => choose(c) });
   return { playing: false, press() {}, point, key, update, draw };
 }
 
@@ -172,4 +178,4 @@ function art(w: number, h: number, clock: number) {
   const s = min(w * .56, h * .84), x = w * .66 - s / 2, y = h * .52 - s / 2, u = s / 6; box(x, y + 5, s, s, 13, '#a96829'); box(x, y, s, s, 13, '#f3cc8c'); g.fillStyle = '#8a5424'; for (let i = 0; i < 5; i++) { g.fillRect(x + u, y + u * (1 + i) - .75, u * 4, 1.5); g.fillRect(x + u * (1 + i) - .75, y + u, 1.5, u * 4); } const n = calm ? 8 : min(8, floor(clock * 1.6 % 11)); SHOW.slice(0, n).forEach(([a, b], i) => stone(i % 2 === 1, x + u * (1 + a), y + u * (1 + b), u * .46));
 }
 const face = (id: string) => PLAYERS.find(p => p.id === id)!.look;
-export const OMOK: Sport = { id: 'omok', name: '오목', ask: '몇 단계랑 둘래?', levels: LEVELS, colors: ['#d8f3c4', '#7ccf8e'], kit: 'track', pose: 'stand', rivals: RIVALS.map(a => a.map(face)), make: omok, art, watch: omokWatch, board: { full: 100, text: () => '', order: scoreOrder } };
+export const OMOK: Sport = { id: 'omok', name: '오목', ask: '몇 단계랑 둘래?', levels: LEVELS, rules: { names: RULE_NAMES, lines: RULE_LINES, brief: ['못 두는 자리 없음', '3-3, 4-4 금지'] }, colors: ['#d8f3c4', '#7ccf8e'], kit: 'track', pose: 'stand', rivals: RIVALS.map(a => a.map(face)), make: omok, art, watch: omokWatch, board: { full: 100, text: () => '', order: scoreOrder } };

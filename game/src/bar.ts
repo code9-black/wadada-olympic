@@ -55,9 +55,10 @@ function bar(leave: () => void, again: () => void, party?: Party, drill?: { k: n
 
   /* ----- 입력 ----- */
   let area = { SH: 0, PAD: 0 };
-  function tech(code: string, late: number, again: boolean) { const s = code === 'KeyR' ? 'L' : code === 'KeyU' ? 'R' : null; if (!s || !four) return false; if (!again) hit(s, late, 'key', true); return true; }
-  // 버튼이 네 개일 때는 조작판의 위쪽을 눌렀는지로 나눈다. 경기장 쪽을 누르면 아래 버튼으로 친다
-  function press(d: Side, late: number, by: 'touch' | 'key', y?: number) { hit(d, late, by, four && r.phase !== 'air' && y !== undefined && y >= area.SH && y < padLine(area)); }
+  function tech(code: string, late: number, again: boolean, by: 'touch' | 'key' = 'key') { const s = code === 'KeyR' ? 'L' : code === 'KeyU' ? 'R' : null; if (!s || !four) return false; if (!again) hit(s, late, by, true); return true; }
+  /** 버튼이 네 개일 때 조작판의 위쪽 버튼을 눌렀는지. 경기장 쪽을 누르면 아래 버튼으로 친다 */
+  const spot = (x: number, y: number) => four && r.phase !== 'air' && y >= area.SH && y < padLine(area) ? x < view.W / 2 ? 'KeyR' : 'KeyU' : null;
+  function press(d: Side, late: number, by: 'touch' | 'key') { hit(d, late, by, false); }
   function hit(d: Side, late: number, by: 'touch' | 'key', high: boolean) { if (phase === 'result') return; (high ? litUp : lit)[d] = clock + .1; if (phase !== 'go') return; taps[by]++; r.tap(d, late * rate(), high); drain(); }
   const at = (n: Note) => ({ x: sin(n.th) * RING, y: cos(n.th) * RING });
   function sparks(x: number, y: number, n: number, c: string, v = 1) { for (let k = 0; k < n; k++) { const a = Math.random() * TAU, p = (120 + Math.random() * 260) * v; drops.add({ kind: 'star', x: X(x), y: Y(y), vx: cos(a) * p, vy: sin(a) * p, fall: 300, life: .4 + Math.random() * .35, s: 7 + Math.random() * 9, c: k % 3 ? c : '#fff', r: a }); } }
@@ -213,7 +214,7 @@ function bar(leave: () => void, again: () => void, party?: Party, drill?: { k: n
   }
   // 자동 시험용 빌드에서만 다음 표시까지 남은 시간을 알려 준다
   if (import.meta.env.PUBLIC_PROBE) (window as unknown as { __bar: () => unknown }).__bar = () => { const n = phase === 'go' ? r.note : null; return n && { id: Math.round(n.th * 1000) + n.kind + r.pumps.length, side: n.side, high: n.high, eta: r.eta(n), kind: n.kind }; };
-  return { get playing() { return phase !== 'result'; }, press, tech, update, draw };
+  return { get playing() { return phase !== 'result'; }, press, tech, spot, update, draw };
 }
 
 const look = (id: string) => GYMNASTS.find(n => n.id === id)!.look;

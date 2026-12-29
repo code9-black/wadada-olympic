@@ -16,7 +16,7 @@ export interface Game {
   /** true면 화면 왼쪽, 오른쪽 절반이 두 버튼이다. false면 그려 둔 버튼을 누른다 */
   readonly playing: boolean;
   /** late: 누른 시각이 지금 화면보다 얼마나 앞뒤인지(초) */
-  press(side: Side, late: number, by: 'touch' | 'key', /** 손가락이 닿은 높이. view의 H 기준 */ y?: number): void;
+  press(side: Side, late: number, by: 'touch' | 'key'): void;
   /** 버튼에서 손을 떼는 순간. '꾹 누르기'가 있는 종목만 만든다. ok가 false면 뗀 것이 아니라 끊긴 것(알림 창, 화면 전환) */
   release?(side: Side, late: number, ok: boolean): void;
   /** 판을 직접 누르는 종목(오목). 받아 썼으면 true. 그러면 버튼은 눌리지 않는다. 좌표는 view의 W, H 기준 */
@@ -24,7 +24,9 @@ export interface Game {
   /** playing이 false인 종목이 직접 쓰는 키. 받아 썼으면 true */
   key?(code: string): boolean;
   /** 경기 중에 기술 하나를 바로 쓰는 키(키보드만). 받아 썼으면 true. again은 누르고 있어서 되풀이된 것 */
-  tech?(code: string, late: number, again: boolean): boolean;
+  tech?(code: string, late: number, again: boolean, by?: 'touch' | 'key'): boolean;
+  /** 화면의 이 자리에 기술 버튼이 있으면 그 키의 이름. 없으면 왼쪽, 오른쪽 버튼으로 친다. 좌표는 view의 W, H 기준 */
+  spot?(x: number, y: number): string | null;
   update(dt: number): void; draw(a: Area): void;
 }
 /** 기술을 골라서 하거나 따로 연습하는 종목. 이것을 채우면 상대 고르기 화면에 '연습모드'와 '기술 고르기' 버튼이 생긴다 */
@@ -43,6 +45,8 @@ export interface Sport {
   rivals: Look[][];
   /** 예선, 준결승, 결승 말고 다른 단계를 쓰는 종목. rivals와 개수가 같다 */
   levels?: { name: string; word: string; line: string }[];
+  /** 규칙을 고르는 종목. 고른 번호는 rec(id).rule */
+  rules?: { names: string[]; lines: string[]; /** 대기실에 쓰는 짧은 말 */ brief: string[] };
   /** 경기를 새로 만든다. 100m는 main.ts에 있어서 비워 둔다 */
   /** 종목 카드에서 동작의 진행. 비우면 달리기처럼 되풀이한다 */
   ph?: (clock: number) => number;

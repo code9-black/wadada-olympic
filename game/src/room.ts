@@ -94,10 +94,11 @@ export function drawLobby(h: Home) {
   g.imageSmoothingEnabled = false; g.drawImage(qr(invite()), land ? mx - q / 2 : px + pw - q - 16, land ? py + 98 : py + 16, q, q); g.imageSmoothingEnabled = true;
   text(invite().replace(/^https?:\/\//, '').replace(/\/?#.*/, ''), mx, py + ph - (land ? 16 : 24), 15, INK, 'center', 0, land ? pw - 18 : pw - q - 44);
   // 모인 친구들
-  const gx = land ? px + pw + 14 : 14, gw = W - r - 14 - gx, gy = land ? t + 62 : py + ph + 44, foot = land ? 84 : 158, gh = H - b - foot - 14 - gy;
-  const sport = h.sports.find(s => s.id === net.game), named = sport?.name ?? '', sw = land ? min(210, gw * .37) : W * .5, sx = land ? W - r - 12 - 140 - 8 - sw : W - r - 14 - sw, sy = land ? t + 10 : gy - 44;
-  text(runners ? runners + '명 모였다!' : '친구들 모여라!', land ? (gx + sx) / 2 : (14 + sx) / 2, land ? t + 33 : gy - 22, 28, '#fff', 'center', 9, sx - gx - 12); // 오른쪽은 종목과 NPC 자리
+  const gx = land ? px + pw + 14 : 14, gw = W - r - 14 - gx, gy0 = land ? t + 62 : py + ph + 44, ruled = h.sports.find(s => s.id === net.game)?.rules, gy = gy0 + (ruled ? 40 : 0), foot = land ? 84 : 158, gh = H - b - foot - 14 - gy;
+  const sport = h.sports.find(s => s.id === net.game), named = sport?.name ?? '', sw = land ? min(210, gw * .37) : W * .5, sx = land ? W - r - 12 - 140 - 8 - sw : W - r - 14 - sw, sy = land ? t + 10 : gy0 - 44;
+  text(runners ? runners + '명 모였다!' : '친구들 모여라!', land ? (gx + sx) / 2 : (14 + sx) / 2, land ? t + 33 : gy0 - 22, 28, '#fff', 'center', 9, sx - gx - 12); // 오른쪽은 종목과 NPC 자리
   if (host) button(named + ' ▾', sx, sy, sw, 44, () => { sfx.tick(true); h.go('sports'); }, { px: 22, fill: SUN }); else { box(sx, sy, sw, 40, 20, '#fff', 3); text(named, sx + sw / 2, sy + 21, 22, '#ff5a4c', 'center', 0, sw - 16); }
+  if (ruled) { const s = ruled.names[net.rule]; text(ruled.brief[net.rule], sx - 10, gy0 + 17, 17, '#fff', 'right', 5, sx - gx - 10); if (host) button(s + ' ▾', sx, gy0 - 1, sw, 36, () => { sfx.tick(true); net.setRule(net.rule ? 0 : 1); }, { px: 18, fill: '#fff' }); else { box(sx, gy0, sw, 34, 17, '#fff', 3); text(s, sx + sw / 2, gy0 + 18, 18, INK, 'center', 0, sw - 16); } }
   let cols = 1, cell = 0; for (let c = 1; c <= 11; c++) { const s = min(gw / c, gh / ceil(max(list.length, 4) / c) / 1.25); if (s > cell) { cell = s; cols = c; } } cell = min(cell, 118);
   const rows = ceil(list.length / cols), oy = gy + (gh - rows * cell * 1.25) / 2;
   list.forEach((m, i) => {
