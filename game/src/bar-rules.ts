@@ -15,9 +15,9 @@ const ease = (k: number) => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
 
 /** 기술 셋: 쉬움, 보통, 어려움. at은 표시가 놓인 각도, gap은 표시 사이의 시간(초) */
 export const TRICKS = [
-  { name: '한 손 놓기', level: '쉬움', points: 1, at: [152, 208], gap: .52 },
-  { name: '빙글 비틀기', level: '보통', points: 1.5, at: [138, 180, 222], gap: .46 },
-  { name: '날아서 잡기', level: '어려움', points: 2.5, at: [120, 160, 200, 240], gap: .42 }
+  { name: '한 손 휘돌기', level: '쉬움', points: 1, at: [152, 208], gap: .52 },
+  { name: '틀기', level: '보통', points: 1.5, at: [138, 180, 222], gap: .46 },
+  { name: '놓았다 잡기', level: '어려움', points: 2.5, at: [120, 160, 200, 240], gap: .42 }
 ].map(k => ({ ...k, at: k.at.map(a => a * RAD) }));
 /* 점수 10점: 흔들기 1 + 기술 5 + 기술의 정확도 1.5 + 큰 돌기 0.5 + 착지 2 */
 const TIMING = .5, GIANT = .125;

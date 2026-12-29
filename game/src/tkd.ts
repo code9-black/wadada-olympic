@@ -11,7 +11,7 @@ import type { Party } from './party.ts';
 import { Link } from './link.ts';
 
 const { max, min, abs, sin, floor, PI } = Math;
-const TEAL = '#1fb5a5', NAME: Record<Move, string> = { guard: '막기', body: '몸통차기', head: '머리차기' }, COL: Record<Move, string> = { guard: BLUE, body: '#ff9a3d', head: '#d94fb0' };
+const TEAL = '#1fb5a5', NAME: Record<Move, string> = { guard: '몸통막기', body: '몸통 돌려차기', head: '머리 돌려차기' }, COL: Record<Move, string> = { guard: BLUE, body: '#ff9a3d', head: '#d94fb0' };
 type Phase = 'intro' | 'bow' | 'play' | 'bye' | 'end' | 'result';
 const FRAMES: [Pose, number, Face][] = [...Array.from({ length: 13 }, (_, n): [Pose, number, Face] => ['spar', scene(n), 'go']), ['spar', scene(10), 'ouch'], ...Array.from({ length: 8 }, (_, k): [Pose, number, Face] => ['cheer', k * PI / 4 + .01, 'joy'])];
 
@@ -39,19 +39,19 @@ function tkd(leave: () => void, again: () => void, party?: Party): Game {
   const gap = () => 1.5 - m.near * .82, X = (i: number) => view.W / 2 + (i ? 1 : -1) * gap() / 2 * d.h, note = (s: string) => { tip = s; tipAt = d.clock; };
   function score(mine: boolean, k: 'body' | 'head') {
     const i = mine ? 0 : 1, big = k === 'head', x = X(1 - i), y = d.base - d.h * (big ? .74 : .46); hold[i] = [big ? 8 : 5, d.clock + .24]; fresh[i] = d.clock; d.thump(big); sfx.pop(big); d.burst(x, y, big ? 26 : 16, mine ? [SUN, '#fff', '#6ea0ff'] : ['#fff', '#ff9d92'], big ? 1.2 : .9); floats.push({ s: '+' + POINT[k], x, y: y - d.h * .1, at: d.clock, c: mine ? BLUE : CORAL });
-    if (mine) { d.shout(m.chain >= 3 ? `${m.chain}번 연속!` : big ? '머리차기 3점!' : '몸통차기 2점!', big ? '#d94fb0' : '#ff9a3d', .8, -1); sfx.cheer(big || m.chain >= 3 ? 1 : 0); roar(.75); } else { d.shout(big ? '3점 내줬어요' : '2점 내줬어요', SOFT, .7, 1); roar(.45); } if (m.last) slow = .7; report(false);
+    if (mine) { d.shout(m.chain >= 3 ? `${m.chain}번 연속!` : big ? '머리 돌려차기 3점!' : '몸통 돌려차기 2점!', big ? '#d94fb0' : '#ff9a3d', .8, -1); sfx.cheer(big || m.chain >= 3 ? 1 : 0); roar(.75); } else { d.shout(big ? '3점 내줬어요' : '2점 내줬어요', SOFT, .7, 1); roar(.45); } if (m.last) slow = .7; report(false);
   }
   function hear() {
     const list = m.events; m.events = [];
     for (const e of list) switch (e) {
       case 'guard': sfx.tick(true); break; case 'kick': sfx.swish(); buzz(10); break; case 'foeBody': case 'foeHead': case 'foeGuard': case 'feint': sfx.step(false); break;
-      case 'hitBody': score(true, 'body'); note('빠른 몸통차기!'); break; case 'hitHead': score(true, 'head'); note('높은 머리차기!'); break;
-      case 'foeHitBody': score(false, 'body'); note('몸통차기는 막기로!'); break; case 'foeHitHead': score(false, 'head'); note('머리차기 전에 몸통차기!'); break;
-      case 'block': hold[1] = [5, d.clock + .2]; sfx.block(); sfx.ding(9); d.thump(false); d.shout('막았다! 지금 차요!', BLUE, .7, -1); d.burst(X(0) + d.h * .2, d.base - d.h * .5, 10, ['#fff', '#8fb6ff'], .7); note('막은 다음이 기회!'); break;
-      case 'foeBlock': hold[0] = [5, d.clock + .2]; sfx.block(); d.thump(false); d.shout('막혔다!', SOFT, .65, -1); note('막을 땐 머리차기!'); break;
+      case 'hitBody': score(true, 'body'); note('빠른 몸통 돌려차기!'); break; case 'hitHead': score(true, 'head'); note('높은 머리 돌려차기!'); break;
+      case 'foeHitBody': score(false, 'body'); note('몸통 돌려차기는 몸통막기로!'); break; case 'foeHitHead': score(false, 'head'); note('머리보다 먼저 몸통 돌려차기!'); break;
+      case 'block': hold[1] = [5, d.clock + .2]; sfx.block(); sfx.ding(9); d.thump(false); d.shout('막았다! 받아차기!', BLUE, .7, -1); d.burst(X(0) + d.h * .2, d.base - d.h * .5, 10, ['#fff', '#8fb6ff'], .7); note('막은 다음 받아차기!'); break;
+      case 'foeBlock': hold[0] = [5, d.clock + .2]; sfx.block(); d.thump(false); d.shout('막혔다!', SOFT, .65, -1); note('막을 땐 머리 돌려차기!'); break;
       case 'clash': hold[0] = hold[1] = [5, d.clock + .18]; sfx.block(); d.thump(false); d.shout('팡! 똑같네', '#ff9a3d', .65, -1); d.burst(view.W / 2, d.base - d.h * .5, 12, ['#fff', SUN]); break;
       case 'whiff': hold[0] = [5, d.clock + .16]; sfx.whoosh(.3); note('다가올 때 차요!'); d.shout('헛발질!', SOFT, .6, -1); break;
-      case 'slip': hold[0] = [8, d.clock + .16]; sfx.whoosh(.4); note('몸통차기가 더 빨라요'); break; case 'foeWhiff': hold[1] = [8, d.clock + .16]; sfx.whoosh(.4); break;
+      case 'slip': hold[0] = [8, d.clock + .16]; sfx.whoosh(.4); note('몸통 돌려차기가 더 빨라요'); break; case 'foeWhiff': hold[1] = [8, d.clock + .16]; sfx.whoosh(.4); break;
     }
   }
   function update(dt: number) {
@@ -59,10 +59,10 @@ function tkd(leave: () => void, again: () => void, party?: Party): Game {
     if (phase === 'intro' && pt > 2) { phase = 'bow'; pt = 0; d.shout('차렷!', INK, .55); sfx.ready(); }
     else if (phase === 'bow') { if (pt > .6 && pt - dt <= .6) d.shout('경례!', BLUE, .9); if (pt > 1.75) { phase = 'play'; pt = 0; d.shout('시작!', TRACK, .6); sfx.push(false); roar(.35); } }
     else if (phase === 'play') {
-      let w = 0; for (let left = dt; left > 1e-6 && !w;) { const h = min(left, 1 / 120); left -= h; m.step(h); hear(); w = m.winner(); } if (m.last && !gold) { gold = true; d.shout('동점! 먼저 맞히면 승리', TEAL, 1.1); sfx.cheer(1); }
+      let w = 0; for (let left = dt; left > 1e-6 && !w;) { const h = min(left, 1 / 120); left -= h; m.step(h); hear(); w = m.winner(); } if (m.last && !gold) { gold = true; d.shout('골든라운드! 먼저 맞히면 승리', TEAL, 1.1); sfx.cheer(1); }
       if ((m.time < 8 || m.last) && d.clock > beat) { beat = d.clock + .7; sfx.heart(); } if (w) { phase = 'bye'; pt = 0; roar(.4); }
     } else if (phase === 'bye') { if (pt > .7 && pt - dt <= .7) d.shout('경례!', BLUE, .85); if (pt > 1.8) { phase = 'end'; pt = 0; tip = ''; won = m.score[0] > m.score[1]; d.close(won); report(true); } }
-    else if (phase === 'end' && pt > 2.3) { phase = 'result'; if (party) d.meet(party, won, m.score, '', true); else d.finish('tkd', TKD_STAGES, m.score[0] > m.score[1], m.score, m.score[0], '한 경기', ['상대의 준비 동작을 보고 버튼을 골라요.', '막은 다음에는 상대가 휘청여요. 그때 차요!', '상대가 차는 척할 수 있어요. 끝까지 봐요.']); }
+    else if (phase === 'end' && pt > 2.3) { phase = 'result'; if (party) d.meet(party, won, m.score, '', true); else d.finish('tkd', TKD_STAGES, m.score[0] > m.score[1], m.score, m.score[0], '한 경기', ['상대의 준비 동작을 보고 버튼을 골라요.', '막은 다음에는 상대가 휘청여요. 그때 받아차기!', '상대가 차는 척할 수 있어요. 끝까지 봐요.']); }
     if (phase !== 'play') m.near += (0 - m.near) * min(1, dt * 5); flow(dt);
   }
   /** 친구와의 경기. 시각은 두 기기가 함께 쓰는 시계(party.t)를 따른다 */
@@ -70,7 +70,7 @@ function tkd(leave: () => void, again: () => void, party?: Party): Game {
     const still = d.tick(dt); m.update(dt); if (phase === 'result') { d.rest(); return; } if (still) return; slow = max(0, slow - dt); pt += dt; const t = party!.t;
     if (t < 0) { if (t > -1.85 && phase === 'intro') { phase = 'bow'; pt = 0; d.shout('차렷!', INK, .55); sfx.ready(); } if (phase === 'bow' && pt > .6 && pt - dt <= .6) d.shout('경례!', BLUE, .9); m.events = []; m.near = 0; }
     else if (phase === 'intro' || phase === 'bow' || phase === 'play') {
-      if (phase !== 'play') { phase = 'play'; pt = 0; d.shout('시작!', TRACK, .6); sfx.push(false); roar(.35); } hear(); if (m.last && !gold) { gold = true; d.shout('동점! 먼저 맞히면 승리', TEAL, 1.1); sfx.cheer(1); }
+      if (phase !== 'play') { phase = 'play'; pt = 0; d.shout('시작!', TRACK, .6); sfx.push(false); roar(.35); } hear(); if (m.last && !gold) { gold = true; d.shout('골든라운드! 먼저 맞히면 승리', TEAL, 1.1); sfx.cheer(1); }
       if ((m.time < 8 || m.last) && d.clock > beat) { beat = d.clock + .7; sfx.heart(); } const w = m.winner(), cut = w ? null : m.link.cut; if (w || cut) { why = cut?.why ?? ''; won = cut ? cut.won : w === 2 ? null : w > 0; phase = 'bye'; pt = 0; roar(.4); report(true, !!cut && won === true); }
     } else if (phase === 'bye') { m.near = 0; if (pt > .7 && pt - dt <= .7) d.shout('경례!', BLUE, .85); if (pt > 1.8) { phase = 'end'; pt = 0; tip = ''; d.close(won); } }
     else if (pt > 2.3) { phase = 'result'; d.meet(party!, won, m.score, why, false); }
@@ -101,14 +101,16 @@ function tkd(leave: () => void, again: () => void, party?: Party): Game {
   const need = (): Move | null => { const a = m.foe.act; return phase !== 'play' || m.me.act === 'off' || a === 'free' || a === 'hurt' ? null : a === 'off' ? 'body' : answer(a); };
   function guide(): { s: string; key: Side | 'both' | null } {
     if (st > 0 || phase !== 'play') return { s: '', key: null }; const n = need(), a = m.foe.act; if (!n) return { s: m.me.act === 'off' ? '' : '상대를 잘 봐요', key: null };
-    return n === 'guard' ? { s: '몸통차기가 와요! 막기!', key: 'L' } : n === 'head' ? { s: '막고 있어요! 두 버튼 머리차기!', key: 'both' } : { s: a === 'off' ? '빈틈이다! 몸통차기!' : '머리차기는 느려요! 먼저 몸통차기!', key: 'R' };
+    return n === 'guard' ? { s: '몸통 돌려차기! 몸통막기!', key: 'L' } : n === 'head' ? { s: '막고 있어요! 두 버튼! 머리 돌려차기!', key: 'both' } : { s: a === 'off' ? '빈틈이다! 몸통 돌려차기!' : '머리는 느려요! 먼저 몸통 돌려차기!', key: 'R' };
   }
+  /** 칸이 좁으면 두 줄로 쓴다 */
+  function two(s: string, x: number, y: number, f: number, c: string, w: number, h: number) { const [p, q] = s.split(' '), z = min(f, h * .42); if (!q || width(s, f) <= w * 1.25 || h < 26) { text(s, x, y, f, c, 'center', 0, w); return; } text(p, x, y - z * .5, z, c, 'center', 0, w); text(q, x, y + z * .52, z, c, 'center', 0, w); }
   /** 가운데 칸: 무엇이 무엇을 이기는지 늘 보여 준다. 지금 맞는 줄은 예선에서만 빛난다 */
   function panel(x: number, y: number, w: number, h: number) {
-    if (h > w * 1.5) { y += (h - w * 1.5) / 2; h = w * 1.5; } const px = clamp(w * .095, 14, 24), head = px * 1.5, rows: [Move, Move, string][] = [['body', 'guard', '막기'], ['guard', 'head', '머리차기'], ['head', 'body', '몸통차기']], short = h < 130, lh = (h - head) / (short ? 3 : 4), n = st === 0 ? need() : null, hot = tip && d.clock - tipAt < 1.6;
-    text(hot ? tip : short && d.clock % 5 > 2.5 ? '두 버튼 함께 = 머리차기' : '상대가 하면 → 나는', x + w / 2, y + px * .65, px * .95, hot ? CORAL : INK, 'center', 0, w);
-    rows.forEach(([a, b, s], i) => { const yy = y + head + i * lh, on = n === b && m.foe.act === a, bh = lh - 3, f = min(px * .95, bh * .7), cw = w * .46; box(x, yy, w, bh, 12, on ? SUN : '#fff'); box(x + 2, yy + 2, cw, bh - 4, 10, COL[a]); text(NAME[a], x + 3 + cw / 2, yy + bh / 2 + 1, f, '#fff', 'center', 0, cw - 8); text(s, x + cw + 3 + (w - cw - 3) / 2, yy + bh / 2 + 1, f, INK, 'center', 0, w - cw - 14); });
-    if (!short) text('두 버튼 함께 = 머리차기', x + w / 2, y + head + lh * 3.5, min(px, lh * .8), COL.head, 'center', 0, w);
+    if (h > w * 1.5) { y += (h - w * 1.5) / 2; h = w * 1.5; } const px = clamp(w * .095, 14, 24), head = px * 1.5, rows: [Move, Move, string][] = [['body', 'guard', '몸통막기'], ['guard', 'head', '머리 돌려차기'], ['head', 'body', '몸통 돌려차기']], short = h < 130, lh = (h - head) / (short ? 3 : 4), n = st === 0 ? need() : null, hot = tip && d.clock - tipAt < 1.6;
+    text(hot ? tip : short && d.clock % 5 > 2.5 ? '두 버튼 함께 = 머리 돌려차기' : '상대가 하면 → 나는', x + w / 2, y + px * .65, px * .95, hot ? CORAL : INK, 'center', 0, w);
+    rows.forEach(([a, b, s], i) => { const yy = y + head + i * lh, on = n === b && m.foe.act === a, bh = lh - 3, f = min(px * .95, bh * .7), cw = w * .46; box(x, yy, w, bh, 12, on ? SUN : '#fff'); box(x + 2, yy + 2, cw, bh - 4, 10, COL[a]); two(NAME[a], x + 3 + cw / 2, yy + bh / 2 + 1, f, '#fff', cw - 8, bh); two(s, x + cw + 3 + (w - cw - 3) / 2, yy + bh / 2 + 1, f, INK, w - cw - 14, bh); });
+    if (!short) text('두 버튼 함께 = 머리 돌려차기', x + w / 2, y + head + lh * 3.5, min(px, lh * .8), COL.head, 'center', 0, w);
   }
   function draw(a: Area) {
     if (phase === 'result') { d.drawResult(a, ['#38c6cf', '#e8fff4'], ['#4a86ff', '#3a6de0'], leave, again); return; } d.place(a, paint); const { W } = view, k = guide();
@@ -116,7 +118,7 @@ function tkd(leave: () => void, again: () => void, party?: Party): Game {
     d.back(a); if (hold[0][1] > d.clock || m.me.act === 'body' || m.me.act === 'head') { fighter(m.foe, 1); fighter(m.me, 0); } else { fighter(m.me, 0); fighter(m.foe, 1); } d.drops.draw(false);
     for (const f of floats) { const q = d.clock - f.at; if (q > .9) continue; const px = d.h * .3 * (q < .1 ? .6 + q * 6 : 1.2 - min(.2, q)); g.globalAlpha = clamp((.9 - q) * 4, 0, 1); const w = width(f.s, px) + px * .6, y = f.y - q * d.h * .35; box(f.x - w / 2, y - px * .65, w, px * 1.3, px, '#fff', 3); text(f.s, f.x, y + 1, px, f.c, 'center'); g.globalAlpha = 1; } g.restore();
     if (phase === 'intro') d.versus(duo ? meetAt(party!.t) : pt); d.board(m.score, phase === 'intro' ? party ? '대결' : S.name : m.last ? '골든' : String(Math.ceil(m.time)), 0, [BLUE, CORAL], fresh); const wait = duo && phase === 'play' ? duo.link.waiting : ''; if (wait || k.s) d.bubble(wait || k.s); d.drawWord();
-    const on = d.clock * 5 % 2 < 1.2; pads(a, { L: d.lit.L > d.clock || down.L, R: d.lit.R > d.clock || down.R, next: k.key === 'L' || k.key === 'R' ? on ? k.key : null : null, both: k.key === 'both', word: '머리차기!', names: ['막기', '몸통차기'], clock: d.clock, pop: 0 }, panel); d.drops.draw(true);
+    const on = d.clock * 5 % 2 < 1.2; pads(a, { L: d.lit.L > d.clock || down.L, R: d.lit.R > d.clock || down.R, next: k.key === 'L' || k.key === 'R' ? on ? k.key : null : null, both: k.key === 'both', word: '머리 돌려차기!', names: ['몸통막기', '몸통 돌려차기'], clock: d.clock, pop: 0 }, panel); d.drops.draw(true);
   }
   return { get playing() { return phase !== 'result'; }, press, release, update, draw };
 }

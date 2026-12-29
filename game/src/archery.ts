@@ -77,7 +77,7 @@ function archery(leave: () => void, again: () => void, party?: Party): Game {
   }
 
   /* ----- 진행 ----- */
-  function aimNow() { phase = 'aim'; pt = 0; bow = new Bow(S.sway); down.L = down.R = false; full = false; tick = 5; mood = foeMood = 'go'; tip = ''; say = party && n === 0 ? '저마다 다섯 발! 바람은 모두 똑같아요' : more() ? '한 발 더! 가운데에 가까우면 승리' : n === ARROWS - 1 ? '마지막 화살!' : ''; roar(.25); }
+  function aimNow() { phase = 'aim'; pt = 0; bow = new Bow(S.sway); down.L = down.R = false; full = false; tick = 5; mood = foeMood = 'go'; tip = ''; say = party && n === 0 ? '저마다 다섯 발! 바람은 모두 똑같아요' : more() ? '슛오프! 한 발 더, 가운데에 가까우면 승리' : n === ARROWS - 1 ? '마지막 화살!' : ''; roar(.25); }
   function landed() {
     const f = fly!, h = f.hit; stuck.push({ ...h, me: f.me }); fly = null; phase = 'show'; pt = 0; const x = cx + h.x * rad / 10, y = cy + h.y * rad / 10, top10 = h.score === 10; freeze = calm ? 0 : .05; sfx.hit(h.score >= 9);
     if (party) { const v = worth(mine); party.tell(v, max(0, party.t), mine.length === ARROWS, mine.map(m => m.score === 10 ? 'A' : m.score).join('')); leader(); }
@@ -104,7 +104,7 @@ function archery(leave: () => void, again: () => void, party?: Party): Game {
   const over = (won: boolean) => {
     phase = 'end'; pt = 0; n--; say = ''; tip = ''; mood = won ? 'joy' : 'ouch'; foeMood = won ? 'ouch' : 'joy'; shout(won ? '이겼다!' : '아깝다!', won ? TRACK : SOFT); claps(1); roar(.8); if (won) { sfx.win(); drops.paper(SH); shake = .15; buzz(80); } else sfx.done();
     const my = total(mine), it = total(other), by = taps.touch >= taps.key ? 'touch' : 'key', old = R.best[by], notes: string[] = [], extra = mine.length > ARROWS;
-    if (extra) notes.push(won ? '한 발 더에서 더 가까이 쐈어요!' : '한 발 더에서 아깝게 졌어요.');
+    if (extra) notes.push(won ? '슛오프에서 더 가까이 쐈어요!' : '슛오프에서 아깝게 졌어요.');
     if (old === null) { notes.push('첫 기록이 생겼어요!'); R.best[by] = my; } else if (my > old) { notes.push(`내 기록 깨기 메달! ${my - old}점 올랐어요.`); R.best[by] = my; } else notes.push(`내 최고 기록은 ${old}점.`); const word = klass.record('archery', total(mine.slice(0, ARROWS))); if (word) notes.unshift(word);
     if (won && !R.badges.includes(st)) { R.badges.push(st); notes.unshift(S.badge + ' 뱃지를 땄어요!'); }
     if (!won) notes.push(st === 2 ? '깃발이 바뀌는 순간을 기다렸다가 쏴 봐요.' : '깃발이 펴진 만큼 반대쪽으로 겨눠요.');
@@ -201,7 +201,7 @@ function archery(leave: () => void, again: () => void, party?: Party): Game {
       text(name, nx, y1 + 1, land ? 18 : 17, INK, 'left', 0, land ? min(80, w * .24) : w - sw - 24); text(sum, x + w - 12, y1 + 1, land ? 25 : 23, CORAL, 'right');
       for (let i = 0; i < slots; i++) { const h = list[i], cxx = x0 + (i + .5) * (room / slots), fresh = i === list.length - 1 && phase === 'show' && mineIt === my ? max(0, 1 - pt * 4) : 0, z = s / 2 * (1 + fresh * .5); g.beginPath(); g.arc(cxx, y2, z, 0, 7); if (h) { const [a, b] = chip(h.score); g.fillStyle = a; g.fill(); if (a === '#ffffff') { g.lineWidth = 2; g.strokeStyle = '#c3cee2'; g.stroke(); } text(String(h.score), cxx, y2 + 1, s * .62, b, 'center'); } else { g.fillStyle = i === list.length && on ? '#ffe9b0' : '#e8effa'; g.fill(); } }
     });
-    if (land && r - l - w * 2 > 84) { const q = (l + r) / 2, s = phase === 'intro' ? S.name : more() ? '한 발 더' : `${min(ARROWS, n + 1)}번째`; box(q - 40, t + 4, 80, h - 8, 16, INK); text(s, q, y0(t, h), 18, '#fff', 'center', 0, 70); }
+    if (land && r - l - w * 2 > 84) { const q = (l + r) / 2, s = phase === 'intro' ? S.name : more() ? '슛오프' : `${min(ARROWS, n + 1)}번째`; box(q - 40, t + 4, 80, h - 8, 16, INK); text(s, q, y0(t, h), 18, '#fff', 'center', 0, 70); }
     if (say) { const s = clamp(W * .022, 15, 21), q = min(W - 20, width(say, s) + 28), y = t + h + 8, x = land ? W * .22 : W / 2; box(clamp(x - q / 2, 8, W - q - 8), y, q, s + 13, 20, PAPER, 3); text(say, clamp(x - q / 2, 8, W - q - 8) + q / 2, y + (s + 13) / 2 + 1, s, INK, 'center'); }
   }
   const y0 = (t: number, h: number) => t + h / 2 + 1;

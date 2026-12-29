@@ -11,7 +11,7 @@ import type { Party } from './party.ts';
 import { Link } from './link.ts';
 
 const { max, min, abs, sin, floor, PI } = Math;
-const TIPS: [string, string, string] = ['상대가 팔을 당기면 왼쪽으로 피하고, 바로 찔러요.', '상대가 헛찌른 다음이 가장 좋은 때예요.', '속임 동작에 놀라지 말고 한 걸음만 물러서요.'];
+const TIPS: [string, string, string] = ['상대가 팔을 당기면 롱페로 피하고, 바로 팡트!', '상대가 헛찌른 다음이 가장 좋은 때예요.', '속임 동작에 놀라지 말고 한 걸음만 물러서요.'];
 type Phase = 'intro' | 'salute' | 'ready' | 'play' | 'point' | 'end' | 'result';
 const FRAMES: [Pose, number, Face][] = [...Array.from({ length: 12 }, (_, n): [Pose, number, Face] => ['duel', scene(n), 'go']), ...Array.from({ length: 8 }, (_, k): [Pose, number, Face] => ['cheer', k * PI / 4 + .01, 'joy'])];
 
@@ -34,7 +34,7 @@ class FriendView {
 }
 function fence(leave: () => void, again: () => void, party?: Party): Game {
   const pal = party?.seats[1 - party.me] ?? null, duo = party && pal ? new FriendView(party) : null;
-  const R = rec('fence'), st = duo ? 1 : party?.st ?? R.stage, S = FENCE_STAGES[st], ids = FENCE_RIVALS[st], who = ids[Math.random() * ids.length | 0], rival = FENCERS.find(f => f.id === who)!, b = duo ?? new Bout(st, rival, party ? [] : R.recent), d = new Duel('fence', pal ? { name: pal.name, look: pal.look, line: '누가 이길까?' } : rival, '거리를 재라!', 2.95, FRAMES);
+  const R = rec('fence'), st = duo ? 1 : party?.st ?? R.stage, S = FENCE_STAGES[st], ids = FENCE_RIVALS[st], who = ids[Math.random() * ids.length | 0], rival = FENCERS.find(f => f.id === who)!, b = duo ?? new Bout(st, rival, party ? [] : R.recent), d = new Duel('fence', pal ? { name: pal.name, look: pal.look, line: '누가 이길까?' } : rival, '먼저 5점이면 승리!', 2.95, FRAMES);
   let phase: Phase = 'intro', pt = 0, last = 0, won: boolean | null = false, why = '', tip = '', tipAt = 0, cam = 0, slow = 0, beat = 0; const off = [0, 0], fresh: [number, number] = [-9, -9], down = { L: false, R: false }, held = [0, 0];
 
   function press(s: Side, late: number, by: 'touch' | 'key') { d.touch(s, by); down[s] = true; if (phase === 'play' || (duo && phase === 'ready')) { if (b.me.act === 'open') { tip = '아직 못 움직여요!'; tipAt = d.clock; } b.press(s, abs(late) < .3 ? late : 0); } }
@@ -42,13 +42,13 @@ function fence(leave: () => void, again: () => void, party?: Party): Game {
   const report = (fin: boolean, cut = false) => party?.tell(b.score[0], max(0, party.t), fin, b.score[1], ...(cut ? [1] : []));
   const at = (x: number) => view.W / 2 + (x - cam) * d.h;
   function point(mine: boolean) {
-    phase = 'point'; pt = 0; last = mine ? 1 : -1; fresh[mine ? 0 : 1] = d.clock; const y = mine ? b.foe : b.me; d.thump(true); sfx.pop(false); sfx.lamp(mine); d.burst(at(y.x) - y.face * d.h * -.1, d.base - d.h * .52, 22, mine ? [SUN, '#fff', CORAL] : [FOE, '#fff', '#cdbdff'], 1.1); d.shout(mine ? '찔렀다! +1' : '한 점 내줬어요', mine ? TRACK : FOE, 1.15, mine ? -1 : 1); roar(mine ? .8 : .45); if (mine) sfx.cheer(b.score[0] >= GOAL - 1 ? 1 : 0); if (duo ? max(...b.score) >= GOAL || b.last : (b as Bout).winner()) slow = .7; report(false);
+    phase = 'point'; pt = 0; last = mine ? 1 : -1; fresh[mine ? 0 : 1] = d.clock; const y = mine ? b.foe : b.me; d.thump(true); sfx.pop(false); sfx.lamp(mine); d.burst(at(y.x) - y.face * d.h * -.1, d.base - d.h * .52, 22, mine ? [SUN, '#fff', CORAL] : [FOE, '#fff', '#cdbdff'], 1.1); d.shout(mine ? '투슈! +1' : '한 점 내줬어요', mine ? TRACK : FOE, 1.15, mine ? -1 : 1); roar(mine ? .8 : .45); if (mine) sfx.cheer(b.score[0] >= GOAL - 1 ? 1 : 0); if (duo ? max(...b.score) >= GOAL || b.last : (b as Bout).winner()) slow = .7; report(false);
   }
   const solo = b as Bout;
   function hear() {
     const list = b.events; b.events = [];
     for (const e of list) switch (e) {
-      case 'step': sfx.step(b.me.go < 0); tip = ''; break; case 'edge': tip = '뒤가 끝이에요!'; tipAt = d.clock; sfx.bad(); break; case 'lunge': sfx.swish(); buzz(12); tip = ''; break;
+      case 'step': sfx.step(b.me.go < 0); tip = ''; break; case 'edge': tip = '피스트 끝이에요!'; tipAt = d.clock; sfx.bad(); break; case 'lunge': sfx.swish(); buzz(12); tip = ''; break;
       case 'foeTell': if (st < 2) sfx.tick(false); break; case 'miss': sfx.whoosh(.3); tip = '너무 멀었어요'; tipAt = d.clock; d.shout('빗나감', SOFT, .6, -1); break; case 'foeMiss': tip = ''; sfx.whoosh(.4); sfx.ding(9); d.shout('피했다! 빈틈!', '#ff9a3d', .75, -1); roar(.6); break;
       case 'clash': case 'parry': sfx.clang(); d.thump(false); d.burst(at((b.me.x + b.foe.x) / 2), d.base - d.h * .6, 14, ['#fff', SUN], .9); d.shout(e === 'parry' ? '챙! 막혔다' : '챙!', BLUE, .7, -1); break;
       case 'hit': point(true); break; case 'foeHit': point(false); break;
@@ -56,23 +56,23 @@ function fence(leave: () => void, again: () => void, party?: Party): Game {
   }
   function update(dt: number) {
     if (duo) { meet(duo, dt); return; } if (d.tick(dt)) return; if (phase === 'result') { d.rest(); return; } if (slow > 0) { slow -= dt; if (!calm) dt *= .3; } pt += dt;
-    const b = solo; if (phase === 'intro' && pt > 2) { phase = 'salute'; pt = 0; d.shout('서로 인사!', BLUE, .9); }
-    else if (phase === 'salute' && pt > 1.05) { phase = 'ready'; pt = 0; d.shout('준비', INK, .6); sfx.ready(); }
-    else if (phase === 'ready' && pt > .7) { phase = 'play'; pt = 0; d.shout(b.last ? '마지막 한 점!' : '시작!', TRACK, .55); sfx.push(false); roar(.35); for (const s of ['L', 'R'] as Side[]) if (down[s]) b.release(s); }
+    const b = solo; if (phase === 'intro' && pt > 2) { phase = 'salute'; pt = 0; d.shout('살뤼! (인사)', BLUE, .9); }
+    else if (phase === 'salute' && pt > 1.05) { phase = 'ready'; pt = 0; d.shout('앙가르드! (준비)', INK, .6); sfx.ready(); }
+    else if (phase === 'ready' && pt > .7) { phase = 'play'; pt = 0; d.shout(b.last ? '마지막 한 점!' : '알레! (시작)', TRACK, .55); sfx.push(false); roar(.35); for (const s of ['L', 'R'] as Side[]) if (down[s]) b.release(s); }
     else if (phase === 'play') {
       if (tip && d.clock - tipAt > 1.1) tip = '';
       for (let left = dt; left > 1e-6 && phase === 'play';) { const h = min(left, 1 / 120); left -= h; b.step(h); hear(); } const w = phase === 'play' && !b.last && b.time <= 0 ? b.winner() : phase === 'play' && b.last ? b.winner() : 0; if (w) end(w > 0); else if (phase === 'play' && b.last && !fresh2) { fresh2 = true; b.reset(); phase = 'ready'; pt = 0; d.shout('동점! 한 점 승부', FOE, 1); sfx.cheer(1); }
       if ((b.time < 10 || b.last) && d.clock > beat) { beat = d.clock + .7; sfx.heart(); }
-    } else if (phase === 'point' && pt > (slow > 0 ? .3 : 1.15)) { const w = b.winner(); if (w) end(w > 0); else { b.reset(); phase = 'ready'; pt = 0; roar(.3); d.shout('준비', INK, .6); if (b.last) fresh2 = true; } }
+    } else if (phase === 'point' && pt > (slow > 0 ? .3 : 1.15)) { const w = b.winner(); if (w) end(w > 0); else { b.reset(); phase = 'ready'; pt = 0; roar(.3); d.shout('앙가르드! (준비)', INK, .6); if (b.last) fresh2 = true; } }
     else if (phase === 'end' && pt > 2.3) { phase = 'result'; const [a, c] = b.score; if (party) d.meet(party, won, b.score, '', true); else d.finish('fence', FENCE_STAGES, !!won, b.score, max(0, a - c), '점수 차', TIPS); }
     flow(dt);
   }
   /** 친구와의 경기. 시각은 두 기기가 함께 쓰는 시계(party.t)를 따른다 */
   function meet(b: FriendView, dt: number) {
     const still = d.tick(dt); b.update(dt); if (phase === 'result') { d.rest(); return; } if (still) return; slow = max(0, slow - dt); pt += dt; const t = party!.t;
-    if (t < 0) { const now: Phase = t < -1.85 ? 'intro' : t < -.7 ? 'salute' : 'ready'; if (now !== phase) { phase = now; pt = 0; if (now === 'salute') d.shout('서로 인사!', BLUE, .9); if (now === 'ready') { d.shout('준비', INK, .6); sfx.ready(); } } b.events = []; }
+    if (t < 0) { const now: Phase = t < -1.85 ? 'intro' : t < -.7 ? 'salute' : 'ready'; if (now !== phase) { phase = now; pt = 0; if (now === 'salute') d.shout('살뤼! (인사)', BLUE, .9); if (now === 'ready') { d.shout('앙가르드! (준비)', INK, .6); sfx.ready(); } } b.events = []; }
     else if (phase !== 'end') {
-      if (tip && d.clock - tipAt > 1.1) tip = ''; hear(); const was = phase; if (b.last && !fresh2) { fresh2 = true; d.shout('동점! 한 점 승부', FOE, 1); sfx.cheer(1); } phase = b.phase === 'over' ? 'point' : b.phase as Phase; pt = b.pt; if (phase === 'ready' && was === 'point') { roar(.3); d.shout('준비', INK, .6); } if (phase === 'play' && was !== 'play') { d.shout(b.last ? '마지막 한 점!' : '시작!', TRACK, .55); sfx.push(false); roar(.35); }
+      if (tip && d.clock - tipAt > 1.1) tip = ''; hear(); const was = phase; if (b.last && !fresh2) { fresh2 = true; d.shout('동점! 한 점 승부', FOE, 1); sfx.cheer(1); } phase = b.phase === 'over' ? 'point' : b.phase as Phase; pt = b.pt; if (phase === 'ready' && was === 'point') { roar(.3); d.shout('앙가르드! (준비)', INK, .6); } if (phase === 'play' && was !== 'play') { d.shout(b.last ? '마지막 한 점!' : '알레! (시작)', TRACK, .55); sfx.push(false); roar(.35); }
       if (phase === 'play' && (b.time < 10 || b.last) && d.clock > beat) { beat = d.clock + .7; sfx.heart(); } const w = b.winner(), cut = w ? null : b.link.cut; if (w || cut) { why = cut?.why ?? ''; const v = cut ? cut.won : w === 2 ? null : w > 0; end(v); report(true, !!cut && v === true); }
     } else if (pt > 2.3) { phase = 'result'; d.meet(party!, won, b.score, why, false); }
     flow(dt);
@@ -110,14 +110,14 @@ function fence(leave: () => void, again: () => void, party?: Party): Game {
   }
   function guide(): { s: string; key: Side | 'both' | null } {
     const no = { s: '', key: null }; if (duo || phase !== 'play' || st > 0) return no; const { me, foe } = b; if (me.act === 'open' || me.act === 'lunge') return no;
-    if (foe.act === 'lunge' && b.gap < REACH + LEAP + .05) return { s: '찌른다! 뒤로 피해요', key: 'L' }; if (foe.act === 'open') return b.reaches(foe) ? { s: '빈틈이다! 찔러요!', key: 'both' } : { s: '빈틈이다! 앞으로!', key: 'R' };
-    if (b.reaches(foe)) return { s: '닿는다! 두 버튼 함께!', key: 'both' }; if (b.gap > 1.62) return { s: '앞으로 다가가요', key: 'R' }; return { s: '한 걸음만 더! 또는 기다렸다 피하기', key: null };
+    if (foe.act === 'lunge' && b.gap < REACH + LEAP + .05) return { s: '팡트가 와요! 롱페로 피해요', key: 'L' }; if (foe.act === 'open') return b.reaches(foe) ? { s: '빈틈이다! 두 버튼 팡트!', key: 'both' } : { s: '빈틈이다! 마르쉬!', key: 'R' };
+    if (b.reaches(foe)) return { s: '닿는다! 두 버튼 팡트!', key: 'both' }; if (b.gap > 1.62) return { s: '마르쉬! 앞으로 다가가요', key: 'R' }; return { s: '한 번 더 마르쉬! 또는 기다렸다 롱페', key: null };
   }
   function panel(x: number, y: number, w: number, h: number) {
     if (h > w * 1.5) { y += (h - w * 1.5) / 2; h = w * 1.5; } const q = x + w / 2, px = clamp(w * .105, 15, 26), near = b.reaches(b.foe), show = S.zone && phase === 'play';
     text(tip || (show ? near ? '칼이 닿아요!' : '아직 멀어요' : st === 2 ? '눈으로 거리 재기' : '거리를 재요'), q, y + px * .7, px, tip || near && show ? CORAL : INK, 'center', 0, w);
     if (show) { const my = y + h * .43, k = clamp((b.gap - .6) / 1.8, 0, 1), z = ((duo ? FAR : REACH) - .6) / 1.8, bh = max(12, h * .1); box(x, my - bh / 2, w, bh, bh, '#fff'); box(x, my - bh / 2, w * z, bh, bh, '#ffb3a8'); const dx = x + w * k; g.beginPath(); g.arc(clamp(dx, x + bh, x + w - bh), my, bh * .95, 0, 7); g.fillStyle = near ? CORAL : BLUE; g.fill(); g.lineWidth = 4; g.strokeStyle = '#fff'; g.stroke(); }
-    if (!show || h * .57 > px * 2.4 + max(6, h * .05)) text('두 버튼 함께', q, y + h - px * 2.1, px * .95, SOFT, 'center', 0, w); text('찌르기!', q, y + h - px * .85, px * 1.25, CORAL, 'center', 0, w);
+    if (!show || h * .57 > px * 2.4 + max(6, h * .05)) text('두 버튼 함께', q, y + h - px * 2.1, px * .95, SOFT, 'center', 0, w); text('팡트! (찌르기)', q, y + h - px * .85, px * 1.25, CORAL, 'center', 0, w);
   }
   function draw(a: Area) {
     if (phase === 'result') { d.drawResult(a, ['#5a5cd0', '#c9b8ff'], ['#7478e0', '#4c50b4'], leave, again); return; } d.place(a, paint); const { W } = view, k = guide();
@@ -125,7 +125,7 @@ function fence(leave: () => void, again: () => void, party?: Party): Game {
     if (slow > 0 && !calm) { const z = 1 + .16 * sin(clamp(slow / .7, 0, 1) * PI), cx = (held[0] + held[1]) / 2; g.translate(cx, d.base); g.scale(z, z); g.translate(-cx, -d.base); }
     d.back(a); piste(); if (last > 0 && phase === 'point' || b.me.act === 'lunge') { fighter(b.foe, 1); fighter(b.me, 0); } else { fighter(b.me, 0); fighter(b.foe, 1); } if (phase !== 'play') { d.tag(d.me, held[0]); d.tag(d.foe, held[1]); } d.drops.draw(false); g.restore();
     if (phase === 'intro') d.versus(duo ? meetAt(party!.t) : pt); d.board(b.score, phase === 'intro' ? party ? '대결' : S.name : b.last ? '한 점' : String(Math.ceil(b.time)), GOAL, [CORAL, FOE], fresh); const wait = duo && phase !== 'end' ? duo.link.waiting : ''; if (wait || k.s) d.bubble(wait || k.s); d.drawWord();
-    const on = d.clock * 5 % 2 < 1.2; pads(a, { L: d.lit.L > d.clock || down.L, R: d.lit.R > d.clock || down.R, next: k.key === 'L' || k.key === 'R' ? on ? k.key : null : null, both: k.key === 'both', word: '찌르기!', names: ['뒤로', '앞으로'], clock: d.clock, pop: 0 }, panel); d.drops.draw(true);
+    const on = d.clock * 5 % 2 < 1.2; pads(a, { L: d.lit.L > d.clock || down.L, R: d.lit.R > d.clock || down.R, next: k.key === 'L' || k.key === 'R' ? on ? k.key : null : null, both: k.key === 'both', word: '팡트!', names: ['롱페', '마르쉬'], means: ['뒤로', '앞으로'], clock: d.clock, pop: 0 }, panel); d.drops.draw(true);
   }
   return { get playing() { return phase !== 'result'; }, press, release, update, draw };
 }

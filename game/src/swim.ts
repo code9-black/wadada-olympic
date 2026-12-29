@@ -61,7 +61,7 @@ function swim(leave: () => void, again: () => void, party?: Party): Game {
     if (phase !== 'swim') return; taps[by]++;
     const cue = mine.cue !== null || mine.near !== null, a = mine.tap(d, max(0, t + (abs(late) < .3 ? late : 0))); if (!a) return; const q = at();
     if (a.what === 'dive') { big = ''; if (a.quick) { shout('번개 출발!'); sfx.cheer(0); } tell(a.quick ? '번개 출발!' : '풍덩!', CORAL); next = 'L'; buzz(20); return; }
-    if (a.what === 'breath') { shout('푸하!'); tell('숨쉬기 성공!', CORAL); sfx.breath(); sfx.ding(12); buzz(20); splash(q.x, q.y, 14, .8, SUN); pop = ring = 1; next = null; return; }
+    if (a.what === 'breath') { shout('푸하!'); tell('호흡 성공!', CORAL); sfx.breath(); sfx.ding(12); buzz(20); splash(q.x, q.y, 14, .8, SUN); pop = ring = 1; next = null; return; }
     if (a.what === 'early') { tell('지금은 번갈아!', '#7d90b8'); return; }
     if (a.what === 'touch') { tell(a.how === 'perfect' ? '손끝 쭉!' : '조금 빨라요', a.how === 'perfect' ? CORAL : INK); if (a.how === 'perfect') { sfx.ding(24); ring = 1; } next = null; return; }
     if (a.what === 'turn') { next = null; ready = a.how; if (a.how === 'late') { tell('다시 출발!', INK); pushed(); } else tell(a.how === 'perfect' ? '지금이야!' : '조금 빨라요', a.how === 'perfect' ? CORAL : INK); return; }

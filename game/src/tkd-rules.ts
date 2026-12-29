@@ -25,8 +25,8 @@ export const TKD_STAGES: Stage[] = [
 export interface Rival { id: string; name: string; line: string; like: Record<Move, number>; sly: number; look: Look }
 export const FIGHTERS: Rival[] = [
   { id: 'panda', name: '아기 판다', line: '느긋하게 자주 막아!', like: { guard: 1.8, body: 1, head: .7 }, sly: 1, look: { hair: 3, hairC: '#2b2a33', shirt: '#ff5a4c', skin: '#f7d9b8', acc: 0 } },
-  { id: 'chick', name: '병아리', line: '몸통차기를 좋아해!', like: { guard: .8, body: 1.8, head: .7 }, sly: 1, look: { hair: 5, hairC: '#d9912f', shirt: '#ff5a4c', skin: '#f7cfa5', acc: 0 } },
-  { id: 'kangaroo', name: '캥거루', line: '높이 차는 머리차기 대장!', like: { guard: .8, body: 1, head: 1.7 }, sly: .8, look: { hair: 2, hairC: '#8a4f2a', shirt: '#ff5a4c', skin: '#e9b98a', acc: 0 } },
+  { id: 'chick', name: '병아리', line: '몸통 돌려차기를 좋아해!', like: { guard: .8, body: 1.8, head: .7 }, sly: 1, look: { hair: 5, hairC: '#d9912f', shirt: '#ff5a4c', skin: '#f7cfa5', acc: 0 } },
+  { id: 'kangaroo', name: '캥거루', line: '높이 차! 머리 돌려차기 대장!', like: { guard: .8, body: 1, head: 1.7 }, sly: .8, look: { hair: 2, hairC: '#8a4f2a', shirt: '#ff5a4c', skin: '#e9b98a', acc: 0 } },
   { id: 'fox', name: '여우', line: '차는 척 속임수를 써!', like: { guard: 1.1, body: 1, head: 1 }, sly: 1.9, look: { hair: 1, hairC: '#d2622a', shirt: '#ff5a4c', skin: '#f7cfa5', acc: 0 } },
   { id: 'champ', name: '챔피언', line: '내 버릇까지 읽어. 이길 수 있어?', like: { guard: 1, body: 1, head: 1 }, sly: 1, look: { hair: 0, hairC: '#22203a', shirt: '#ff5a4c', skin: '#c98d5c', acc: 6 } }
 ];
