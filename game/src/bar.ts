@@ -8,13 +8,13 @@ import { sfx, roar, claps } from './sound.ts';
 import { klass } from './class.ts';
 import { prepareList, prepareSome, stamp } from './sprite.ts';
 import { g, view, text, width, box, athlete, SUN, TRACK, BLUE } from './screen.ts';
-import { Coach, Drops, HEAT, buzz, calm, heat, learned, pads, podium, topBar, type Area, type Game, scoreOrder, type Result, type Moves, type Sport } from './play.ts';
+import { Coach, Drops, HEAT, buzz, calm, heat, learned, padLine, pads, podium, topBar, type Area, type Game, scoreOrder, type Result, type Moves, type Sport } from './play.ts';
 import type { News, Party } from './party.ts';
 
 const { sin, cos, PI, max, min, abs, floor } = Math, TAU = PI * 2;
 const CORAL = '#ff5a4c', DULL = '#7d90b8', STEPS = [3, 7, 12, 17];
 const FLOOR = 1.34, MAT = .06, RING = 1.17; // 바닥, 매트의 두께, 표시가 놓인 거리
-const HUE = { L: BLUE, R: SUN, B: TRACK }, shape = (n: number) => (n + .5) / 16 * TAU;
+const HUE = { L: BLUE, R: SUN, B: TRACK }, UP = { L: '#9068ea', R: '#ff7ab0' }, hue = (n: Note) => n.high && n.side !== 'B' ? UP[n.side] : HUE[n.side], shape = (n: number) => (n + .5) / 16 * TAU;
 const mix = (a: number, b: number, k: number) => a + (b - a) * k, ease = (k: number) => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
 const OPEN = -LET_GO, LANDX = .52 * sin(LET_GO) + 1.65; // 손을 놓을 때의 기울기, 내려서는 자리
 
@@ -25,11 +25,11 @@ function bar(leave: () => void, again: () => void, party?: Party, drill?: { k: n
   const R = rec('bar'), st = party?.st ?? R.stage, S = BAR_STAGES[st], rnd = party?.rnd() ?? Math.random, r = new Routine(party?.rnd(5), mine, drill?.k ?? null), me = myLook(), npcs = shuffle(barLineup(st), rnd).map(n => ({ id: n.id, name: n.name, look: n.look, score: npcScore(n, st, party ? [] : R.recent.map(x => Math.min(x, 10)), rnd, party ? 10 : fullOf(mine)), hop: -9, npc: true, fin: true }));
   const rivals = drill ? [] : party ? party.seats.flatMap(s => s?.me ? [] : [s ? { id: s.id, name: s.name, look: s.look, score: 0, hop: -9, npc: false, fin: false } : npcs.shift()!]) : npcs.sort((a, b) => a.score - b.score);
   if (party) { const hear = (id: string, n: News) => { const o = rivals.find(q => q.id === id); if (!o) return; if (n.value > o.score + .8) o.hop = clock; o.score = n.value; o.fin = n.fin; }; party.onNews = hear; }
-  const drops = new Drops(), lit = { L: 0, R: 0 }, taps = { touch: 0, key: 0 }, hits: { x: number; y: number; at: number; c: string; good: boolean }[] = [];
+  const drops = new Drops(), lit = { L: 0, R: 0 }, litUp = { L: 0, R: 0 }, four = (drill ? [drill.k] : mine).some(k => TRICKS[k].more), taps = { touch: 0, key: 0 }, hits: { x: number; y: number; at: number; c: string; good: boolean }[] = [];
   let phase: 'mark' | 'go' | 'end' | 'result' = 'mark', clock = 0, pt = 0, shake = 0, freeze = 0, pop = 0, level = 0, shown = 0, passed = 0, demo = 0, bend = 0, kick = -9, oops = -9, flash = -9;
   let word = '', wordAt = -9, wordC = TRACK, judge = '', jc = INK, say = '', sayT = -9, big = '', bigAt = -9, landAt = -9, touchAt = -9, res: Result | null = null, resAt = 0, trail: { x: number; y: number; t: number }[] = [];
   let SH = 0, base = 100, form = ''; const cam = { s: 0, x: 0, y: .5 };
-  sfx.ready(); roar(.25); claps(0); talk(drill ? '점수도 시간도 없어요. 마음껏 연습해요!' : party ? '친구들보다 높은 점수에 도전!' : '7명의 점수를 넘어 보자!'); party?.news.forEach((n, id) => { if (id !== party.seats[party.me]?.id) party.onNews(id, n); });
+  sfx.ready(); roar(.25); claps(0); talk(drill ? four ? '가끔 위쪽 버튼(R, U)도 나와요. 색을 잘 봐요!' : '점수도 시간도 없어요. 마음껏 연습해요!' : party ? '친구들보다 높은 점수에 도전!' : '7명의 점수를 넘어 보자!'); party?.news.forEach((n, id) => { if (id !== party.seats[party.me]?.id) party.onNews(id, n); });
 
   function talk(s: string) { say = s; sayT = clock; } function tell(s: string, c = INK) { judge = s; jc = c; }
   function shout(s: string, c = TRACK) { word = s; wordAt = clock; wordC = c; }
@@ -54,25 +54,29 @@ function bar(leave: () => void, again: () => void, party?: Party, drill?: { k: n
   }
 
   /* ----- 입력 ----- */
-  function press(d: Side, late: number, by: 'touch' | 'key') { if (phase === 'result') return; lit[d] = clock + .1; if (phase !== 'go') return; taps[by]++; r.tap(d, late * rate()); drain(); }
+  let area = { SH: 0, PAD: 0 };
+  function tech(code: string, late: number, again: boolean) { const s = code === 'KeyR' ? 'L' : code === 'KeyU' ? 'R' : null; if (!s || !four) return false; if (!again) hit(s, late, 'key', true); return true; }
+  // 버튼이 네 개일 때는 조작판의 위쪽을 눌렀는지로 나눈다. 경기장 쪽을 누르면 아래 버튼으로 친다
+  function press(d: Side, late: number, by: 'touch' | 'key', y?: number) { hit(d, late, by, four && r.phase !== 'air' && y !== undefined && y >= area.SH && y < padLine(area)); }
+  function hit(d: Side, late: number, by: 'touch' | 'key', high: boolean) { if (phase === 'result') return; (high ? litUp : lit)[d] = clock + .1; if (phase !== 'go') return; taps[by]++; r.tap(d, late * rate(), high); drain(); }
   const at = (n: Note) => ({ x: sin(n.th) * RING, y: cos(n.th) * RING });
   function sparks(x: number, y: number, n: number, c: string, v = 1) { for (let k = 0; k < n; k++) { const a = Math.random() * TAU, p = (120 + Math.random() * 260) * v; drops.add({ kind: 'star', x: X(x), y: Y(y), vx: cos(a) * p, vy: sin(a) * p, fall: 300, life: .4 + Math.random() * .35, s: 7 + Math.random() * 9, c: k % 3 ? c : '#fff', r: a }); } }
   function drain() { const l = r.ev.splice(0); for (const e of l) on(e); if (party && l.length && phase === 'go') party.tell(r.total, max(0, party.t), false); }
   function on(e: Ev) {
     if (e.what === 'pass') { sfx.whoosh(clamp(e.v / 7, 0, 1)); bend = clamp(e.v / 7, 0, 1); }
     if (e.what === 'note') {
-      const n = e.note, lv = heat(r.combo, STEPS); if (n.kind === 'land') return; const p = at(n); hits.push({ ...p, at: clock, c: HUE[n.side], good: !!n.q }); if (hits.length > 8) hits.shift();
-      if (n.q) { tell(n.mark === 'perfect' ? '딱 맞았어!' : n.why === 'early' ? '조금 빨라요' : '조금 늦어요', n.mark === 'perfect' ? CORAL : INK); sfx.ding(r.combo * 2 + (n.mark === 'perfect' ? 3 : 0)); if (n.mark === 'perfect' && r.combo > 2) sfx.clap(r.combo); buzz(n.mark === 'perfect' ? 22 : 10); pop = 1; if (n.kind !== 'trick') kick = clock; sparks(p.x, p.y, n.mark === 'perfect' ? 9 + lv * 2 : 4, HUE[n.side]); if (lv > level) { sfx.cheer(lv > 2 ? 1 : 0); if (n.kind === 'pump') shout(r.combo + '번 연속!'); } }
-      else { tell(n.why === 'side' ? (n.side === 'L' ? '왼쪽이었어요!' : '오른쪽이었어요!') : n.why === 'early' ? '너무 빨라요!' : '닿을 때 눌러요!', DULL); if (n.why !== 'late') sfx.bad(); if (n.kind === 'trick') oops = clock; } level = lv;
+      const n = e.note, lv = heat(r.combo, STEPS); if (n.kind === 'land') return; const p = at(n); hits.push({ ...p, at: clock, c: hue(n), good: !!n.q }); if (hits.length > 8) hits.shift();
+      if (n.q) { tell(n.mark === 'perfect' ? '딱 맞았어!' : n.why === 'early' ? '조금 빨라요' : '조금 늦어요', n.mark === 'perfect' ? CORAL : INK); sfx.ding(r.combo * 2 + (n.mark === 'perfect' ? 3 : 0)); if (n.mark === 'perfect' && r.combo > 2) sfx.clap(r.combo); buzz(n.mark === 'perfect' ? 22 : 10); pop = 1; if (n.kind !== 'trick') kick = clock; sparks(p.x, p.y, n.mark === 'perfect' ? 9 + lv * 2 : 4, hue(n)); if (lv > level) { sfx.cheer(lv > 2 ? 1 : 0); if (n.kind === 'pump') shout(r.combo + '번 연속!'); } }
+      else { tell(n.why === 'side' ? (n.side === 'L' ? '왼쪽' : '오른쪽') + (n.high ? ' 위였어요!' : four && n.kind === 'trick' ? ' 아래였어요!' : '이었어요!') : n.why === 'early' ? '너무 빨라요!' : '닿을 때 눌러요!', DULL); if (n.why !== 'late') sfx.bad(); if (n.kind === 'trick') oops = clock; } level = lv;
     }
-    if (e.what === 'over') { shout('크게 휘돌기!'); shake = .15; sfx.cheer(1); roar(.7); talk(nick() + ' 선수, 크게 휘돕니다!'); }
+    if (e.what === 'over') { shout('크게 휘돌기!'); shake = .15; sfx.cheer(1); roar(.7); talk(four ? '색을 잘 봐요! 위쪽 버튼(R, U)도 섞여 나와요.' : nick() + ' 선수, 크게 휘돕니다!'); }
     if (e.what === 'slip') { from = { x: last.x, y: last.y, rot: last.rot }; trail = []; fell = false; oops = clock; sfx.whoosh(.6); }
     if (e.what === 'back') { sfx.grab(); tell('다시 잡았다!', CORAL); kick = clock; }
     if (e.what === 'trick' && drill) {
       const T = r.move(e.k)!, was = coach.tell(e.clean); if (e.clean) { flash = clock; shake = .14; buzz(50); sfx.grab(); sfx.cheer(was ? 1 : 0); claps(.4); sparks(body().x, body().y, 16, SUN, 1.5); } else sfx.bad();
       const miss = r.notes.filter(n => n.k === e.k && n.kind === 'trick' && !n.q), side = miss.filter(n => n.why === 'side').length, early = miss.filter(n => n.why === 'early').length;
       shout(was === 'done' ? '익혔어요!' : was === 'up' ? '성공! 이제 ' + coach.word : was === 'down' ? '조금 천천히 해 봐요' : e.clean ? `${T.name} 성공!` : r.phase === 'slip' ? '놓쳤어요! 다시!' : '아깝다! 다시!', e.clean ? TRACK : DULL);
-      if (!e.clean) talk(side * 2 > miss.length ? '색을 보고 왼쪽, 오른쪽을 골라요.' : early * 2 > miss.length ? '조금 빨라요. 고리가 겹칠 때 눌러요.' : '조금 늦어요. 고리가 겹칠 때 눌러요.'); else if (was === 'up' && coach.step === 2) talk('실제 경기와 같은 빠르기! 3번 성공하면 익힌 거예요.');
+      if (!e.clean) talk(side * 2 > miss.length ? '색을 보고 버튼을 골라요.' : early * 2 > miss.length ? '조금 빨라요. 고리가 겹칠 때 눌러요.' : '조금 늦어요. 고리가 겹칠 때 눌러요.'); else if (was === 'up' && coach.step === 2) talk('실제 경기와 같은 빠르기! 3번 성공하면 익힌 거예요.');
       if (was === 'done') { const L = save.learned.bar ??= []; if (!L.includes(drill.k)) L.push(drill.k); store(); phase = 'end'; pt = 0; sfx.win(); drops.paper(SH); } return;
     }
     if (e.what === 'trick') { const T = r.move(e.k)!, id = r.skills[e.k]; if (e.got < 0 || T.risky && r.phase === 'slip') { shout(e.got < -.05 ? `놓쳤다! ${e.got.toFixed(1)}` : '놓쳤다!', DULL); roar(.5); talk('괜찮아요! 다시 매달립니다!'); return; } if (e.clean) { shout(`${T.name} 성공! +${e.got.toFixed(1)}`); flash = clock; shake = .18; freeze = calm ? 0 : .06; buzz(50); sfx.grab(); sfx.cheer(id > 1 ? 1 : 0); if (id > 1) { sfx.cheer(2); drops.paper(SH, 40); } claps(.6); sparks(body().x, body().y, 16, SUN, 1.5); rivals.forEach(n => { n.hop = clock; }); } else shout(e.got > .3 ? '아깝다! +' + e.got.toFixed(1) : '괜찮아, 다음!', DULL); if (e.k === 2) talk('이제 착지가 남았습니다!'); }
@@ -175,27 +179,27 @@ function bar(leave: () => void, again: () => void, party?: Party, drill?: { k: n
   /** 누를 자리. 줄어드는 고리가 표시에 겹치는 순간이 몸이 닿는 순간이다 */
   function marks() {
     const now = r.note, s = cam.s; if (phase === 'go' && now && now.kind !== 'land') for (const n of [...r.notes].reverse()) {
-      if (n.q !== null || n.th - r.th > 5.2) continue; const p = at(n), on = n === now, e = r.eta(n), rad = (on ? .15 : .115) * s, x = X(p.x), y = Y(p.y), c = HUE[n.side]; if (n.kind === 'pump' && e > 2 && r.t > 1) continue;
-      g.globalAlpha = on ? 1 : .72; g.fillStyle = 'rgba(30,40,110,.22)'; g.beginPath(); g.arc(x, y + rad * .16, rad * 1.12, 0, 7); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, rad * 1.14, 0, 7); g.fill(); g.fillStyle = c; g.beginPath(); g.arc(x, y, rad * .92, 0, 7); g.fill(); arrow(x, y, rad * .5, n.side as Side); g.globalAlpha = 1;
+      if (n.q !== null || n.th - r.th > 5.2) continue; const p = at(n), on = n === now, e = r.eta(n), rad = (on ? .15 : .115) * s, x = X(p.x), y = Y(p.y), c = hue(n); if (n.kind === 'pump' && e > 2 && r.t > 1) continue;
+      g.globalAlpha = on ? 1 : .72; g.fillStyle = 'rgba(30,40,110,.22)'; g.beginPath(); g.arc(x, y + rad * .16, rad * 1.12, 0, 7); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, rad * 1.14, 0, 7); g.fill(); g.fillStyle = c; g.beginPath(); g.arc(x, y, rad * .92, 0, 7); g.fill(); arrow(x, y, rad * .5, n.side as Side, n.high); g.globalAlpha = 1;
       if (e < .75 && e > 0) { g.strokeStyle = on ? '#fff' : 'rgba(255,255,255,.5)'; g.lineWidth = on ? 6 : 3; g.beginPath(); g.arc(x, y, rad * 1.14 + e * s * .5, 0, 7); g.stroke(); }
     }
     for (const h of hits) { const k = (clock - h.at) / .4; if (k > 1) continue; const x = X(h.x), y = Y(h.y); g.globalAlpha = 1 - k; if (h.good) { g.strokeStyle = h.c; g.lineWidth = 10 * (1 - k) + 1; g.beginPath(); g.arc(x, y, s * (.15 + k * .28), 0, 7); g.stroke(); g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, s * .15 * (1 - k), 0, 7); g.fill(); } else { g.fillStyle = '#a9b4d6'; g.beginPath(); g.arc(x, y + k * s * .2, s * .13 * (1 - k * .6), 0, 7); g.fill(); } g.globalAlpha = 1; }
   }
-  function arrow(x: number, y: number, z: number, s: Side) { const d = s === 'L' ? -1 : 1; g.fillStyle = s === 'L' ? '#fff' : INK; g.strokeStyle = g.fillStyle; g.lineWidth = z * .25; g.lineJoin = 'round'; g.beginPath(); g.moveTo(x + d * z * .85, y); g.lineTo(x - d * z * .55, y - z * .8); g.lineTo(x - d * z * .55, y + z * .8); g.closePath(); g.fill(); g.stroke(); }
+  function arrow(x: number, y: number, z: number, s: Side, high = false) { if (high) { g.save(); g.translate(x, y); g.rotate(s === 'L' ? PI / 4 : -PI / 4); g.translate(-x, -y); } const d = s === 'L' ? -1 : 1; g.fillStyle = s === 'L' || high ? '#fff' : INK; g.strokeStyle = g.fillStyle; g.lineWidth = z * .25; g.lineJoin = 'round'; g.beginPath(); g.moveTo(x + d * z * .85, y); g.lineTo(x - d * z * .55, y - z * .8); g.lineTo(x - d * z * .55, y + z * .8); g.closePath(); g.fill(); g.stroke(); if (high) g.restore(); }
 
   /** 조작판 가운데: 흔들 때는 힘, 기술에서는 버튼 순서, 공중에서는 착지 고리 */
   function panel(x: number, y: number, w: number, h: number) {
     const cx = x + w / 2, jp = clamp(w * .12, 17, 32), n = r.note, k = r.trick, T = r.move(k);
     if (r.phase === 'air' && n) { const e = max(0, r.eta(n)), z = min(w * .24, h * .27), cy = y + h * .45; g.fillStyle = TRACK; g.beginPath(); g.arc(cx, cy, z * .55, 0, 7); g.fill(); g.strokeStyle = e < .2 ? CORAL : '#fff'; g.lineWidth = 7; g.beginPath(); g.arc(cx, cy, z * (.55 + min(1, e) * .85), 0, 7); g.stroke(); text('발이 닿을 때 함께!', cx, y + h - 14, clamp(w * .09, 14, 23), INK, 'center', 0, w); return; }
     text(judge, cx, y + jp / 2 + 2, jp, jc, 'center', 0, w);
-    if (T && phase === 'go') { const L = r.notes.filter(o => o.k === k && o.kind === 'trick'), z = min(w / (L.length * 2.5), h * .15), cy = y + h * .5; L.forEach((o, i) => { const px = cx + (i - (L.length - 1) / 2) * z * 2.4, on = o === n; g.globalAlpha = o.q === null ? 1 : .95; g.fillStyle = '#fff'; g.beginPath(); g.arc(px, cy, z * (on ? 1.12 + .06 * sin(clock * 12) : 1), 0, 7); g.fill(); g.fillStyle = o.q === null ? HUE[o.side] : o.q ? '#35b56a' : '#b8c4e2'; g.beginPath(); g.arc(px, cy, z * .84, 0, 7); g.fill(); arrow(px, cy, z * .44, o.side as Side); });
+    if (T && phase === 'go') { const L = r.notes.filter(o => o.k === k && o.kind === 'trick'), z = min(w / (L.length * 2.5), h * .15), cy = y + h * .5; L.forEach((o, i) => { const px = cx + (i - (L.length - 1) / 2) * z * 2.4, on = o === n; g.globalAlpha = o.q === null ? 1 : .95; g.fillStyle = '#fff'; g.beginPath(); g.arc(px, cy, z * (on ? 1.12 + .06 * sin(clock * 12) : 1), 0, 7); g.fill(); g.fillStyle = o.q === null ? hue(o) : o.q ? '#35b56a' : '#b8c4e2'; g.beginPath(); g.arc(px, cy, z * .84, 0, 7); g.fill(); arrow(px, cy, z * .44, o.side as Side, o.high); });
       text(T.name, cx, y + h * .5 + z + 20, clamp(w * .1, 16, 26), INK, 'center', 0, w); if (h > 115) text(drill ? `${coach.word}, 성공 ${coach.wins}번` : `${T.level} 기술, ${T.points}점`, cx, y + h - 10, clamp(w * .065, 13, 17), DULL, 'center', 0, w); return; }
     if (drill || r.phase === 'slip') { text(drill && r.phase !== 'slip' ? TRICKS[drill.k].name : '괜찮아, 다시 잡자!', cx, y + h * .5, clamp(w * .1, 16, 26), INK, 'center', 0, w); if (drill) text(TRICKS[drill.k].what, cx, y + h * .5 + 28, clamp(w * .065, 13, 18), DULL, 'center', 0, w); return; }
     const by = y + h * .44, bh = clamp(h * .17, 16, 34); box(x, by, w, bh, bh / 2, '#fff'); const q = r.phase === 'swing' ? phase === 'mark' ? .05 : r.full : 1; if (q > .03) { box(x + 4, by + 4, max(bh - 8, (w - 8) * q), bh - 8, bh / 2, q < .6 ? BLUE : q < .98 ? '#ff9a3d' : TRACK); }
     text(r.phase === 'swing' ? '맨 아래에서 톡!' : r.phase === 'giant' ? k === 3 ? '다음은 착지!' : '크게 휘돌기!' : '멋진 연기!', cx, by + bh + 20, clamp(w * .075, 13, 20), INK, 'center', 0, w); if (h > 105 && r.phase === 'swing') text('꽉 차면 크게 휘돌기!', cx, by + bh + 20 + clamp(w * .1, 20, 27), clamp(w * .075, 13, 20), INK, 'center', 0, w);
   }
   function draw(a: Area) {
-    const { W, H, D } = view; SH = a.SH; if (phase === 'result') SH += a.PAD; base = min((SH - top()) / 2.85, W / 2.8); if (!cam.s) aim(true);
+    const { W, H, D } = view; area = a; SH = a.SH; if (phase === 'result') SH += a.PAD; base = min((SH - top()) / 2.85, W / 2.8); if (!cam.s) aim(true);
     if (phase === 'result') { cam.s = SH * .42; cam.x = W > H ? 1.2 : 0; cam.y = .5; hall(a); if (drill) { learned(TRICKS[drill.k].name, coach.wins, 'bar', clock - resAt, clock, leave, again, drill.play); drops.draw(true); return; } if (party) live(); res!.age = clock - resAt; res!.clock = clock; podium(res!, leave, again); drops.draw(true); return; }
     const id = [W, H, D].map(n => n.toFixed(2)).join(); if (id !== form) { form = id; aim(true); const one = (l: Look, p: Pose, ph: number, f: Face, k = 1): [Look, Pose, number, Face, number] => [l, p, ph, f, dense() * k];
       prepareList([...Array.from({ length: 16 }, (_, n) => one(me, 'hang', shape(n), 'go')), ...Array.from({ length: 16 }, (_, n) => one(me, 'hang', shape(n), 'joy')), one(me, 'hang', shape(11), 'ouch'), one(me, 'tuck', 0, 'go'), one(me, 'tuck', 0, 'joy'), ...[0, 1, 2, 3, 5].map(n => one(me, 'land', shape(n), 'go')), one(me, 'land', shape(3), 'joy'), ...[1, 4].map(n => one(me, 'land', shape(n), 'ouch')), ...(W > H ? rivals : []).flatMap(n => [one(n.look, 'stand', 0, 'go', .62), ...Array.from({ length: 16 }, (_, k) => one(n.look, 'cheer', shape(k), 'joy', .62))])].reverse(), 1, 'bar'); }
@@ -205,11 +209,11 @@ function bar(leave: () => void, again: () => void, party?: Party, drill?: { k: n
     if (r.phase === 'giant' && say && W > H) { const px = clamp(W * .02, 14, 21), w = width(say, px) + 28, x = W - view.r - 12 - w; box(x, SH * .3, w, px + 14, 20, '#fff', 3); text(say, x + w / 2, SH * .3 + px / 2 + 8, px, INK, 'center'); } // 위쪽 표시를 가리지 않게 옆에 둔다
     const z = clock - wordAt; if (z < 1.15 && phase !== 'end') { const k = z < .18 && !calm ? .5 + z / .18 * .65 : 1 + max(0, .15 - (z - .18)), wide = W > H, room = wide ? W * .36 : W * .9; let px = clamp(W * .045, 24, 52); px *= min(1, room / (width(word, px) + px)); px *= k; const w = width(word, px) + px, x = wide ? W * .2 : W / 2, y = wide ? SH * .45 - z * 10 : r.phase === 'giant' ? Y(.62) : top() + 58 - z * 6; g.globalAlpha = clamp((1.15 - z) * 4, 0, 1); box(x - w / 2, y - px * .8, w, px * 1.6, px, wordC, 5); text(word, x, y + 1, px, '#fff', 'center'); g.globalAlpha = 1; }
     if (big && (phase === 'end' || clock - bigAt < .8)) text(big, W * (W > H ? .24 : .5), SH * (W > H ? .5 : .3), clamp(W * .1, 46, 110) * (calm ? 1 : 1 + max(0, .25 - (clock - bigAt)) * 2), '#fff', 'center', 14);
-    const n = r.note, both = r.phase === 'air' && !!n, next = phase === 'go' && n && !both ? n.side as Side : null; pads(a, { L: lit.L > clock, R: lit.R > clock, next, both, clock, pop }, panel); drops.draw(true);
+    const n = r.note, both = r.phase === 'air' && !!n, next = phase === 'go' && n && !both ? n.side as Side : null; pads(a, { L: lit.L > clock, R: lit.R > clock, next: n?.high ? null : next, both, clock, pop, ...(four && { up: { L: litUp.L > clock, R: litUp.R > clock, next: n?.high ? next : null } }) }, panel); drops.draw(true);
   }
   // 자동 시험용 빌드에서만 다음 표시까지 남은 시간을 알려 준다
-  if (import.meta.env.PUBLIC_PROBE) (window as unknown as { __bar: () => unknown }).__bar = () => { const n = phase === 'go' ? r.note : null; return n && { id: Math.round(n.th * 1000) + n.kind + r.pumps.length, side: n.side, eta: r.eta(n), kind: n.kind }; };
-  return { get playing() { return phase !== 'result'; }, press, update, draw };
+  if (import.meta.env.PUBLIC_PROBE) (window as unknown as { __bar: () => unknown }).__bar = () => { const n = phase === 'go' ? r.note : null; return n && { id: Math.round(n.th * 1000) + n.kind + r.pumps.length, side: n.side, high: n.high, eta: r.eta(n), kind: n.kind }; };
+  return { get playing() { return phase !== 'result'; }, press, tech, update, draw };
 }
 
 const look = (id: string) => GYMNASTS.find(n => n.id === id)!.look;

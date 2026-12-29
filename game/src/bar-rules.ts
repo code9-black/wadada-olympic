@@ -13,17 +13,18 @@ const SOON = .35, PAIR = .13;  // 이만큼 일찍 누르면 놓친 것(마구 �
 export const LET_GO = 1.9, AIR = 1.7; // 손을 놓는 각도, 공중에 떠 있는 시간
 const ease = (k: number) => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
 
-/** 고를 수 있는 기술. 뒤로 갈수록 어렵고 점수가 크다. at은 표시가 놓인 각도, gap은 표시 사이의 시간(초), ok는 맞은 것으로 치는 시간(초).
+/** 고를 수 있는 기술. 뒤로 갈수록 어렵고 점수가 크다. at은 표시가 놓인 각도, gap은 표시 사이의 시간(초), ok는 맞은 것으로 치는 시간(초),
+    more는 섞여 나오는 위쪽 버튼(R, U)의 수.
     risky는 철봉을 놓고 나는 어려운 기술: 마지막 표시(다시 잡기)를 놓치거나 둘을 놓치면 떨어진다.
     뜻풀이의 근거: 영어 위키백과 Glossary of gymnastics terms(Tkatchev, Kovacs, Kolman), Igor Cassina */
 export const TRICKS = [
-  { name: '한 손 휘돌기', level: '쉬움', what: '한 손을 놓고 돌기', points: 1, at: [152, 208], gap: .52, ok: OKAY, risky: false },
-  { name: '틀기', level: '보통', what: '돌면서 몸을 한 바퀴 틀기', points: 1.5, at: [138, 180, 222], gap: .46, ok: OKAY, risky: false },
-  { name: '놓았다 잡기', level: '보통', what: '철봉을 놓았다가 다시 잡기', points: 2.5, at: [120, 160, 200, 240], gap: .42, ok: OKAY, risky: false },
-  { name: '트카체프', level: '어려움', what: '다리를 벌려 철봉을 뒤로 넘기', points: 3.2, at: [116, 158, 200, 242], gap: .38, ok: .14, risky: true },
-  { name: '코바치', level: '어려움', what: '철봉 위에서 뒤로 두 바퀴', points: 3.7, at: [116, 148, 180, 212, 244], gap: .38, ok: .13, risky: true },
-  { name: '콜만', level: '매우 어려움', what: '코바치에 한 바퀴 틀기를 더해요', points: 4.3, at: [112, 145, 178, 211, 244], gap: .34, ok: .12, risky: true },
-  { name: '카시나', level: '최고 난도', what: '몸을 쭉 펴고 하는 콜만', points: 5, at: [108, 136, 164, 192, 220, 248], gap: .32, ok: .11, risky: true }
+  { name: '한 손 휘돌기', level: '쉬움', what: '한 손을 놓고 돌기', points: 1, at: [152, 208], gap: .52, ok: OKAY, more: 0, risky: false },
+  { name: '틀기', level: '보통', what: '돌면서 몸을 한 바퀴 틀기', points: 1.5, at: [138, 180, 222], gap: .46, ok: OKAY, more: 0, risky: false },
+  { name: '놓았다 잡기', level: '보통', what: '철봉을 놓았다가 다시 잡기', points: 2.5, at: [120, 160, 200, 240], gap: .42, ok: OKAY, more: 0, risky: false },
+  { name: '트카체프', level: '어려움', what: '다리를 벌려 철봉을 뒤로 넘기', points: 3.2, at: [116, 158, 200, 242], gap: .38, ok: .14, more: 1, risky: true },
+  { name: '코바치', level: '어려움', what: '철봉 위에서 뒤로 두 바퀴', points: 3.7, at: [116, 148, 180, 212, 244], gap: .38, ok: .13, more: 1, risky: true },
+  { name: '콜만', level: '매우 어려움', what: '코바치에 한 바퀴 틀기를 더해요', points: 4.3, at: [112, 145, 178, 211, 244], gap: .34, ok: .12, more: 2, risky: true },
+  { name: '카시나', level: '최고 난도', what: '몸을 쭉 펴고 하는 콜만', points: 5, at: [108, 136, 164, 192, 220, 248], gap: .32, ok: .11, more: 2, risky: true }
 ].map(k => ({ ...k, at: k.at.map(a => a * RAD) }));
 export type Trick = typeof TRICKS[number];
 /** 처음에 정해져 있는 기술. 이 셋이면 만점이 10점이다 */
@@ -37,7 +38,7 @@ export const DROP = 1, SLIP = 1.6; // 떨어졌을 때 깎이는 점수, 떨어�
 const TIMING = .5, GIANT = .125;
 
 export type Mark = 'perfect' | 'good' | 'miss';
-export interface Note { kind: 'pump' | 'power' | 'trick' | 'land'; side: Side | 'B'; th: number; /** 기술 번호 */ k: number; /** 몸이 닿은 시각 */ at: number | null; /** 0~1, 아직이면 null */ q: number | null; mark: Mark | null; why: 'early' | 'late' | 'side' | '' }
+export interface Note { kind: 'pump' | 'power' | 'trick' | 'land'; side: Side | 'B'; /** 위쪽 버튼 */ high: boolean; th: number; /** 기술 번호 */ k: number; /** 몸이 닿은 시각 */ at: number | null; /** 0~1, 아직이면 null */ q: number | null; mark: Mark | null; why: 'early' | 'late' | 'side' | '' }
 export type Landing = 'stick' | 'step' | 'fall';
 export type Ev = { what: 'note'; note: Note } | { what: 'pass'; v: number } | { what: 'over' } | { what: 'trick'; k: number; clean: boolean; got: number } | { what: 'slip' } | { what: 'back' } | { what: 'go' } | { what: 'touch' } | { what: 'landed'; how: Landing; got: number };
 
@@ -55,7 +56,7 @@ export class Routine {
   }
   /** k번째로 하는 기술 */
   move(k: number): Trick | undefined { return k < 0 ? undefined : TRICKS[this.drill ?? this.skills[k]]; }
-  private add(kind: Note['kind'], side: Note['side'], th: number, k = -1) { this.notes.push({ kind, side, th, k, at: null, q: null, mark: null, why: '' }); }
+  private add(kind: Note['kind'], side: Note['side'], th: number, k = -1) { this.notes.push({ kind, side, high: false, th, k, at: null, q: null, mark: null, why: '' }); }
   /** 가는 쪽 버튼: 오른쪽으로 갈 때는 오른쪽 */
   private pump(dir: number) { this.add('pump', dir > 0 ? 'R' : 'L', 0); }
   /** 흔들림의 힘. 0~2, 2면 맨 위까지 */
@@ -83,14 +84,14 @@ export class Routine {
     let { th, v } = this; for (let s = 0; s < 1.3; s += 1 / 120) { const was = th;[th, v] = this.roll(th, v, 1 / 120); if ((was - n.th) * (th - n.th) <= 0 && was !== n.th) return s + (n.th - was) / (th - was) / 120; } return 9;
   }
 
-  tap(side: Side, late = 0) {
+  tap(side: Side, late = 0, high = false) {
     const n = this.note; if (!n || this.phase === 'done') return; const e = clamp(late, -.1, .1) - this.eta(n);
     if (n.kind === 'land') {
       if (e < -.5) return; const o = this.one; if (!o) { this.one = { side, e, t: this.t }; return; }
       if (o.side !== side) this.land((o.e + e) / 2, true); return;
     }
     if (e < -(n.kind === 'trick' ? .26 : SOON)) return;
-    if (n.side !== side) this.hit(n, 0, 'side'); else this.hit(n, grade(e, this.okay(n)), e < 0 ? 'early' : 'late', e);
+    if (n.side !== side || (n.kind === 'trick' && n.high !== high)) this.hit(n, 0, 'side'); else this.hit(n, grade(e, this.okay(n)), e < 0 ? 'early' : 'late', e);
   }
   private hit(n: Note, q: number, why: Note['why'], e = 0) {
     n.q = q; n.mark = !q ? 'miss' : abs(e) <= min(FINE, this.okay(n) * .55) ? 'perfect' : 'good'; n.why = q ? '' : why; this.combo = q ? this.combo + 1 : 0; this.best = max(this.best, this.combo); this.ev.push({ what: 'note', note: n });
@@ -115,6 +116,8 @@ export class Routine {
   private queue(k: number) {
     const T = this.move(k)!, c = (k + 1) * TAU; if (this.drill !== null) this.notes = this.notes.filter(n => n.k >= k - 1); let same = 0, was: Side | null = null; const first: Side = this.rnd() < .5 ? 'L' : 'R';
     T.at.forEach((a, i) => { let s: Side = i === 0 ? first : this.rnd() < .7 ? (was === 'L' ? 'R' : 'L') : was!; if (i && s === was && ++same > 1) s = was === 'L' ? 'R' : 'L'; if (i === T.at.length - 1 && T.at.every((_, j) => !j || j === i || this.notes[this.notes.length - j].side === first) && s === first) s = first === 'L' ? 'R' : 'L'; was = s; this.add('trick', s, c + a, k); });
+    // 어려운 기술에만 위쪽 버튼이 섞인다. 첫 표시는 늘 아래쪽이라 준비할 틈이 있다
+    const l = this.notes.filter(n => n.k === k && n.kind === 'trick').slice(1); for (let i = 0; i < T.more; i++) l.splice(Math.floor(this.rnd() * l.length), 1)[0].high = true;
   }
   private land(e: number, both: boolean) {
     const n = this.note!, a = abs(e), how: Landing = a > OKAY + .02 ? 'fall' : a <= .1 && both ? 'stick' : 'step', got = how === 'stick' ? 2 - max(0, a - .045) * 5 : how === 'step' ? (both ? 1.2 : 1) : .3;
