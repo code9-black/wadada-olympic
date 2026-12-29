@@ -25,6 +25,15 @@ export interface Game {
   key?(code: string): boolean;
   update(dt: number): void; draw(a: Area): void;
 }
+/** 기술을 골라서 하거나 따로 연습하는 종목. 이것을 채우면 상대 고르기 화면에 '연습모드'와 '기술 고르기' 버튼이 생긴다 */
+export interface Move { name: string; level: string; /** 쉬운 풀이 */ what: string; /** 점수처럼 이름 곁에 쓸 말 */ gain: string; risky?: boolean; /** 카드의 그림. 가운데가 (x, y)이고 크기가 s */ art: (x: number, y: number, s: number, clock: number) => void }
+export interface Moves {
+  list: Move[];
+  /** 경기에서 할 기술을 고르는 종목만. count개를 고른다. sum은 고른 것에 대한 한마디 */
+  pick?: { count: number; get: () => number[]; set: (l: number[]) => void; sum: (l: number[]) => string };
+  /** 기술 k를 연습한다. 점수도 시간도 없고, 기록과 순위에 남기지 않는다. leave는 기술 목록으로, again은 처음부터, play는 경기하러 */
+  drill: (k: number, leave: () => void, again: () => void, play: () => void) => Game;
+}
 /** 종목 고르기와 상대 고르기 화면에 보여 줄 것 */
 export interface Sport {
   id: string; name: string; ask: string; colors: [string, string]; kit: Kit; pose: Pose;
@@ -36,6 +45,7 @@ export interface Sport {
   /** 종목 카드에서 선수 뒤에 그릴 것 */
   art?: (w: number, h: number, clock: number) => void;
   /** party가 있으면 친구들과 함께 하는 경기 */
+  moves?: Moves;
   make: ((leave: () => void, again: () => void, party?: Party) => Game) | null;
   /** 구경 화면에서 소식을 보여 주는 법. 없으면 아직 혼자 하기만 되는 종목이다. order는 앞선 쪽이 음수 */
   /** 구경 화면을 직접 그리는 종목 */
@@ -101,6 +111,28 @@ export function bars(list: [number, Kind][], q: number, judge: string, col: stri
   const jp = clamp(w * .13, 17, 34), by = y + jp + 8, foot = y + h - 40, bw = w / 12; text(judge, x + w / 2, y + jp / 2, jp, col, 'center', 0, w);
   for (let i = 0; i < 12; i++) { const b = list[i - 12 + list.length], bh = Math.max(6, (foot - by) * (b ? b[0] : .06)); box(x + i * bw + 1.5, foot - bh, bw - 3, bh, 4, b ? (b[1] === 'perfect' ? '#ff6f5c' : b[1] === 'good' ? SUN : '#a9bbdc') : '#c3def3'); }
   box(x, foot + 8, w, 11, 6, '#fff'); if (q > .04) box(x, foot + 8, w * q, 11, 6, TRACK); text('막대 키를 똑같이 맞춰요!', x + w / 2, y + h - 9, 14, INK, 'center', 0, w);
+}
+
+/* ----- 연습 ----- */
+/** 연습의 빠르기: 천천히 시작해 이어서 성공하면 빨라지고, 거듭 놓치면 느려진다. 실제 빠르기에서 세 번 성공하면 익힌 것 */
+export class Coach {
+  step = 0; wins = 0; row = 0; miss = 0; done = false; readonly need = [2, 2, 3];
+  get rate() { return [.6, .8, 1][this.step]; }
+  get word() { return ['느리게', '조금 빠르게', '실제 빠르기'][this.step]; }
+  /** 익히기까지 얼마나 왔나 0~1 */
+  get far() { return this.done ? 1 : (this.need.slice(0, this.step).reduce((a, b) => a + b, 0) + this.row) / 7; }
+  /** 한 번 해 본 결과. 빠르기가 바뀌면 up이나 down */
+  tell(ok: boolean): 'up' | 'down' | 'done' | '' {
+    if (ok) { this.wins++; this.miss = 0; if (++this.row < this.need[this.step]) return ''; if (this.step === 2) { this.done = true; return 'done'; } this.step++; this.row = 0; return 'up'; }
+    if (this.step < 2) this.row = 0; if (++this.miss < 2 || !this.step) return ''; this.step--; this.row = this.miss = 0; return 'down';
+  }
+}
+/** 기술을 익힌 뒤의 화면 */
+export function learned(name: string, wins: number, kit: Kit, age: number, clock: number, leave: () => void, again: () => void, play: () => void) {
+  const { W, H } = view, land = W > H, w = Math.min(420, land ? W * .52 : W - 28), h = 224, x = land ? W - view.r - 18 - w : (W - w) / 2, y = land ? (H - h) / 2 : H - view.b - 18 - h, cx = land ? (W - w - 18) / 2 : W / 2, base = land ? H * .9 : y - 30, u = Math.min(land ? H * .5 : base * .42, 300);
+  drum(cx, base, u * .42, u * .26, SUN); athlete(myLook(), cx, base - u * .26, u, 'cheer', calm ? 1 : clock * 5, 'joy', false, kit);
+  box(x, y, w, h, 28, PAPER, 6); text(`${name}, 익혔어요!`, x + w / 2, y + 36, 29, '#ff5a4c', 'center', 0, w - 30); text(`실제 빠르기로 3번 성공! (모두 ${wins}번)`, x + w / 2, y + 70, 17, INK, 'center', 0, w - 30);
+  const off = age < .8, bw = (w - 40) / 2; button('다른 기술 연습', x + 16, y + 94, bw, 50, leave, { off, px: 18 }); button('한 번 더 연습', x + 24 + bw, y + 94, bw, 50, again, { off, px: 18 }); button('경기하러 가기!', x + 16, y + 152, w - 32, 56, play, { off, px: 25, fill: TRACK, col: '#fff', big: true });
 }
 
 /* ----- 시상식 ----- */
