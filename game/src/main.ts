@@ -203,7 +203,7 @@ addEventListener('blur', letGo);
 addEventListener('keydown', e => {
   if (solo && live()) { if (halt === null && e.code === 'Escape') { stop(); return; } if (halt !== null) { if (e.code in KEYS || e.code === 'Space') e.preventDefault(); if (!e.repeat && (e.code === 'Escape' || e.code === 'Enter')) resume(); return; } }
   if (mode === 'race') { const s = KEYS[e.code]; if (s) { e.preventDefault(); if (!e.repeat) press(s, e.timeStamp, 'key'); } return; }
-  if (mode === 'event' && E?.playing) { const s = KEYS[e.code]; if (s) { e.preventDefault(); if (!e.repeat) { downs.set(e.code, s); E.press(s, (e.timeStamp - prev) / 1000, 'key'); } } return; }
+  if (mode === 'event' && E?.playing) { const s = KEYS[e.code]; if (s) { e.preventDefault(); if (!e.repeat) { downs.set(e.code, s); E.press(s, (e.timeStamp - prev) / 1000, 'key'); } } else if (E.tech?.(e.code, (e.timeStamp - prev) / 1000, e.repeat)) e.preventDefault(); return; }
   if (mode === 'event' && E?.key && !typing()) { if (E.key(e.code)) { e.preventDefault(); wake(); return; } }
   if (e.target === nick) { if (e.key === 'Enter' && !e.isComposing) nick.blur(); return; } if (typing()) return;
   wake(); if (e.key === 'Enter' && !e.repeat) enter(); else if (e.key === 'Escape' && mode !== 'title') { if (net.inside) back(home); else menu(); }
@@ -546,3 +546,9 @@ else { if (klass.on) void klass.open().catch(() => {}); if (room || !save.nick) 
 addEventListener('hashchange', () => { if (teacherHash() || classLink()?.key) location.reload(); }); // 게임을 켜 둔 채 주소만 고친 선생님
 addEventListener('online', () => { if (klass.on && !klass.live) void klass.open().catch(() => {}); });
 requestAnimationFrame(t => { prev = t; frame(t); });
+/* ----- 새 판이 올라오면 첫 화면에서 스스로 새로 고침한다. 같은 판으로는 한 번만 한다 ----- */
+let looked = 0; async function fresh() {
+  if (!location.protocol.startsWith('http') || mode !== 'title' || typing() || net.inside || document.hidden || performance.now() - looked < 45000) return; looked = performance.now();
+  try { const at = (await fetch(location.pathname, { method: 'HEAD', cache: 'no-store' })).headers.get('last-modified'); if (!at || Date.parse(at) - Date.parse(document.lastModified) < 2000 || sessionStorage.getItem('wadada.fresh') === at || mode !== 'title' || typing()) return; sessionStorage.setItem('wadada.fresh', at); location.reload(); } catch { /* 인터넷이 없으면 다음에 */ }
+}
+setInterval(fresh, 5000);
