@@ -1,5 +1,6 @@
 /* ---------- 오목: 이기는 줄, 끊겼다 돌아온 판, 컴퓨터의 실력 ---------- */
 import { GONE, MINDS, NPC_PART, PART, PASS, Pile, QUIT, Table, at, call, keyOf, pack, partOf, shapes, think, type Mind } from '../src/omok-rules.ts';
+import { Brain, SKILLS } from '../src/omok-brain.ts';
 import { seeded } from '../src/rules.ts';
 let bad = 0; const want = (name: string, ok: boolean) => { if (!ok) { bad++; console.log('  실패:', name); } };
 const game = (list: number[]) => { const t = new Table(); list.forEach((c, i) => t.logs[i % 2].push(c)); t.run(); return t; };
@@ -20,4 +21,14 @@ const KIDS: [string, Mind][] = [['처음', { see4: .7, see3: .15, own: .85, blur
 const rnd = seeded(11), GAMES = Number(process.env.GAMES ?? 60); let slow = 0; const rate = MINDS.map((m, st) => KIDS.map(([, kid]) => { let w = 0, len = 0; for (let k = 0; k < GAMES; k++) { const t = new Table(), me = st === 2 ? 1 : 0; while (!t.over) { const mine = t.turn === me, s = performance.now(), p = think(t.board, t.turn + 1, mine ? kid : m, rnd); if (!mine) slow = Math.max(slow, performance.now() - s); t.logs[t.turn].push(p); t.run(); } if (t.won === me) w++; len += t.moves.length; } return [w / GAMES, len / GAMES]; }));
 console.log('오목 (아이가 이기는 비율, 평균 수)'); rate.forEach((r, st) => console.log('  ', ['예선', '준결승', '결승'][st], r.map(([v, n], i) => `${KIDS[i][0]} ${(v * 100).toFixed(0)}% ${n.toFixed(0)}수`).join('  '))); console.log('   컴퓨터가 가장 오래 생각한 시간', slow.toFixed(0) + 'ms');
 want('보통 아이는 예선을 거의 이긴다', rate[0][1][0] > .75); want('단계가 오를수록 어렵다', rate[0][1][0] > rate[1][1][0] && rate[1][1][0] > rate[2][1][0]); want('잘 두는 아이는 결승도 이길 수 있다', rate[2][2][0] > .08);
+// 센 상대(4, 5단계). 시간이 아니라 읽는 양으로 멈추게 해서 언제나 결과가 같다
+const calm = SKILLS.map((s, i) => ({ ...s, time: 1e9, nodes: i ? 25000 : s.nodes })), ask = (b: Uint8Array, c: number, k: number) => { const z = new Brain(b, c, calm[k], rnd); let p = -1; while (p < 0) p = z.run(8); return p; };
+for (const k of [0, 1]) {
+  const set = (mine: [number, number][], his: [number, number][]) => { const b = new Uint8Array(361); mine.forEach(([x, y]) => b[at(x, y)] = 1); his.forEach(([x, y]) => b[at(x, y)] = 2); return b; }, n = `${k + 4}단계`;
+  want(n + ' 다섯을 놓는다', [at(5, 9), at(10, 9)].includes(ask(set([[6, 9], [7, 9], [8, 9], [9, 9]], [[6, 8], [7, 8], [8, 8], [9, 8]]), 1, k)));
+  want(n + ' 넷을 막는다', ask(set([[5, 9], [3, 3], [12, 12]], [[6, 9], [7, 9], [8, 9], [9, 9]]), 1, k) === at(10, 9));
+  want(n + ' 열린 셋을 막는다', [at(5, 9), at(9, 9), at(4, 9), at(10, 9)].includes(ask(set([[3, 3], [14, 13]], [[6, 9], [7, 9], [8, 9]]), 1, k)));
+  want(n + ' 셋을 넷으로 만든다', [at(5, 9), at(9, 9)].includes(ask(set([[6, 9], [7, 9], [8, 9]], [[3, 3], [14, 13], [4, 12]]), 1, k)));
+  let win = 0; for (let g = 0; g < 6; g++) { const t = new Table(); while (!t.over) { const p = t.turn === g % 2 ? ask(t.board, t.turn + 1, k) : think(t.board, t.turn + 1, MINDS[2], rnd); want(n + ' 빈 자리에 둔다', p >= 0 && p < 361 && !t.board[p]); t.logs[t.turn].push(p); t.run(); if (t.moves.length > 330) break; } if (t.won === g % 2) win++; } console.log(`   ${n}가 3단계를 이긴 판 ${win}/6`); want(n + '는 3단계보다 세다', win >= 5);
+}
 if (bad) { console.error(`오목 시험 ${bad}개 실패`); process.exit(1); } console.log('오목 시험 통과');

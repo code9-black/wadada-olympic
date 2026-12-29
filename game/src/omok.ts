@@ -1,12 +1,13 @@
 /* 1대1 오목 화면. 판에서 둘 곳을 고르고(끌면 돋보기가 따라온다) '놓기!'로 확정한다 */
 import { clamp } from './rules.ts';
 import { CELLS, LEVELS, MINDS, N, NPC_PART, PASS, PLAYERS, Pile, RIVALS, Table, at, call, partOf, think, type Seat } from './omok-rules.ts';
+import { Brain, SKILLS } from './omok-brain.ts';
 import { board, cellOf, spot, stone } from './omok-board.ts';
 import { OmokLink, TURN } from './omok-link.ts';
 import { INK, type Face, type Look, type Pose } from './athlete.ts';
 import { myLook, rec, save, store } from './save.ts';
 import { klass } from './class.ts';
-import { duelMark } from './class-rules.ts';
+import { omokMark } from './class-rules.ts';
 import { claps, roar, sfx } from './sound.ts';
 import { g, view, text, width, box, path, athlete, button, tap, SUN, TRACK } from './screen.ts';
 import { roomSky, round } from './home.ts';
@@ -30,8 +31,8 @@ function stones(t: Table, x: number, y: number, S: number, o: { fresh?: number; 
 
 function omok(leave: () => void, again: () => void, party?: Party): Game {
   const link = party ? new OmokLink(party) : null, pal = party && link!.foe ? party.seats[1 - party.me] : null, R = rec('omok'), st = party?.st ?? R.stage, ids = RIVALS[st], who = ids[Math.random() * ids.length | 0], rival = PLAYERS.find(p => p.id === who)!;
-  const t = link?.table ?? new Table(), seat: Seat = link?.seat ?? (st === 2 ? 1 : 0), other = (1 - seat) as Seat, people: [Person, Person] = [{ name: save.nick || '나', look: myLook(), line: '' }, pal ? { name: pal.name, look: pal.look, line: '누가 이길까?' } : rival], drops = new Drops();
-  let clock = 0, begun = 0, seen = 0, ghost = -1, pickAt = 0, drag: { x: number; y: number; same: boolean; moved: boolean; touch: boolean } | null = null, turnT = 0, beat = 0, foeAt = 0, fresh = -1, dropAt = -9, shake = 0, asking = false, tip = '', tipAt = -9, overAt = -1, timeUp = false, res: { title: string; notes: string[] } | null = null, look: Game | null = null, resumed = !!party?.back;
+  const t = link?.table ?? new Table(), seat: Seat = link?.seat ?? (st >= 2 ? 1 : 0), other = (1 - seat) as Seat, people: [Person, Person] = [{ name: save.nick || '나', look: myLook(), line: '' }, pal ? { name: pal.name, look: pal.look, line: '누가 이길까?' } : rival], drops = new Drops();
+  let clock = 0, begun = 0, seen = 0, ghost = -1, pickAt = 0, drag: { x: number; y: number; same: boolean; moved: boolean; touch: boolean } | null = null, turnT = 0, beat = 0, foeAt = 0, fresh = -1, dropAt = -9, shake = 0, asking = false, tip = '', tipAt = -9, overAt = -1, timeUp = false, res: { title: string; notes: string[] } | null = null, look: Game | null = null, resumed = !!party?.back, brain: Brain | null = null;
   const says: [string, string] = ['', ''], sayAt: [number, number] = [-9, -9]; sfx.ready(); roar(0); claps(0);
   const over = () => t.over || timeUp, started = () => party ? party.t >= 0 : clock > 1.9, mine = () => started() && !over() && t.turn === seat && !(link && link.offline), note = (s: string) => { tip = s; tipAt = clock; };
   const speak = (i: 0 | 1, s: string) => { says[i] = s; sayAt[i] = clock; };
@@ -85,8 +86,8 @@ function omok(leave: () => void, again: () => void, party?: Party): Game {
     if (won) { sfx.win(); drops.paper(view.H); claps(.8); } else sfx.done();
     notes.push(timeUp ? '시간이 다 됐어요.' : t.why === 'gone' ? won ? '친구가 오래 없어서 이겼어요.' : '연결이 끊겨 친구가 이겼어요.' : t.why === 'quit' ? won ? '친구가 그만뒀어요.' : '그만뒀어요.' : won === null ? '둘 다 정말 잘 뒀어요!' : won ? `${n}수 만에 다섯을 이었어요!` : `${foe}${nth(foe) ? '이' : '가'} 다섯을 이었어요.`);
     if (!party) {
-      if (won) { const v = max(1, 100 - n), old = R.best.touch; if (!R.badges.includes(st)) { R.badges.push(st); notes.push(LEVELS[st].badge + ' 뱃지를 땄어요!'); } if (old !== null && v > old) notes.push('내 기록보다 빨리 이겼어요!'); if (old === null || v > old) R.best.touch = R.best.key = v; const word = klass.record('omok', duelMark(st, v)); if (word) notes.push(word); if (st < 2) R.stage = st + 1; store(); }
-      else notes.push(['상대가 셋을 이으면 얼른 막아요.', '셋을 두 군데에서 함께 만들어 봐요.', '넷을 만들면 상대는 꼭 막아야 해요.'][st]);
+      if (won) { const v = max(1, 100 - n), old = R.best.touch; if (!R.badges.includes(st)) { R.badges.push(st); notes.push(LEVELS[st].badge + ' 뱃지를 땄어요!'); } if (old !== null && v > old) notes.push('내 기록보다 빨리 이겼어요!'); if (old === null || v > old) R.best.touch = R.best.key = v; const word = klass.record('omok', omokMark(st, v)); if (word) notes.push(word); if (st < LEVELS.length - 1) R.stage = st + 1; store(); }
+      else notes.push(['상대가 셋을 이으면 얼른 막아요.', '셋을 두 군데에서 함께 만들어 봐요.', '넷을 만들면 상대는 꼭 막아야 해요.', '상대의 열린 셋은 바로 막아요.', '막으면서 내 셋도 함께 만들어 봐요.'][st]);
     } else { notes.push(pal ? won === false ? '한 판 더 하면 이길 수 있어요!' : '짝은 판마다 새로 정해져요.' : '짝이 없어서 컴퓨터와 뒀어요.'); party.done(); }
     res = { title: won === null ? '비겼다!' : won ? '이겼다!' : '아깝다!', notes };
   }
@@ -98,7 +99,7 @@ function omok(leave: () => void, again: () => void, party?: Party): Game {
     }
     if (over()) { if (overAt < 0) { if (landed()) finish(); } else if (clock - overAt > 5) { claps(0); roar(0); } return; }
     if (!started()) return; if (!begun) { begun = clock; sfx.push(false); foeAt = clock + .8; } if (party && party.t > party.limit - 4) { timeUp = true; return; }
-    if (t.turn === other && !pal && !link?.offline && clock > foeAt) { add(other, think(t.board, other + 1, MINDS[st])); return; }
+    if (t.turn === other && !pal && !link?.offline && clock > foeAt) { if (st < MINDS.length) { add(other, think(t.board, other + 1, MINDS[st])); return; } brain ??= new Brain(t.board, other + 1, SKILLS[st - MINDS.length]); if (clock - foeAt > 4) brain.hurry(); const c = brain.run(9); if (c >= 0) { brain = null; add(other, c); } return; } // 센 상대는 화면을 그리는 사이사이에 조금씩 생각한다
     if (!link?.offline) turnT += dt; if (!pal) return; const left = TURN - turnT; if (t.turn === seat) { if (left < 8 && clock > beat && left > 0) { beat = clock + 1; sfx.heart(); } if (left <= 0) add(seat, ghost >= 0 && !drag && !t.board[ghost] ? ghost : PASS); } // 자리를 골라 두었으면 그 자리에 놓는다
   }
 
@@ -117,9 +118,9 @@ function omok(leave: () => void, again: () => void, party?: Party): Game {
   function controls() {
     const { x, y, w, h } = ctl, ready = mine() && ghost >= 0, pulse = ready && !calm ? sin(clock * 7) * 2 : 0;
     if (res && clock - overAt > (t.line.length ? 1.6 : .5)) {
-      const n = party?.next, off = clock - overAt < 2.1, next: [string, (() => void) | null, boolean] = !party ? [res.title === '이겼다!' && st < 2 ? LEVELS[st + 1].name + '으로!' : '한 판 더!', again, true] : n!.go || net.free ? [n!.label, n!.go, true] : ['구경하기!', () => { look = omokWatch(new Party(party.race, 0, true), () => { look = null; }); }, false];
-      const quit = party ? '대기실' : '종목 고르기', fill = { fill: next[2] ? TRACK : '#4a86ff', col: '#fff', big: true, off: off || !next[1], px: next[1] ? 25 : 18 }; box(x, y, w, h, 24, '#fff', 5);
-      if (land) { const lh = 23; text(res.title, x + w / 2, y + 34, 34, CORAL, 'center', 0, w - 20); res.notes.forEach((s, i) => text(s, x + w / 2, y + 68 + i * lh, 16, INK, 'center', 0, w - 18)); text(party ? '' : LEVELS[st].name, x + w / 2, y + h - 142, 16, SOFT, 'center'); button(next[0], x + 9, y + h - 127, w - 18, 62, () => next[1]?.(), fill); button(quit, x + 9, y + h - 57, w - 18, 48, leave, { off, px: 18 }); }
+      const n = party?.next, off = clock - overAt < 2.1, next: [string, (() => void) | null, boolean] = !party ? [res.title === '이겼다!' && st < LEVELS.length - 1 ? LEVELS[st + 1].name + '으로!' : '한 판 더!', again, true] : n!.go || net.free ? [n!.label, n!.go, true] : ['구경하기!', () => { look = omokWatch(new Party(party.race, 0, true), () => { look = null; }); }, false];
+      const quit = party ? '대기실' : '단계 고르기', fill = { fill: next[2] ? TRACK : '#4a86ff', col: '#fff', big: true, off: off || !next[1], px: next[1] ? 25 : 18 }; box(x, y, w, h, 24, '#fff', 5);
+      if (land) { const lh = 23; text(res.title, x + w / 2, y + 34, 34, CORAL, 'center', 0, w - 20); res.notes.forEach((s, i) => text(s, x + w / 2, y + 68 + i * lh, 16, INK, 'center', 0, w - 18)); text(party ? '' : LEVELS[st].name + ' ' + LEVELS[st].word, x + w / 2, y + h - 142, 16, SOFT, 'center'); button(next[0], x + 9, y + h - 127, w - 18, 62, () => next[1]?.(), fill); button(quit, x + 9, y + h - 57, w - 18, 48, leave, { off, px: 18 }); }
       else { text(res.title, x + 16, y + 26, 30, CORAL); const tw = width(res.title, 30); res.notes.slice(0, 3).forEach((s, i, l) => text(s, x + tw + 34, y + 18 + i * 22 + (3 - l.length) * 9, 16, INK, 'left', 0, w - tw - 46)); const q = w * .34; button(quit, x + 9, y + h - 71, q, 62, leave, { off, px: 18 }); button(next[0], x + q + 17, y + h - 71, w - q - 26, 62, () => next[1]?.(), fill); } return;
     }
     if (over()) return; const s = words(), hot = link?.waiting || clock - tipAt < 2.6; const quit = () => { asking = true; };
@@ -145,7 +146,7 @@ function omok(leave: () => void, again: () => void, party?: Party): Game {
     controls(); if (!started()) opening(); loupe(); drops.draw(true); if (asking) askQuit();
   }
   // 시험 도구가 판을 읽고 대신 둔다. 공개하는 판에는 들어가지 않는다
-  if (import.meta.env.PUBLIC_PROBE) Object.assign(window, { __omok: () => ({ n: t.moves.length, hash: t.moves.join('.'), seat, over: t.over, won: t.won, why: t.why, wait: link?.waiting }), __omokPlay: () => { if (mine()) { choose(think(t.board, seat + 1, MINDS[seat])); put(); } }, __omokQuit: bye });
+  if (import.meta.env.PUBLIC_PROBE) Object.assign(window, { __omok: () => ({ n: t.moves.length, hash: t.moves.join('.'), seat, over: t.over, won: t.won, why: t.why, wait: link?.waiting }), __omokPlay: () => { if (mine()) { choose(think(t.board, seat + 1, MINDS[party ? seat : 2])); put(); } }, __omokQuit: bye });
   return { playing: false, press() {}, point, key, update, draw };
 }
 
@@ -171,4 +172,4 @@ function art(w: number, h: number, clock: number) {
   const s = min(w * .56, h * .84), x = w * .66 - s / 2, y = h * .52 - s / 2, u = s / 6; box(x, y + 5, s, s, 13, '#a96829'); box(x, y, s, s, 13, '#f3cc8c'); g.fillStyle = '#8a5424'; for (let i = 0; i < 5; i++) { g.fillRect(x + u, y + u * (1 + i) - .75, u * 4, 1.5); g.fillRect(x + u * (1 + i) - .75, y + u, 1.5, u * 4); } const n = calm ? 8 : min(8, floor(clock * 1.6 % 11)); SHOW.slice(0, n).forEach(([a, b], i) => stone(i % 2 === 1, x + u * (1 + a), y + u * (1 + b), u * .46));
 }
 const face = (id: string) => PLAYERS.find(p => p.id === id)!.look;
-export const OMOK: Sport = { id: 'omok', name: '오목', ask: '누구랑 둘래?', colors: ['#d8f3c4', '#7ccf8e'], kit: 'track', pose: 'stand', rivals: RIVALS.map(a => a.map(face)), make: omok, art, watch: omokWatch, board: { full: 100, text: () => '', order: scoreOrder } };
+export const OMOK: Sport = { id: 'omok', name: '오목', ask: '몇 단계랑 둘래?', levels: LEVELS, colors: ['#d8f3c4', '#7ccf8e'], kit: 'track', pose: 'stand', rivals: RIVALS.map(a => a.map(face)), make: omok, art, watch: omokWatch, board: { full: 100, text: () => '', order: scoreOrder } };
