@@ -110,7 +110,8 @@ export function drawLobby(h: Home) {
   // 아래 버튼
   const by = H - b - foot, half = land ? gw * .27 : (gw - 10) / 2, y2 = land ? by + 6 : by, bh = land ? 62 : 54, race = net.race, on = !!race && net.now() < race.at + gameOf(race.g).limit * 1000 && !net.free;
   button(net.watch ? '구경할래' : '같이 할래', gx, y2, half, bh, () => { sfx.tick(true); net.setWatch(!net.watch); }, { px: 21, sub: '누르면 바뀌어요', fill: net.watch ? '#d5e6fb' : '#fff' });
-  button('꾸미기', gx + half + 10, y2, land ? half * .72 : half, bh, () => { sfx.tick(true); h.go('locker'); }, { px: 21, fill: '#fff' });
+  const mw = land ? half * .72 : half, two = !!sport?.moves?.pick && !net.watch, lw1 = two ? (mw - 6) / 2 : mw; button('꾸미기', gx + half + 10, y2, lw1, bh, () => { sfx.tick(true); h.go('locker'); }, { px: 21, fill: '#fff' });
+  if (two) button('기술', gx + half + 16 + lw1, y2, lw1, bh, () => { sfx.tick(true); h.go('moves'); }, { px: 21, fill: SUN }); // 경기에서 할 기술 고르기
   const x3 = land ? gx + half * 1.72 + 20 : gx, w3 = gx + gw - x3, y3 = land ? by - 2 : by + 64, h3 = land ? 78 : 84;
   if (on && !race!.tracks.some(k => k.includes(net.id))) pill('구경하기!', x3 + 4, y3, w3 - 8, h3, () => net.onRace(race!), { main: true, t: ck, ...SKY });
   else if (host && !on) pill(runners ? '시작!' : '할 친구가 없어요', x3 + 4, y3, w3 - 8, h3, () => { if (runners) start(); }, { main: runners > 0, t: ck, px: runners ? undefined : 20, ...(runners ? CORAL : { fill: '#a9b8d4', edge: '#8fa0c2' }) });

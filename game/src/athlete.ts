@@ -65,8 +65,11 @@ function rig(pose: Pose, t: number): Rig {
       return S({ lean: -.05, head: .02, reach: 1.1, arms: [{ to: [mix(.29, .02, d), mix(-.63, -.655, d)], bend: 1 }, { to: [.35, -.63], bend: 1 }], legs: [{ a: -.32, k: .04, foot: 0 }, { a: .3, k: .06, foot: 0 }] }); }
     case 'bar': { // 철봉에 매달려 크게 한 바퀴
       const a = t * TAU, tuck = max(0, sin(a)) * .5; return S({ rot: -a, pivot: [0, -1], lean: 0, head: .1, reach: 1.75, arms: [{ to: [-.05, -1], bend: 1 }, { to: [.06, -1], bend: 1 }], legs: [{ a: -.12 + tuck, k: .06, foot: -.8 }, { a: -.2 + tuck, k: .06, foot: -.8 }] }); }
-    case 'hang': { // 철봉에 매달린 모습 16가지. 도는 것은 화면에서 한다. 0~10은 다리를 뒤에서 앞으로
-      const n = Math.round(t / TAU * 16), a = -.62 + .16 * Math.min(n, 10), hold: Limb = { to: [.05, -1], bend: 1 }, legs: [Limb, Limb] = n === 11 ? [{ a: 1.7, k: 2 }, { a: 1.5, k: 2 }] : n > 11 ? [{ a: .95, k: .05, foot: -.4 }, { a: -.8, k: .05, foot: -1 }] : [{ a, k: .06 + max(0, -a) * .5, foot: a - .8 }, { a: a - .07, k: .06 + max(0, -a) * .5, foot: a - .8 }];
+    case 'hang': { // 철봉에 매달린 모습 16가지. 도는 것은 화면에서 한다. 0~10은 다리를 뒤에서 앞으로, 14와 15는 철봉을 놓고 나는 모습(다리 벌리기, 쭉 펴기)
+      const n = Math.round(t / TAU * 16);
+      if (n === 14) return S({ hip: [0, -.42], lean: .3, head: -.1, reach: 1.2, arms: [{ a: 1.1, k: .05 }, { a: .8, k: .05 }], legs: [{ a: 1.45, k: 0, foot: 0 }, { a: -1.45, k: 0, foot: -1.4 }] });
+      if (n === 15) return S({ hip: [0, -.4], lean: -.05, head: -.1, arms: [{ a: .35, k: 1.7 }, { a: .2, k: 1.8 }], legs: [{ a: .05, k: .02, foot: -.9 }, { a: -.03, k: .02, foot: -.9 }] });
+      const a = -.62 + .16 * Math.min(n, 10), hold: Limb = { to: [.05, -1], bend: 1 }, legs: [Limb, Limb] = n === 11 ? [{ a: 1.7, k: 2 }, { a: 1.5, k: 2 }] : n > 11 ? [{ a: .95, k: .05, foot: -.4 }, { a: -.8, k: .05, foot: -1 }] : [{ a, k: .06 + max(0, -a) * .5, foot: a - .8 }, { a: a - .07, k: .06 + max(0, -a) * .5, foot: a - .8 }];
       return S({ hip: [-a * .09, -.37], lean: a * .16, head: n > 11 ? -.1 : a * .25, reach: 1.75, arms: [n > 11 ? { a: n % 2 ? 1.75 : 2.15, k: n % 2 ? .1 : .5 } : { to: [-.04, -1], bend: 1 }, hold], legs }); }
     case 'land': { // 0 발을 뻗기, 1 깊게 굽히기, 2 일어서기, 3 두 팔 번쩍, 4 엉덩방아, 5 한 발 내딛기
       const n = Math.round(t / TAU * 16);

@@ -8,7 +8,8 @@ export interface Record1 { best: { touch: number | null; key: number | null }; r
 const fresh = () => ({
   sport: 'run', ev: {} as Record<string, Record1>,
   nick: '', look: { ...PLAIN } as Looks, best: { touch: null as number | null, key: null as number | null },
-  recent: [] as number[], badges: [] as number[], sound: true, stage: 0
+  recent: [] as number[], badges: [] as number[], sound: true, stage: 0,
+  /** 종목마다 경기에서 하려고 고른 기술, 연습에서 익힌 기술 */ moves: {} as Record<string, number[]>, learned: {} as Record<string, number[]>
 });
 export const save = fresh();
 let slot = ''; const place = (s: string) => s ? KEY + '.' + s : KEY;
