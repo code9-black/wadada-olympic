@@ -23,6 +23,8 @@ export interface Game {
   point?(kind: 'down' | 'move' | 'up' | 'cancel', x: number, y: number, touch: boolean): boolean;
   /** playing이 false인 종목이 직접 쓰는 키. 받아 썼으면 true */
   key?(code: string): boolean;
+  /** 경기 중에 기술 하나를 바로 쓰는 키(키보드만). 받아 썼으면 true. again은 누르고 있어서 되풀이된 것 */
+  tech?(code: string, late: number, again: boolean): boolean;
   update(dt: number): void; draw(a: Area): void;
 }
 /** 종목 고르기와 상대 고르기 화면에 보여 줄 것 */
@@ -90,10 +92,10 @@ export function pads(a: Area, p: Pads, middle: (x: number, y: number, w: number,
   g.fillStyle = '#dff2ff'; g.fillRect(0, a.SH, W, a.PAD); g.fillStyle = '#fff'; g.fillRect(0, a.SH, W, 4);
   if (p.both) { g.globalAlpha = .5 + .5 * beat; box(x0 - 7, y - 7, w + 14, h + 12, 28, TRACK); g.globalAlpha = 1; box(x0 + kw + gap / 2, y, mid + gap, h - 2, 20, '#fff3ee'); }
   const key = (s: Side, x: number, name: string, hint: string, fill: string, dark: string, col: string) => {
-    const on = p[s], d = on ? 6 : 0, px = Math.min(clamp(kw * (p.both ? .25 : .16), 22, p.both ? 60 : 46), p.word ? h * .36 : 99); box(x, y, kw, h, 22, dark); box(x, y + d, kw, h - 11, 22, fill);
+    const on = p[s], d = on ? 6 : 0; let px = Math.min(clamp(kw * (p.both ? .25 : .16), 22, p.both ? 60 : 46), p.word ? h * .36 : 99); box(x, y, kw, h, 22, dark); box(x, y + d, kw, h - 11, 22, fill);
     if (on) { g.globalAlpha = .3; box(x, y + d, kw, h - 11, 22, '#fff'); g.globalAlpha = 1; }
     if (p.next === s || p.both) { g.lineWidth = p.both ? 5 + 5 * beat : 6; g.strokeStyle = '#fff'; path(x + 5, y + d + 5, kw - 10, h - 21, 18); g.stroke(); }
-    const say = p.both ? p.word ?? '함께!' : name, my = y + d + (h - 11) / 2 - 8, cut = h > 150 && width(say, px) > kw - 14 ? say.indexOf(' ') : -1; if (cut > 0) { text(say.slice(0, cut), x + kw / 2, my - px * 1.05, px, col, 'center', 0, kw - 14); text(say.slice(cut + 1), x + kw / 2, my, px, col, 'center', 0, kw - 14); } else text(say, x + kw / 2, my, px, col, 'center', 0, kw - 14); const ex = p.both ? '' : p.means?.[s === 'L' ? 0 : 1] ?? '', hy = y + d + (h - 11) / 2 + px * .6 + 2; if (ex && h > 130) { text('(' + ex + ')', x + kw / 2, hy + 2, 18, col, 'center', 0, kw - 10); text(hint, x + kw / 2, hy + 22, 15, col, 'center', 0, kw - 10); } else text(ex ? `(${ex}) ${hint}` : hint, x + kw / 2, hy, 15, col, 'center', 0, kw - 10);
+    const say = p.both ? p.word ?? '함께!' : name, my = y + d + (h - 11) / 2 - 8, cut = h > 150 && width(say, px) > kw - 14 ? say.indexOf(' ') : -1; if (cut > 0) { px = Math.min(px, h * .22, px * (kw - 26) / Math.max(width(say.slice(cut + 1), px), 1)); text(say.slice(0, cut), x + kw / 2, my - px * 1.05, px, col, 'center', 0, kw - 14); text(say.slice(cut + 1), x + kw / 2, my, px, col, 'center', 0, kw - 14); } else text(say, x + kw / 2, my, px, col, 'center', 0, kw - 14); const ex = p.both ? '' : p.means?.[s === 'L' ? 0 : 1] ?? '', hy = y + d + (h - 11) / 2 + px * .6 + 2; if (ex && h > 130) { text('(' + ex + ')', x + kw / 2, hy + 2, 18, col, 'center', 0, kw - 24); text(hint, x + kw / 2, hy + 22, 15, col, 'center', 0, kw - 24); } else text(ex ? `(${ex}) ${hint}` : hint, x + kw / 2, hy, 15, col, 'center', 0, kw - 10);
   };
   key('L', x0, p.names?.[0] ?? '왼쪽', '← 또는 F', BLUE, '#2f62d0', '#fff'); key('R', x0 + w - kw, p.names?.[1] ?? '오른쪽', '→ 또는 J', SUN, '#e89f1c', INK);
   middle(x0 + kw + gap, y, mid, h);

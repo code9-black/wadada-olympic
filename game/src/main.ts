@@ -202,7 +202,7 @@ addEventListener('blur', letGo);
 addEventListener('keydown', e => {
   if (solo && live()) { if (halt === null && e.code === 'Escape') { stop(); return; } if (halt !== null) { if (e.code in KEYS || e.code === 'Space') e.preventDefault(); if (!e.repeat && (e.code === 'Escape' || e.code === 'Enter')) resume(); return; } }
   if (mode === 'race') { const s = KEYS[e.code]; if (s) { e.preventDefault(); if (!e.repeat) press(s, e.timeStamp, 'key'); } return; }
-  if (mode === 'event' && E?.playing) { const s = KEYS[e.code]; if (s) { e.preventDefault(); if (!e.repeat) { downs.set(e.code, s); E.press(s, (e.timeStamp - prev) / 1000, 'key'); } } return; }
+  if (mode === 'event' && E?.playing) { const s = KEYS[e.code]; if (s) { e.preventDefault(); if (!e.repeat) { downs.set(e.code, s); E.press(s, (e.timeStamp - prev) / 1000, 'key'); } } else if (E.tech?.(e.code, (e.timeStamp - prev) / 1000, e.repeat)) e.preventDefault(); return; }
   if (mode === 'event' && E?.key && !typing()) { if (E.key(e.code)) { e.preventDefault(); wake(); return; } }
   if (e.target === nick) { if (e.key === 'Enter' && !e.isComposing) nick.blur(); return; } if (typing()) return;
   wake(); if (e.key === 'Enter' && !e.repeat) enter(); else if (e.key === 'Escape' && mode !== 'title') { if (net.inside) back(home); else menu(); }
