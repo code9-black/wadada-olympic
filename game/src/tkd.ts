@@ -149,7 +149,7 @@ function tkd(leave: () => void, again: () => void, party?: Party, lesson?: { k: 
   }
   /** 칸이 좁으면 두 줄로 쓴다 */
   function two(s: string, x: number, y: number, f: number, c: string, w: number, h: number) { const [p, q] = s.split(' '), z = min(f, h * .42); if (!q || width(s, f) <= w * 1.25 || h < 26) { text(s, x, y, f, c, 'center', 0, w); return; } text(p, x, y - z * .5, z, c, 'center', 0, w); text(q, x, y + z * .52, z, c, 'center', 0, w); }
-  /** 가운데 칸: 무엇이 무엇을 이기는지 늘 보여 준다(예선). 준결승부터는 이 자리에 버튼이 둘 더 생긴다. 낮은 화면에서는 막을 때와 찰 때를 번갈아 보여 준다. 지금 맞는 줄은 예선에서만 빛난다 */
+  /** 가운데 칸: 무엇이 무엇을 이기는지 늘 보여 준다(1단계). 2단계부터는 이 자리에 버튼이 둘 더 생긴다. 낮은 화면에서는 막을 때와 찰 때를 번갈아 보여 준다. 지금 맞는 줄은 예선에서만 빛난다 */
   function panel(x: number, y: number, w: number, h: number) {
     if (h > w * 2.1) { y += (h - w * 2.1) / 2; h = w * 2.1; } const px = clamp(w * .095, 14, 24), head = px * 1.5, all: [Move, Move][] = [['body', 'guard'], ['head', 'high'], ['guard', 'head'], ['high', 'body']], short = h < 150, n = st === 0 ? need() : null, back = n && m.foe.act !== 'off' ? blocks(m.foe.act) : d.clock % 7 > 4.5, rows = short ? all.slice(back ? 2 : 0, back ? 4 : 2) : all, lh = min((h - head) / (short ? 2 : 4), 60), hot = tip && d.clock - tipAt < 1.6;
     text(hot ? tip : '상대가 하면 → 나는', x + w / 2, y + px * .65, px * .95, hot ? CORAL : INK, 'center', 0, w);

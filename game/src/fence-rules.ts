@@ -39,8 +39,8 @@ export const FENCE_STAGES: Stage[] = [
   { name: '1단계', badge: '브론즈', tell: .72, react: .42, open: 1.05, rate: 1, dodge: .5, parry: .3, counter: .5, feint: 0, pace: .52, zone: true },
   { name: '2단계', badge: '실버', tell: .62, react: .34, open: .95, rate: 1, dodge: .8, parry: .6, counter: .65, feint: .06, pace: .38, zone: true },
   { name: '3단계', badge: '골드', tell: .56, react: .28, open: .86, rate: 1.05, dodge: 1, parry: .85, counter: .78, feint: .15, pace: .32, zone: false },
-  { name: '4단계', badge: '다이아', tell: .53, react: .25, open: .8, rate: 1.1, dodge: 1.05, parry: .9, counter: .84, feint: .2, pace: .29, zone: false },
-  { name: '5단계', badge: '검의 왕', tell: .5, react: .22, open: .74, rate: 1.15, dodge: 1.1, parry: .95, counter: .9, feint: .25, pace: .26, zone: false }
+  { name: '4단계', badge: '다이아', tell: .545, react: .265, open: .84, rate: 1.05, dodge: 1, parry: .86, counter: .79, feint: .17, pace: .31, zone: false },
+  { name: '5단계', badge: '검의 왕', tell: .515, react: .24, open: .78, rate: 1.1, dodge: 1, parry: .92, counter: .85, feint: .2, pace: .29, zone: false }
 ];
 /* ----- NPC의 성격: 얼마나 자주 찌르나, 얼마나 잘 빠지나, 좋아하는 거리 ----- */
 export interface Rival { id: string; name: string; line: string; rate: number; dodge: number; far: number; look: Look }
