@@ -84,7 +84,7 @@ function newRace() {
 function play() {
   const s = sportOf(save.sport); if (!s.make) { newRace(); return; }
   mode = 'event'; solo = true; downs.clear(); music(false); nick.hidden = true; nick.blur(); parts = []; ui.big = ''; layout();
-  E = s.make(() => home.go('sports'), () => { unlock(save.sound); wipe = clock; play(); });
+  E = s.make(() => home.go(s.levels ? 'pick' : 'sports'), () => { unlock(save.sound); wipe = clock; play(); });
 }
 /* ----- 친구와 함께 달리기 ----- */
 /* 출발 신호를 받았다. 내 조에서 달리고, 구경하기로 했으면 1조를 본다 */
@@ -209,7 +209,7 @@ addEventListener('keydown', e => {
   wake(); if (e.key === 'Enter' && !e.repeat) enter(); else if (e.key === 'Escape' && mode !== 'title') { if (net.inside) back(home); else menu(); }
   if (mode === 'join') { digit(e.key, home); return; } if (mode === 'code') { classDigit(e.key, home); return; }
   const s = KEYS[e.code]; if (!s || e.repeat) return;
-  if (mode === 'title') dash(); else if (mode === 'pick') { const r = rec(save.sport); r.stage = clamp(r.stage + (s === 'L' ? -1 : 1), 0, 2); store(); sfx.tick(s === 'L'); }
+  if (mode === 'title') dash(); else if (mode === 'pick') { const r = rec(save.sport); r.stage = clamp(r.stage + (s === 'L' ? -1 : 1), 0, (sportOf(save.sport).levels?.length ?? 3) - 1); store(); sfx.tick(s === 'L'); }
   else if (mode === 'sports' && !net.inside) { save.sport = SPORTS[clamp(SPORTS.indexOf(sportOf(save.sport)) + (s === 'L' ? -1 : 1), 0, SPORTS.length - 1)].id; store(); sfx.tick(s === 'L'); }
 });
 // 달리는 동안에는 화면의 왼쪽 절반, 오른쪽 절반이 모두 버튼이다

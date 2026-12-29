@@ -30,6 +30,8 @@ export interface Sport {
   id: string; name: string; ask: string; colors: [string, string]; kit: Kit; pose: Pose;
   /** 예선, 준결승, 결승 카드에 설 상대 */
   rivals: Look[][];
+  /** 예선, 준결승, 결승 말고 다른 단계를 쓰는 종목. rivals와 개수가 같다 */
+  levels?: { name: string; word: string; line: string }[];
   /** 경기를 새로 만든다. 100m는 main.ts에 있어서 비워 둔다 */
   /** 종목 카드에서 동작의 진행. 비우면 달리기처럼 되풀이한다 */
   ph?: (clock: number) => number;
