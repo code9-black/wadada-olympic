@@ -116,7 +116,7 @@ export class Duel {
     const word = won ? klass.record(id, omokMark(st, id === 'fence' ? score[0] - score[1] : score[0])) : null; if (word) notes.unshift(word);
     if (!won) notes.push(tips[min(st, 2)]); R.recent = [...R.recent, score[0] - score[1]].slice(-5); const up = won && st < stages.length - 1 ? st + 1 : st;
     const rows = [{ name: this.me.name, look: this.me.look, me: true, score: score[0] + '점' }, { name: this.foe.name, look: this.foe.look, npc: true, score: score[1] + '점' }]; if (!won) rows.reverse();
-    this.res = { title: `${S.name} ${won ? '승리' : '도전'}! ${score[0]} 대 ${score[1]}`, notes, rows, place: won ? 1 : 2, next: up !== st ? stages[up].name + '로!' : '한 판 더!', age: 0, clock: 0, kit: this.kit }; R.stage = up; store(); this.resAt = this.clock; roar(.25);
+    this.res = { title: `${S.name} ${won ? '승리' : '도전'}! ${score[0]} 대 ${score[1]}`, notes, rows, place: won ? 1 : 2, back: '단계 고르기', next: up !== st ? stages[up].name + '로!' : '한 판 더!', age: 0, clock: 0, kit: this.kit }; R.stage = up; store(); this.resAt = this.clock; roar(.25);
   }
   /** 친구와 함께한 경기의 결과. 혼자 하기의 단계와 기록은 건드리지 않는다. won이 null이면 비김 */
   meet(party: Party, won: boolean | null, score: [number, number], why: string, npc: boolean) {

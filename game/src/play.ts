@@ -151,7 +151,7 @@ export function learned(name: string, wins: number, kit: Kit, age: number, clock
 
 /* ----- 시상식 ----- */
 export interface Row { name: string; look: Look; me?: boolean; npc?: boolean; score: string; out?: boolean }
-export interface Result { title: string; notes: string[]; rows: Row[]; place: number; next: string; age: number; clock: number; kit: Kit; /** 함께하기면 아래 버튼이 대기실과 방장의 다시 시작이 된다 */ party?: Party }
+export interface Result { title: string; notes: string[]; rows: Row[]; place: number; next: string; /** 왼쪽 버튼의 말. 없으면 종목 고르기 */ back?: string; age: number; clock: number; kit: Kit; /** 함께하기면 아래 버튼이 대기실과 방장의 다시 시작이 된다 */ party?: Party }
 export function podium(r: Result, leave: () => void, again: () => void) {
   const { W, H } = view, land = W > H, rows = r.rows.length, need = 26 + 34 + r.notes.length * 20 + 8 + rows * 27 + 10 + 56, cw = land ? Math.min(430, W * .52) : W - 28, ch = Math.min(need, H - 12), bx = land ? W - view.r - 14 - cw : 14, by0 = land ? (H - ch) / 2 : H - view.b - 14 - ch;
   const cx = land ? (W - cw - 14) / 2 : W / 2, base = land ? H * .93 : by0 - 20, u = land ? Math.min(cx * .5, H * .24) : Math.min(W * .2, base * .3), ph = calm ? 1 : r.clock * 5;
@@ -165,5 +165,5 @@ export function podium(r: Result, leave: () => void, again: () => void) {
   r.rows.forEach((o, i) => { if (o.me) box(x, y, w, lh, 10, '#ffe08a'); const m = y + lh / 2 + 1, f = Math.min(18, lh * .72); text(String(i + 1), x + 10, m, f, INK); text(o.name, x + 38, m, f, INK); if (o.npc) text('컴퓨터', x + 44 + width(o.name, f), m, 13, '#7d90b8'); text(o.score, x + w - 10, m, f, INK, 'right'); y += lh; });
   // 경기하던 손가락이 버튼을 잘못 누르지 않게 잠깐 잠근다
   const off = r.age < .8, by = by0 + 13 + h - 56, w1 = (w - 8) * .36; if (r.party) { const n = r.party.next; button('대기실', x, by, w1, 56, leave, { off, px: 18 }); button(n.label, x + w1 + 8, by, w - w1 - 8, 56, () => n.go?.(), { off: off || !n.go, fill: TRACK, col: '#fff', px: n.go ? 25 : 19, big: true }); return; }
-  button('종목 고르기', x, by, w1, 56, leave, { off, px: 18 }); button(r.next, x + w1 + 8, by, w - w1 - 8, 56, again, { off, fill: TRACK, col: '#fff', px: 25, big: true });
+  button(r.back ?? '종목 고르기', x, by, w1, 56, leave, { off, px: 18 }); button(r.next, x + w1 + 8, by, w - w1 - 8, 56, again, { off, fill: TRACK, col: '#fff', px: 25, big: true });
 }
