@@ -71,7 +71,7 @@ function field(ev: Event, leave: () => void, again: () => void, party?: Party): 
     if (n.what === 'charge') { sfx.bow(); buzz(15); steady = false; tell('꾹...', INK); roar(.1); }
     if (n.what === 'off') {
       offAt = clock; list.length = 0; const ok = n.green && !a.foul, snug = n.gap < (jump ? .6 : 6); if (jump) { sfx.push(ok); sfx.whoosh(.8); } else sfx.shoot(); buzz(40); shake = .12; freeze = calm ? 0 : ok ? .07 : .03; roar(.6); if (a.foul) return;
-      shout(ok ? snug ? jump ? '완벽한 도약!' : '완벽한 던지기!' : '좋은 높이!' : n.angle < a.best ? '조금 낮았어!' : '조금 높았어!', ok ? TRACK : DULL); if (ok) { sparks(X(a.from) + 10, gy - base * .6, 16, SUN, 1.3); sfx.cheer(0); } tell(jump ? '닿을 때 함께!' : '고르게 톡톡!', CORAL);
+      shout(ok ? snug ? jump ? '완벽한 도약!' : '완벽한 던지기!' : '좋은 높이!' : n.angle < a.best ? '조금 낮았어!' : '조금 높았어!', ok ? TRACK : DULL); if (ok) { sparks(X(a.from) + 10, gy - base * .6, 16, SUN, 1.3); sfx.cheer(0); } tell(jump ? '닿을 때 함께!' : '같은 박자로 톡톡!', CORAL);
       if (jump) for (let k = 0; k < 9; k++) drops.add({ x: X(a.from), y: gy, vx: -40 - Math.random() * 130, vy: -Math.random() * 90, life: .4, s: 7, c: 'rgba(255,255,255,.85)' });
     }
     if (n.what === 'feet' && n.q) { shout(n.q > .85 ? '쭉! 완벽한 착지!' : n.q > .55 ? '좋은 착지!' : '착지!', n.q > .55 ? TRACK : BLUE); sfx.ding(n.q > .85 ? 20 : 8); buzz(40); sparks(X(a.dist), gy - 10, n.q > .85 ? 18 : 7, SUN, 1.3); }
@@ -112,7 +112,7 @@ function field(ev: Event, leave: () => void, again: () => void, party?: Party): 
     big = m2(m) + 'm!'; bigAt = clock; const now = rank(), better = m > was; roar(better ? .9 : .4);
     if (better && now < old) { sfx.cheer(1); talk(now === 1 ? '1등으로 올라섰습니다!' : `${old}등에서 ${now}등으로!`); } else { sfx.cheer(0); talk(better ? '내 기록이 늘었습니다!' : was ? '아까보다는 짧았어요' : '좋은 도전이었습니다!'); } if (now === 1 && better) { sfx.cheer(2); drops.paper(SH, 40); }
     // 가장 많이 놓친 것 하나만 알려 준다
-    const p = a.power, full = reach(ev, p, a.best, a.best), loss: [number, string][] = [[full - a.base, a.angle < a.best ? '조금 더 오래 꾹!' : '조금 더 일찍 떼요'], [jump ? a.gap : max(0, a.gap - 3) * .7, jump ? '흰 판에 더 바짝 붙어요' : '빨간 칸 바로 앞에서!'], [(reach(ev, .95, a.best, a.best) - full) * .8, '더 고른 박자로 달려요'], [jump ? .4 * (1 - (a.feet ?? 0)) : full * .09 * (1 - a.push) * .7, jump ? '닿을 때 두 버튼 함께!' : '나는 동안 고르게 톡톡!']];
+    const p = a.power, full = reach(ev, p, a.best, a.best), loss: [number, string][] = [[full - a.base, a.angle < a.best ? '조금 더 오래 꾹!' : '조금 더 일찍 떼요'], [jump ? a.gap : max(0, a.gap - 3) * .7, jump ? '흰 판에 더 바짝 붙어요' : '빨간 칸 바로 앞에서!'], [(reach(ev, .95, a.best, a.best) - full) * .8, '똑같은 박자로 달려요'], [jump ? .4 * (1 - (a.feet ?? 0)) : full * .09 * (1 - a.push) * .7, jump ? '닿을 때 두 버튼 함께!' : '나는 동안 같은 박자로 톡톡!']];
     const worst = loss.sort((x, y) => y[0] - x[0])[0]; tip = worst[0] < (jump ? .22 : 2) ? '거의 완벽해요!' : worst[1]; tipC = worst[0] < (jump ? .22 : 2) ? GREEN : INK;
   }
   function over() { phase = 'end'; pt = 0; round = 3; const p = rank(), b = my(); big = b ? p + '등!' : '수고했어요!'; bigAt = clock; word = ''; claps(1); if (p === 1 && b && !party) { talk(W0.win); sfx.win(); drops.paper(SH); shake = .15; roar(.9); } else { talk(b ? '끝까지 멋진 도전이었습니다!' : '다음에는 꼭 성공!'); sfx.done(); } }
@@ -191,7 +191,7 @@ function field(ev: Event, leave: () => void, again: () => void, party?: Party): 
   }
   /** 꾹 누르기 시작할 자리 */
   function here() {
-    if (a.phase !== 'run' || a.charging || phase === 'show') return; const x = X(pin), y = Y(0), past = a.x > pin, u = calm ? 0 : abs(sin(clock * 5)) * 5, px = clamp(base * .42, 20, 30), w = width('꾹!', px) + px, ty = y - base * TALL * 1.42 - u; if (x > view.W + 60) return;
+    if (a.phase !== 'run' || a.charging || phase === 'show') return; const x = X(pin), y = Y(0), past = a.x > pin, u = calm ? 0 : abs(sin(clock * 5)) * 5, px = clamp(base * .42, 20, 30), w = width('꾹!', px) + px, roof = view.t + 8 + clamp(view.W * .026, 18, 28) + 18 + clamp(view.W * .022, 15, 22) + 12, ty = max(y - base * TALL * 1.42, roof + px * .7 + 12) - u; /* 위쪽 말풍선을 가리지 않는다 */ if (x > view.W + 60) return;
     slab(pin - .16, pin + .16, past ? CORAL : SUN); g.globalAlpha = .55; g.fillStyle = past ? CORAL : SUN; g.fillRect(x - 2.5, ty + px, 5, y - ty - px); g.globalAlpha = 1; box(x - w / 2, ty - px * .7, w, px * 1.6, px, past ? CORAL : SUN, 4); text('꾹!', x, ty + px * .13, px, past ? '#fff' : INK, 'center');
   }
   let trail: { x: number; y: number }[] = [];
@@ -215,7 +215,7 @@ function field(ev: Event, leave: () => void, again: () => void, party?: Party): 
     }
     if (a.phase === 'run' && a.charging) { const n = a.needle(), ok = a.isGreen(n); two(ok ? '지금 떼기!' : n < a.best ? '꾹...' : '너무 높아!', '바늘이 초록일 때 떼기', ok ? GREEN : INK); return; }
     if (a.phase === 'run' && a.inZone && a.x > a.mark - 1.2) { two('꾹 누르기!', '아무 버튼이나 하나', CORAL); return; }
-    if (a.phase === 'run' && a.v < .4) { two('번갈아 톡톡!', tip || '고르게 누르면 빨라져요', CORAL, tip ? INK : DULL); return; }
+    if (a.phase === 'run' && a.v < .4) { two('번갈아 톡톡!', tip || '똑같은 박자면 빨라져요', CORAL, tip ? INK : DULL); return; }
     if (H > 78) bars(list, a.beat.q, judge, jc, x, y, w, H); else { text(judge, cx, y + H * .3, px * 1.1, jc, 'center', 0, w); box(x, y + H * .62, w, 14, 7, '#fff'); box(x, y + H * .62, max(14, w * a.v / MAXV), 14, 7, TRACK); }
   }
   /** 도전 사이의 순위표 */

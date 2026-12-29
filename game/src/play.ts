@@ -100,7 +100,7 @@ export function pads(a: Area, p: Pads, middle: (x: number, y: number, w: number,
 export function bars(list: [number, Kind][], q: number, judge: string, col: string, x: number, y: number, w: number, h: number) {
   const jp = clamp(w * .13, 17, 34), by = y + jp + 8, foot = y + h - 40, bw = w / 12; text(judge, x + w / 2, y + jp / 2, jp, col, 'center', 0, w);
   for (let i = 0; i < 12; i++) { const b = list[i - 12 + list.length], bh = Math.max(6, (foot - by) * (b ? b[0] : .06)); box(x + i * bw + 1.5, foot - bh, bw - 3, bh, 4, b ? (b[1] === 'perfect' ? '#ff6f5c' : b[1] === 'good' ? SUN : '#a9bbdc') : '#c3def3'); }
-  box(x, foot + 8, w, 11, 6, '#fff'); if (q > .04) box(x, foot + 8, w * q, 11, 6, TRACK); text('막대 키가 똑같으면 고른 박자', x + w / 2, y + h - 9, 14, INK, 'center', 0, w);
+  box(x, foot + 8, w, 11, 6, '#fff'); if (q > .04) box(x, foot + 8, w * q, 11, 6, TRACK); text('막대 키를 똑같이 맞춰요!', x + w / 2, y + h - 9, 14, INK, 'center', 0, w);
 }
 
 /* ----- 시상식 ----- */
@@ -116,7 +116,7 @@ export function podium(r: Result, leave: () => void, again: () => void) {
   if (r.place > 3) athlete(myLook(), Math.max(u * .32, cx - u * 1.85), base + u * .06, u, 'cheer', ph * .8, 'joy', false, r.kit);
   box(bx, by0, cw, ch, 28, PAPER, 6); const x = bx + 15, w = cw - 30, h = ch - 26, lh = Math.min(27, (h - 34 - r.notes.length * 20 - 74) / rows); let y = by0 + 13;
   text(r.title, x, y + 15, 28, '#ff5a4c', 'left', 0, w); y += 34; for (const n of r.notes) { text(n, x, y + 9, 16, INK, 'left', 0, w); y += 20; } y += 8;
-  r.rows.forEach((o, i) => { if (o.me) box(x, y, w, lh, 10, '#ffe08a'); const m = y + lh / 2 + 1, f = Math.min(18, lh * .72); text(String(i + 1), x + 10, m, f, INK); text(o.name, x + 38, m, f, INK); if (o.npc) text('NPC', x + 44 + width(o.name, f), m, 13, '#7d90b8'); text(o.score, x + w - 10, m, f, INK, 'right'); y += lh; });
+  r.rows.forEach((o, i) => { if (o.me) box(x, y, w, lh, 10, '#ffe08a'); const m = y + lh / 2 + 1, f = Math.min(18, lh * .72); text(String(i + 1), x + 10, m, f, INK); text(o.name, x + 38, m, f, INK); if (o.npc) text('컴퓨터', x + 44 + width(o.name, f), m, 13, '#7d90b8'); text(o.score, x + w - 10, m, f, INK, 'right'); y += lh; });
   // 경기하던 손가락이 버튼을 잘못 누르지 않게 잠깐 잠근다
   const off = r.age < .8, by = by0 + 13 + h - 56, w1 = (w - 8) * .36; if (r.party) { const n = r.party.next; button('대기실', x, by, w1, 56, leave, { off, px: 18 }); button(n.label, x + w1 + 8, by, w - w1 - 8, 56, () => n.go?.(), { off: off || !n.go, fill: TRACK, col: '#fff', px: n.go ? 25 : 19, big: true }); return; }
   button('종목 고르기', x, by, w1, 56, leave, { off, px: 18 }); button(r.next, x + w1 + 8, by, w - w1 - 8, 56, again, { off, fill: TRACK, col: '#fff', px: 25, big: true });

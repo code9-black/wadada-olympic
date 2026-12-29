@@ -105,9 +105,10 @@ function tkd(leave: () => void, again: () => void, party?: Party): Game {
   }
   /** 가운데 칸: 무엇이 무엇을 이기는지 늘 보여 준다. 지금 맞는 줄은 예선에서만 빛난다 */
   function panel(x: number, y: number, w: number, h: number) {
-    if (h > w * 1.5) { y += (h - w * 1.5) / 2; h = w * 1.5; } const px = clamp(w * .095, 14, 24), head = px * 1.5, rows: [Move, Move, string][] = [['body', 'guard', '막기'], ['guard', 'head', '함께 차기'], ['head', 'body', '몸통차기']], lh = (h - head) / 3, n = st === 0 ? need() : null, hot = tip && d.clock - tipAt < 1.6;
-    text(hot ? tip : '상대가 하면 → 나는', x + w / 2, y + px * .65, px * .95, hot ? CORAL : INK, 'center', 0, w);
+    if (h > w * 1.5) { y += (h - w * 1.5) / 2; h = w * 1.5; } const px = clamp(w * .095, 14, 24), head = px * 1.5, rows: [Move, Move, string][] = [['body', 'guard', '막기'], ['guard', 'head', '머리차기'], ['head', 'body', '몸통차기']], short = h < 130, lh = (h - head) / (short ? 3 : 4), n = st === 0 ? need() : null, hot = tip && d.clock - tipAt < 1.6;
+    text(hot ? tip : short && d.clock % 5 > 2.5 ? '두 버튼 함께 = 머리차기' : '상대가 하면 → 나는', x + w / 2, y + px * .65, px * .95, hot ? CORAL : INK, 'center', 0, w);
     rows.forEach(([a, b, s], i) => { const yy = y + head + i * lh, on = n === b && m.foe.act === a, bh = lh - 3, f = min(px * .95, bh * .7), cw = w * .46; box(x, yy, w, bh, 12, on ? SUN : '#fff'); box(x + 2, yy + 2, cw, bh - 4, 10, COL[a]); text(NAME[a], x + 3 + cw / 2, yy + bh / 2 + 1, f, '#fff', 'center', 0, cw - 8); text(s, x + cw + 3 + (w - cw - 3) / 2, yy + bh / 2 + 1, f, INK, 'center', 0, w - cw - 14); });
+    if (!short) text('두 버튼 함께 = 머리차기', x + w / 2, y + head + lh * 3.5, min(px, lh * .8), COL.head, 'center', 0, w);
   }
   function draw(a: Area) {
     if (phase === 'result') { d.drawResult(a, ['#38c6cf', '#e8fff4'], ['#4a86ff', '#3a6de0'], leave, again); return; } d.place(a, paint); const { W } = view, k = guide();

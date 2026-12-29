@@ -116,7 +116,7 @@ export function drawLobby(h: Home) {
   else if (host && !on) pill(runners ? '시작!' : '할 친구가 없어요', x3 + 4, y3, w3 - 8, h3, () => { if (runners) start(); }, { main: runners > 0, t: ck, px: runners ? undefined : 20, ...(runners ? CORAL : { fill: '#a9b8d4', edge: '#8fa0c2' }) });
   else { box(x3, y3 + 6, w3, h3 - 10, 24, '#fff', 3); text(on ? '친구들이 아직 경기 중!' : '방장이 곧 시작해요!', x3 + w3 / 2, y3 + 1 + h3 / 2, 21, INK, 'center', 0, w3 - 20); }
   // NPC 실력은 방장이 고른다. 레인이 꽉 차면 NPC가 없다
-  const lw = 140, lx = W - r - 12 - lw, ly = t + 12, label = 'NPC ' + LEVEL[net.npc];
+  const lw = 140, lx = W - r - 12 - lw, ly = t + 12, label = '컴퓨터 ' + LEVEL[net.npc];
   if (host) button(label, lx, ly, lw, 40, () => { sfx.tick(false); net.setNpc((net.npc + 1) % 3); }, { px: 17, fill: '#fff' }); else text(label, W - r - 20, ly + 20, 17, INK, 'right');
   if (!net.online) { box(W / 2 - 130, H / 2 - 26, 260, 52, 26, '#fff', 5); text('다시 잇는 중이에요…', W / 2, H / 2, 21, '#ff5a4c', 'center'); }
   if (list.length >= MOST) text('방이 꽉 찼어요', land ? gx + gw / 2 : W / 2, gy + 4, 16, '#fff', 'center', 5);

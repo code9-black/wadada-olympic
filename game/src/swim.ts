@@ -148,7 +148,7 @@ function swim(leave: () => void, again: () => void, party?: Party): Game {
     }
     if (party) { if (place > 1) notes.push(mine.missed ? '물방울이 뜨면 두 버튼을 함께 눌러요.' : '똑같은 박자로 저으면 더 빨라요.'); }
     else if (place === 1 && !R.badges.includes(st)) { R.badges.push(st); notes.unshift(S.badge + ' 뱃지를 땄어요!'); }
-    else if (place > 1) notes.push(mine.missed ? '물방울이 뜨면 두 버튼을 함께 눌러요.' : ready === 'late' ? '벽에 닿기 전에 두 버튼을 함께 눌러요.' : ready === 'early' ? '벽에 조금 더 가까이 가서 턴해 보세요.' : mine.beat.q < .6 ? '빨리보다 똑같은 박자로 저어 보세요.' : '젓는 박자가 고르게 이어졌어요.');
+    else if (place > 1) notes.push(mine.missed ? '물방울이 뜨면 두 버튼을 함께 눌러요.' : ready === 'late' ? '벽에 닿기 전에 두 버튼을 함께 눌러요.' : ready === 'early' ? '벽에 조금 더 가까이 가서 턴해 보세요.' : mine.beat.q < .6 ? '빨리보다 똑같은 박자로 저어 보세요.' : '똑같은 박자로 잘 저었어요.');
     const up = !party && place <= 3 && my !== null && st < 2 ? st + 1 : st; resAt = clock; phase = 'result'; big = ''; roar(.25);
     res = { title: `${S.name} ${place}등, ${my === null ? '기록 없음' : my.toFixed(2) + '초'}`, notes, place, next: up !== st ? SWIM_STAGES[up].name + '으로!' : '한 판 더!', age: 0, clock: 0, kit: 'swim', party, rows: rows() };
     if (!party) R.stage = up; store(); party?.done();
@@ -251,7 +251,7 @@ function swim(leave: () => void, again: () => void, party?: Party): Game {
     pool(a); lanes.forEach(swimmer); drops.draw(false);
     if (snap) { snap = false; const c = document.createElement('canvas'); c.width = 840; c.height = 420; const sw = min(W, laneH * 14), sh = min(SH, sw / 2); c.getContext('2d')!.drawImage(cv, clamp(lx(0, ME) - sw * .3, 0, W - sw) * D, clamp(ly(ME) - sh * .55, 0, SH - sh) * D, sw * D, sh * D, 0, 0, 840, 420); shot = c; }
     g.restore();
-    const land = W > H, fs = clamp(laneH * .56, 11, land ? 22 : 14), right = dir < 0; lanes.forEach((l, i) => { const y = top0 + (i + .5) * laneH, w = fs * (land ? 5.4 : 4.4), x = right ? W - view.r - w : view.l; box(right ? x : -12, y - laneH * .4, w + 12 + (right ? 0 : view.l), laneH * .8, 9, i === ME ? SUN : 'rgba(255,255,255,.88)'); text(i + 1 + ' ' + l.name, x + 7, y, fs, INK, 'left', 0, fs * (i === ME ? 4.8 : 3.6)); if (isNpc(l) && land) text('NPC', x + w - 6, y, fs * .55, '#7d90b8', 'right'); });
+    const land = W > H, fs = clamp(laneH * .56, 11, land ? 22 : 14), right = dir < 0; lanes.forEach((l, i) => { const y = top0 + (i + .5) * laneH, w = fs * (land ? 5.4 : 4.4), x = right ? W - view.r - w : view.l; box(right ? x : -12, y - laneH * .4, w + 12 + (right ? 0 : view.l), laneH * .8, 9, i === ME ? SUN : 'rgba(255,255,255,.88)'); text(i + 1 + ' ' + l.name, x + 7, y, fs, INK, 'left', 0, fs * (i === ME ? 4.8 : 3.6)); if (isNpc(l) && land) text('컴퓨터', x + w - 6, y, fs * .5, '#7d90b8', 'right'); });
     topBar(t.toFixed(2), phase === 'swim' ? rank() + '등' : phase === 'end' && (!party || settled) ? place + '등' : party?.group || '50m', lanes.map((l, i) => ({ p: posOf(l) / DIST, c: l.look.shirt, me: i === ME })), [.5, 1], say);
     const z = clock - wordAt; if (z < 1 && phase !== 'end') { const k = z < .18 && !calm ? .5 + z / .18 * .65 : 1 + max(0, .15 - (z - .18)), px = clamp(W * .055, 28, 64) * k, x = W * (W > H ? (dir > 0 ? .74 : .28) : .5), y = SH * (W > H ? .42 : .29) - z * 10, w = width(word, px) + px, bad = word === '쿵!' || word === '부정 출발!'; g.globalAlpha = clamp((1 - z) * 4, 0, 1); box(x - w / 2, y - px * .8, w, px * 1.6, px, bad ? '#7d90b8' : TRACK, 5); text(word, x, y + 1, px, '#fff', 'center'); g.globalAlpha = 1; }
     if (big) text(big, W * (W > H ? .68 : .5), SH * (W > H ? .44 : .24), clamp(W * .11, 50, 120), '#fff', 'center', 14);

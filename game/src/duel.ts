@@ -87,7 +87,7 @@ export class Duel {
   /** 친구와 함께한 경기의 결과. 혼자 하기의 단계와 기록은 건드리지 않는다. won이 null이면 비김 */
   meet(party: Party, won: boolean | null, score: [number, number], why: string, npc: boolean) {
     const rows = [{ name: this.me.name, look: this.me.look, me: true, score: score[0] + '점' }, { name: this.foe.name, look: this.foe.look, npc, score: score[1] + '점' }]; if (won === false) rows.reverse();
-    this.res = { title: `${won === null ? '비겼어요' : won ? '이겼어요' : '아깝게 졌어요'}! ${score[0]} 대 ${score[1]}`, notes: [why || (npc ? '짝이 없어서 NPC와 겨뤘어요.' : won === null ? '둘 다 정말 잘했어요!' : won ? '멋진 승부였어요!' : '한 판 더 하면 이길 수 있어요!'), '짝은 판마다 새로 정해져요.'], rows, place: won === false ? 2 : 1, next: '', age: 0, clock: 0, kit: this.kit, party }; this.resAt = this.clock; roar(.25); party.done();
+    this.res = { title: `${won === null ? '비겼어요' : won ? '이겼어요' : '아깝게 졌어요'}! ${score[0]} 대 ${score[1]}`, notes: [why || (npc ? '짝이 없어서 컴퓨터와 겨뤘어요.' : won === null ? '둘 다 정말 잘했어요!' : won ? '멋진 승부였어요!' : '한 판 더 하면 이길 수 있어요!'), '짝은 판마다 새로 정해져요.'], rows, place: won === false ? 2 : 1, next: '', age: 0, clock: 0, kit: this.kit, party }; this.resAt = this.clock; roar(.25); party.done();
   }
   rest() { if (this.clock - this.resAt > 4) { claps(0); roar(.1); } }
   drawResult(a: Area, sky: [string, string], floorC: [string, string], leave: () => void, again: () => void) {

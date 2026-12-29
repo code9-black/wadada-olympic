@@ -87,7 +87,7 @@ function omok(leave: () => void, again: () => void, party?: Party): Game {
     if (!party) {
       if (won) { const v = max(1, 100 - n), old = R.best.touch; if (!R.badges.includes(st)) { R.badges.push(st); notes.push(LEVELS[st].badge + ' 뱃지를 땄어요!'); } if (old !== null && v > old) notes.push('내 기록보다 빨리 이겼어요!'); if (old === null || v > old) R.best.touch = R.best.key = v; const word = klass.record('omok', duelMark(st, v)); if (word) notes.push(word); if (st < 2) R.stage = st + 1; store(); }
       else notes.push(['상대가 셋을 이으면 얼른 막아요.', '셋을 두 군데에서 함께 만들어 봐요.', '넷을 만들면 상대는 꼭 막아야 해요.'][st]);
-    } else { notes.push(pal ? won === false ? '한 판 더 하면 이길 수 있어요!' : '짝은 판마다 새로 정해져요.' : '짝이 없어서 NPC와 뒀어요.'); party.done(); }
+    } else { notes.push(pal ? won === false ? '한 판 더 하면 이길 수 있어요!' : '짝은 판마다 새로 정해져요.' : '짝이 없어서 컴퓨터와 뒀어요.'); party.done(); }
     res = { title: won === null ? '비겼다!' : won ? '이겼다!' : '아깝다!', notes };
   }
   function bye() { if (link) link.quit(); leave(); }
@@ -154,7 +154,7 @@ export function omokWatch(p: Party, leave: () => void): Game {
   const games = p.race.tracks.map(two => ({ two: two.map(id => id ? p.seat(id) : null), t: new Table(), piles: [new Pile(), new Pile()], fresh: -1, at: -9, n: 0 })); let clock = 0, big = games.length === 1 ? 0 : -1;
   const hear = (key: string, body: string[]) => { if (body.length !== 2) return; for (const k of games) k.two.forEach((s, i) => { if (!s || !key.startsWith(s.id.slice(0, 6))) return; const n = partOf(key), npc = n >= NPC_PART, j = npc ? 1 - i : i; k.piles[j].put(npc ? n - NPC_PART : n, body[1]); k.piles[j].pour(k.t.logs[j]); k.t.run(); }); }; p.onRaw = hear; p.raws.forEach((b, k) => hear(k, b)); sfx.ready();
   function one(k: typeof games[0], x: number, y: number, w: number, h: number) { // 판 하나와 그 위의 두 이름
-    const f = clamp(h * .075, 13, 30), nh = f * 1.7, S = min(w, h - nh - 10), bx = x + (w - S) / 2, y0 = y + (h - S - nh - 8) / 2, by = y0 + nh + 4; [0, 1].forEach(i => { const s = k.two[i], bw = S / 2 - 4, nx = bx + i * (S / 2 + 4), turn = p.t >= 0 && !k.t.over && k.t.turn === i, won = k.t.over && k.t.won === i; box(nx, y0, bw, nh, nh, won ? SUN : turn ? '#ffd9d3' : '#fff', 3); stone(i === 1, nx + nh * .5, y0 + nh / 2, nh * .3); text((s?.name ?? 'NPC') + (won ? ' 승리!' : ''), nx + nh * .95, y0 + nh / 2 + 1, f, INK, 'left', 0, bw - nh * 1.2); });
+    const f = clamp(h * .075, 13, 30), nh = f * 1.7, S = min(w, h - nh - 10), bx = x + (w - S) / 2, y0 = y + (h - S - nh - 8) / 2, by = y0 + nh + 4; [0, 1].forEach(i => { const s = k.two[i], bw = S / 2 - 4, nx = bx + i * (S / 2 + 4), turn = p.t >= 0 && !k.t.over && k.t.turn === i, won = k.t.over && k.t.won === i; box(nx, y0, bw, nh, nh, won ? SUN : turn ? '#ffd9d3' : '#fff', 3); stone(i === 1, nx + nh * .5, y0 + nh / 2, nh * .3); text((s?.name ?? '컴퓨터') + (won ? ' 승리!' : ''), nx + nh * .95, y0 + nh / 2 + 1, f, INK, 'left', 0, bw - nh * 1.2); });
     board(bx, by, S); const d = clamp((clock - k.at) / .15, 0, 1); stones(k.t, bx, by, S, { fresh: d < 1 ? k.fresh : -1, drop: d * d, clock, ...(k.t.line.length && { glow: 9 }) });
   }
   function draw() {
