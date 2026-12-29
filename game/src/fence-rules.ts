@@ -36,9 +36,11 @@ export class Fencer {
 
 export interface Stage { name: string; badge: string; /** 찌르기 전에 팔을 당기는 시간 */ tell: number; /** 내 움직임을 알아채는 데 걸리는 시간 */ react: number; open: number; /** 닿는 거리에서 초당 찌르는 정도 */ rate: number; dodge: number; /** 물러설 곳이 없을 때 칼을 세워 막는 정도 */ parry: number; counter: number; feint: number; /** 걸음 사이의 쉼 */ pace: number; /** 닿는 거리를 바닥에 보여 준다 */ zone: boolean }
 export const FENCE_STAGES: Stage[] = [
-  { name: '예선', badge: '브론즈', tell: .72, react: .42, open: 1.05, rate: 1, dodge: .5, parry: .3, counter: .5, feint: 0, pace: .52, zone: true },
-  { name: '준결승', badge: '실버', tell: .62, react: .34, open: .95, rate: 1, dodge: .8, parry: .6, counter: .65, feint: .06, pace: .38, zone: true },
-  { name: '결승', badge: '골드', tell: .56, react: .28, open: .86, rate: 1.05, dodge: 1, parry: .85, counter: .78, feint: .15, pace: .32, zone: false }
+  { name: '1단계', badge: '브론즈', tell: .72, react: .42, open: 1.05, rate: 1, dodge: .5, parry: .3, counter: .5, feint: 0, pace: .52, zone: true },
+  { name: '2단계', badge: '실버', tell: .62, react: .34, open: .95, rate: 1, dodge: .8, parry: .6, counter: .65, feint: .06, pace: .38, zone: true },
+  { name: '3단계', badge: '골드', tell: .56, react: .28, open: .86, rate: 1.05, dodge: 1, parry: .85, counter: .78, feint: .15, pace: .32, zone: false },
+  { name: '4단계', badge: '다이아', tell: .53, react: .25, open: .8, rate: 1.1, dodge: 1.05, parry: .9, counter: .84, feint: .2, pace: .29, zone: false },
+  { name: '5단계', badge: '검의 왕', tell: .5, react: .22, open: .74, rate: 1.15, dodge: 1.1, parry: .95, counter: .9, feint: .25, pace: .26, zone: false }
 ];
 /* ----- NPC의 성격: 얼마나 자주 찌르나, 얼마나 잘 빠지나, 좋아하는 거리 ----- */
 export interface Rival { id: string; name: string; line: string; rate: number; dodge: number; far: number; look: Look }
@@ -47,9 +49,11 @@ export const FENCERS: Rival[] = [
   { id: 'shrimp', name: '새우', line: '뒤로 폴짝! 잘 물러나.', rate: .8, dodge: 1.4, far: .06, look: { hair: 5, hairC: '#b4532a', shirt: '#ff8fb3', skin: '#f7cfa5', acc: 1 } },
   { id: 'swallow', name: '제비', line: '휙 들어와서 휙 빠져!', rate: 1.2, dodge: 1, far: -.03, look: { hair: 2, hairC: '#26365f', shirt: '#4fd0d8', skin: '#e9b98a', acc: 0 } },
   { id: 'crane', name: '두루미', line: '기다렸다가 빈틈을 노려.', rate: .8, dodge: 1.15, far: .05, look: { hair: 4, hairC: '#5a3a86', shirt: '#b48cf2', skin: '#f7cfa5', acc: 2 } },
+  { id: 'hawk', name: '매', line: '한순간의 빈틈도 놓치지 않아!', rate: 1.05, dodge: 1, far: .02, look: { hair: 3, hairC: '#6a4a2c', shirt: '#ff9a3d', skin: '#e9b98a', acc: 1 } },
+  { id: 'legend', name: '전설의 검객', line: '전설이야. 파라드 없이는 못 이겨!', rate: 1, dodge: 1, far: 0, look: { hair: 4, hairC: '#5b5f73', shirt: '#8f6bff', skin: '#f3c092', acc: 2 } },
   { id: 'champ', name: '챔피언', line: '속임 동작까지! 이길 수 있어?', rate: 1, dodge: 1, far: 0, look: { hair: 0, hairC: '#22203a', shirt: '#26365f', skin: '#c98d5c', acc: 6 } }
 ];
-export const FENCE_RIVALS = [['hedgehog', 'shrimp'], ['swallow', 'crane'], ['champ']];
+export const FENCE_RIVALS = [['hedgehog', 'shrimp'], ['swallow', 'crane'], ['champ'], ['hawk'], ['legend']];
 
 export type Event = 'step' | 'edge' | 'lunge' | 'foeTell' | 'miss' | 'foeMiss' | 'hit' | 'foeHit' | 'clash' | 'parry' | 'guard' | 'parade' | 'riposte';
 interface Seen { x: number; act: Act; t: number }
@@ -63,6 +67,8 @@ export class Bout {
   }
   get gap() { return this.foe.x - this.me.x; }
   get stage() { return this.S; }
+  /** 연습: thrust면 다가와 찌르기만 하고, 아니면 가만히 서 있는다. rate가 작을수록 느리다 */
+  drill: { thrust: boolean; rate: number } | null = null;
   reset() { this.me.x = -GAP / 2; this.foe.x = GAP / 2; this.me.set('free'); this.foe.set('free'); this.me.rip = this.me.idle = 0; this.seen = []; this.wait = .35 + this.rnd() * .5; this.goalT = 0; this.held = { L: false, R: false }; this.judged = ''; }
 
   /* ----- 두 버튼 ----- */
@@ -114,6 +120,7 @@ export class Bout {
   /* ----- NPC: 조금 전의 내 모습(react초 전)만 보고 정한다. 그래서 사람보다 빨리 알아챌 수 없다 ----- */
   private think(h: number) {
     const { S, R, foe, rnd } = this, back = Math.round(S.react * this.soft / h), see = this.seen[Math.max(0, this.seen.length - 1 - back)]; this.wait -= h; this.goalT -= h; this.bored += h; if (foe.act !== 'free') return;
+    if (this.drill) { const D = this.drill, q = this.gap; if (!D.thrust || this.wait > 0) return; if (q > 1.5) { foe.walk(1); this.wait = .22; } else if (q < 1.05 && HALF - foe.x > .3) { foe.walk(-1); this.wait = .22; } else { this.thrust(S.tell / D.rate); this.wait = .9; } return; }
     const d = foe.x - see.x, room = HALF - foe.x, id = see.act + (this.now - back * h - see.t).toFixed(1), fresh = id !== this.judged, tell = S.tell * this.soft * (.92 + rnd() * .3);
     const far = REACH + LEAP; // 뛰어들면 닿는 거리
     if (see.act === 'open' && fresh) { this.judged = id; if (d - STRETCH <= far && rnd() < S.counter) { this.thrust(Math.min(.32, tell * .62)); return; } }

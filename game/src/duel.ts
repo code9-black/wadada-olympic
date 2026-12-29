@@ -4,10 +4,10 @@ import { INK, type Face, type Look, type Pose, type Sport as Kit } from './athle
 import { rec, save, store, myLook } from './save.ts';
 import { sfx, roar, claps } from './sound.ts';
 import { klass } from './class.ts';
-import { duelMark } from './class-rules.ts';
+import { omokMark } from './class-rules.ts';
 import { prepareList, prepareSome, stamp } from './sprite.ts';
 import { g, view, text, width, box, path, SUN, PAPER, TRACK } from './screen.ts';
-import { Drops, buzz, calm, podium, type Area, type Result } from './play.ts';
+import { Coach, Drops, buzz, calm, learned, podium, topBar, type Area, type Result } from './play.ts';
 import type { Party } from './party.ts';
 
 const { sin, cos, PI, max, min, floor } = Math;
@@ -113,10 +113,10 @@ export class Duel {
     const R = rec(id), st = R.stage, by = this.taps.touch >= this.taps.key ? 'touch' : 'key', old = R.best[by], notes: string[] = [], S = stages[st];
     if (won && !R.badges.includes(st)) { R.badges.push(st); notes.push(S.badge + ' 뱃지를 땄어요!'); }
     if (value <= 0) { /* 이긴 적이 없으면 남길 기록이 없다 */ } else if (old === null) { notes.push('첫 기록이 생겼어요!'); R.best[by] = value; } else if (value > old) { notes.push(`내 기록 깨기 메달! ${unit} ${value}점.`); R.best[by] = value; } else notes.push(`내 최고 기록은 ${unit} ${old}점.`);
-    const word = won ? klass.record(id, duelMark(st, id === 'fence' ? score[0] - score[1] : score[0])) : null; if (word) notes.unshift(word);
-    if (!won) notes.push(tips[st]); R.recent = [...R.recent, score[0] - score[1]].slice(-5); const up = won && st < 2 ? st + 1 : st;
+    const word = won ? klass.record(id, omokMark(st, id === 'fence' ? score[0] - score[1] : score[0])) : null; if (word) notes.unshift(word);
+    if (!won) notes.push(tips[min(st, 2)]); R.recent = [...R.recent, score[0] - score[1]].slice(-5); const up = won && st < stages.length - 1 ? st + 1 : st;
     const rows = [{ name: this.me.name, look: this.me.look, me: true, score: score[0] + '점' }, { name: this.foe.name, look: this.foe.look, npc: true, score: score[1] + '점' }]; if (!won) rows.reverse();
-    this.res = { title: `${S.name} ${won ? '승리' : '도전'}! ${score[0]} 대 ${score[1]}`, notes, rows, place: won ? 1 : 2, next: up !== st ? stages[up].name + '으로!' : '한 판 더!', age: 0, clock: 0, kit: this.kit }; R.stage = up; store(); this.resAt = this.clock; roar(.25);
+    this.res = { title: `${S.name} ${won ? '승리' : '도전'}! ${score[0]} 대 ${score[1]}`, notes, rows, place: won ? 1 : 2, next: up !== st ? stages[up].name + '로!' : '한 판 더!', age: 0, clock: 0, kit: this.kit }; R.stage = up; store(); this.resAt = this.clock; roar(.25);
   }
   /** 친구와 함께한 경기의 결과. 혼자 하기의 단계와 기록은 건드리지 않는다. won이 null이면 비김 */
   meet(party: Party, won: boolean | null, score: [number, number], why: string, npc: boolean) {
@@ -128,6 +128,24 @@ export class Duel {
     const { W } = view, SH = a.SH + a.PAD, q = g.createLinearGradient(0, 0, 0, SH); q.addColorStop(0, sky[0]); q.addColorStop(.62, sky[1]); q.addColorStop(.62, floorC[0]); q.addColorStop(1, floorC[1]); g.fillStyle = q; g.fillRect(0, 0, W, SH); const f = a.crowd[floor(this.clock * 2) % 2], h = SH * .2, w = f.width / f.height * h; for (let x = 0; x < W; x += w) g.drawImage(f, x, SH * .625 - h, w + 1, h);
     const r = this.res!; r.age = this.clock - this.resAt; r.clock = this.clock; podium(r, leave, again); this.drops.draw(true);
   }
+}
+/** 기술 하나를 되풀이해서 익히는 연습. 상대가 한 번 움직일 때마다 한 번 판정한다 */
+export class Drill {
+  readonly coach = new Coach(); say = ''; at = 0; over = -1; private open = false;
+  readonly k: number; readonly name: string; readonly what: string; readonly play: () => void; private kit: Kit;
+  constructor(kit: Kit, k: number, name: string, what: string, play: () => void) { this.kit = kit; this.k = k; this.name = name; this.what = what; this.play = play; }
+  /** 상대가 새로 움직이기 시작했다 */
+  turn() { this.open = true; }
+  get live() { return this.open; }
+  /** 이번 판정. hint는 못 했을 때의 도움말 */
+  tell(d: Duel, ok: boolean, hint = '') {
+    if (!this.open || this.over >= 0) return; this.open = false; const was = this.coach.tell(ok), good = '#1fa596'; if (ok) { sfx.ding(this.coach.wins * 2 % 24); claps(.4); d.burst(view.W / 2, d.base - d.h * .6, 14, [SUN, '#fff', good]); }
+    d.shout(was === 'done' ? '익혔어요!' : was === 'up' ? '성공! 이제 ' + this.coach.word : was === 'down' ? '조금 천천히 해 봐요' : ok ? '성공!' : '다시 해 봐요!', ok ? good : SOFT, 1, -1); this.say = ok ? '' : hint; this.at = d.clock;
+    if (was === 'done') { const L = save.learned[this.kit] ??= []; if (!L.includes(this.k)) L.push(this.k); store(); this.over = d.clock; sfx.win(); d.drops.paper(d.SH); }
+  }
+  bar() { const c = this.coach; topBar('연습', '성공 ' + c.wins, [{ p: c.far, c: '#4a86ff', me: true }], [2 / 7, 4 / 7], c.word); }
+  /** 다 익힌 뒤의 화면 */
+  end(d: Duel, a: Area, sky: [string, string], floorC: [string, string], leave: () => void, again: () => void) { const { W } = view, SH = a.SH + a.PAD; g.fillStyle = lin(g, 0, SH * .62, ...sky); g.fillRect(0, 0, W, SH * .62 + 1); g.fillStyle = lin(g, SH * .62, SH, ...floorC); g.fillRect(0, SH * .62, W, SH * .38 + 1); learned(this.name, this.coach.wins, this.kit, d.clock - this.over - 1.8, d.clock, leave, again, this.play); d.drops.draw(true); }
 }
 /** 세로 그러데이션 */
 export const lin = (c: CanvasRenderingContext2D, y0: number, y1: number, ...s: string[]) => { const q = c.createLinearGradient(0, y0, 0, y1); s.forEach((v, i) => q.addColorStop(i / (s.length - 1), v)); return q; };
