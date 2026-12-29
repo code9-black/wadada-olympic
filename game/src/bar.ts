@@ -186,7 +186,11 @@ function bar(leave: () => void, again: () => void, party?: Party, drill?: { k: n
     }
     for (const h of hits) { const k = (clock - h.at) / .4; if (k > 1) continue; const x = X(h.x), y = Y(h.y); g.globalAlpha = 1 - k; if (h.good) { g.strokeStyle = h.c; g.lineWidth = 10 * (1 - k) + 1; g.beginPath(); g.arc(x, y, s * (.15 + k * .28), 0, 7); g.stroke(); g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, s * .15 * (1 - k), 0, 7); g.fill(); } else { g.fillStyle = '#a9b4d6'; g.beginPath(); g.arc(x, y + k * s * .2, s * .13 * (1 - k * .6), 0, 7); g.fill(); } g.globalAlpha = 1; }
   }
-  function arrow(x: number, y: number, z: number, s: Side, high = false) { if (high) { g.save(); g.translate(x, y); g.rotate(s === 'L' ? PI / 4 : -PI / 4); g.translate(-x, -y); } const d = s === 'L' ? -1 : 1; g.fillStyle = s === 'L' || high ? '#fff' : INK; g.strokeStyle = g.fillStyle; g.lineWidth = z * .25; g.lineJoin = 'round'; g.beginPath(); g.moveTo(x + d * z * .85, y); g.lineTo(x - d * z * .55, y - z * .8); g.lineTo(x - d * z * .55, y + z * .8); g.closePath(); g.fill(); g.stroke(); if (high) g.restore(); }
+  function arrow(x: number, y: number, z: number, s: Side, high = false) {
+    const d = s === 'L' ? -1 : 1; g.fillStyle = s === 'L' || high ? '#fff' : INK; g.strokeStyle = g.fillStyle; g.lineJoin = g.lineCap = 'round'; g.beginPath();
+    if (high) { const q = z * .72; g.lineWidth = z * .42; g.moveTo(x - d * q, y + q); g.lineTo(x + d * q, y - q); g.moveTo(x - d * q * .35, y - q); g.lineTo(x + d * q, y - q); g.lineTo(x + d * q, y + q * .35); g.stroke(); return; } // 비스듬히 위로
+    g.lineWidth = z * .25; g.moveTo(x + d * z * .85, y); g.lineTo(x - d * z * .55, y - z * .8); g.lineTo(x - d * z * .55, y + z * .8); g.closePath(); g.fill(); g.stroke();
+  }
 
   /** 조작판 가운데: 흔들 때는 힘, 기술에서는 버튼 순서, 공중에서는 착지 고리 */
   function panel(x: number, y: number, w: number, h: number) {
