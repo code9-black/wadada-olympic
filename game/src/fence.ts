@@ -149,11 +149,11 @@ function fence(leave: () => void, again: () => void, party?: Party, lesson?: { k
   function lead(l: typeof LESSON[number]): { s: string; key: string | null } {
     const D = drill!, { me, foe } = b, no = { s: '', key: null }; if (phase !== 'play' || D.over >= 0 || me.act === 'lunge') return no; if (me.act === 'open') return { s: '아직 못 움직여요', key: null }; const show = (s: string, key: string | null) => ({ s, key: D.coach.step < 2 ? key : null }), hint = d.clock - D.at < 2.2 && D.say ? { s: D.say, key: null } : null;
     if (!l.thrust) return b.reaches(foe) ? show(l.say, 'lunge') : hint ?? show('마르쉬! 앞으로 다가가요', 'R'); if (l.id === 'riposte' && me.rip > 0) return show('막았다! 지금 팡트!', 'lunge');
-    if (foe.act === 'lunge') { const soon = l.id === 'L' || foe.tell - foe.t < .36; return me.act === 'parry' ? no : soon ? show(l.say, l.id === 'riposte' ? 'parade' : l.id) : { s: '팡트가 와요! 아직...', key: null }; } return hint ?? { s: `${l.name}: ${l.what}`, key: null };
+    if (foe.act === 'lunge') { const soon = l.id === 'L' || foe.tell - foe.t < solo.shield + .04; return me.act === 'parry' ? no : soon ? show(l.say, l.id === 'riposte' ? 'parade' : l.id) : { s: '팡트가 와요! 아직...', key: null }; } return hint ?? { s: `${l.name}: ${l.what}`, key: null };
   }
   function guide(): { s: string; key: string | null } {
     const no = { s: '', key: null }; if (drill && L) return lead(L); if (duo || phase !== 'play' || st > 0) return no; const { me, foe } = b; if (me.act === 'open' || me.act === 'lunge') return no;
-    if (foe.act === 'lunge' && b.gap < REACH + LEAP + .05) return (HALF + b.me.x < .3 || (b.score[0] + b.score[1]) % 2 === 1) ? { s: '팡트가 와요! 파라드로 막아요', key: 'parade' } : { s: '팡트가 와요! 롱페로 피해요', key: 'L' }; if (me.rip > 0 && b.reaches(foe)) return { s: '막았다! 바로 팡트! (리포스트)', key: 'lunge' }; if (foe.act === 'open') return b.reaches(foe) ? { s: '빈틈이다! 팡트!', key: 'lunge' } : { s: '빈틈이다! 마르쉬!', key: 'R' };
+    if (foe.act === 'lunge' && b.gap < REACH + LEAP + .05) return (HALF + b.me.x < .3 || (b.score[0] + b.score[1]) % 2 === 1) ? me.act === 'parry' ? no : foe.tell - foe.t < solo.shield + .02 ? { s: '팡트가 와요! 파라드로 막아요', key: 'parade' } : { s: '팡트가 와요! 칼을 준비해요', key: null } : { s: '팡트가 와요! 롱페로 피해요', key: 'L' }; if (me.rip > 0 && b.reaches(foe)) return { s: '막았다! 바로 팡트! (리포스트)', key: 'lunge' }; if (foe.act === 'open') return b.reaches(foe) ? { s: '빈틈이다! 팡트!', key: 'lunge' } : { s: '빈틈이다! 마르쉬!', key: 'R' };
     if (b.reaches(foe)) return { s: '닿는다! 팡트!', key: 'lunge' }; if (b.gap > 1.62) return { s: '마르쉬! 앞으로 다가가요', key: 'R' }; return { s: '한 번 더 마르쉬! 또는 기다렸다 롱페', key: null };
   }
   function panel(x: number, y: number, w: number, h: number) {

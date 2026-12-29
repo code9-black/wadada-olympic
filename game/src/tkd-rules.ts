@@ -60,10 +60,12 @@ export class Match {
   }
   /** 기술 하나를 바로 쓴다. 막고 있을 때 다른 막기를 고르면 팔만 옮긴다 */
   use(m: Move, age = 0) {
-    const me = this.me; if (blocks(m) && blocks(me.act)) { if (me.act !== m) { me.act = m; me.end = Math.min(me.t + GUARD, HOLD); this.habit[m]++; this.events.push('swap'); } return; }
+    const me = this.me; if (blocks(m) && blocks(me.act)) { if (me.act !== m) { me.act = m; me.end = Math.max(Math.min(me.t + GUARD, HOLD), me.t + this.until(m)); this.habit[m]++; this.events.push('swap'); } return; }
     if (me.act === 'free') this.begin(m, age); else this.want = { m, t: this.now };
   }
-  private begin(m: Move, age: number) { this.want = null; Object.assign(this.me, { act: m, t: age, end: kicks(m) ? HIT[m] : m === 'back' ? RETREAT : GUARD }); this.events.push(blocks(m) ? 'guard' : m === 'back' ? 'back' : 'kick'); this.habit[m]++; }
+  /** 상대의 차기를 알맞게 막고 있으면 그 발이 올 때까지 팔을 내리지 않는다. 빨리 알아본 아이가 손해 보지 않게 */
+  private until(m: Move) { const f = this.foe; return this.turn <= 0 && kicks(f.act) && stops(m, f.act as Kick) ? f.end - f.t + .05 : 0; }
+  private begin(m: Move, age: number) { this.want = null; Object.assign(this.me, { act: m, t: age, end: kicks(m) ? HIT[m] : m === 'back' ? RETREAT : Math.max(GUARD, age + this.until(m)) }); this.events.push(blocks(m) ? 'guard' : m === 'back' ? 'back' : 'kick'); this.habit[m]++; }
 
   step(h: number) {
     this.now += h; this.tired = Math.max(0, this.tired - h * .4); if (!this.last) this.time = Math.max(0, this.time - h); const { me, foe } = this; this.seen.push(me.act); if (this.seen.length > 80) this.seen.shift();
