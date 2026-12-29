@@ -147,13 +147,13 @@
         },
         "kids": {
           "$id": {
-            ".write": "root.child('classes/' + $c + '/made').exists() && newData.exists() && newData.child('ok').val() === false && (data.exists() ? (data.child('ok').val() === false && newData.child('c').val() === data.child('c').val()) : newData.child('c').val() === now)",
+            ".write": "root.child('classes/' + $c + '/made').exists() && newData.exists() && newData.child('ok').val() === false && (data.exists() ? (data.child('ok').val() === false && newData.child('c').val() === data.child('c').val()) : (newData.child('c').val() === now && root.child('classes/' + $c).child('gate/m').val() !== 'shut')) && !root.child('classes/' + $c).child('bar/' + $id).exists()",
             ".validate": "$id.matches(/^[1-9][0-9]?$/) && newData.hasChildren(['n','l','ok','c'])",
             "n": {
               ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 6"
             },
             "l": {
-              ".write": "data.exists() && newData.exists()",
+              ".write": "data.exists() && newData.exists() && !root.child('classes/' + $c).child('bar/' + $id).exists()",
               ".validate": "newData.isString() && newData.val().matches(/^[0-9]{3,8}$/)"
             },
             "ok": {
@@ -171,7 +171,7 @@
           "$sport": {
             ".validate": "$sport.matches(/^(run|swim|archery|bar|jump|javelin|fence|tkd|omok)$/)",
             "$id": {
-              ".write": "newData.exists() && root.child('classes/' + $c + '/kids/' + $id).exists() && newData.child('at').val() === now && (!data.exists() || ($sport.matches(/^(run|swim)$/) ? newData.child('v').val() < data.child('v').val() : newData.child('v').val() > data.child('v').val()))",
+              ".write": "newData.exists() && root.child('classes/' + $c + '/kids/' + $id).exists() && newData.child('at').val() === now && (!data.exists() || ($sport.matches(/^(run|swim)$/) ? newData.child('v').val() < data.child('v').val() : newData.child('v').val() > data.child('v').val())) && !root.child('classes/' + $c).child('bar/' + $id).exists() && (root.child('classes/' + $c).child('kids/' + $id + '/ok').val() === true || !root.child('classes/' + $c).child('gate/at').exists() || root.child('classes/' + $c).child('kids/' + $id + '/c').val() <= root.child('classes/' + $c).child('gate/at').val())",
               ".validate": "newData.hasChildren(['v','at'])",
               "v": {
                 ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() < 300 && (!$sport.matches(/^(run|swim)$/) || newData.val() > 8)"
@@ -183,6 +183,29 @@
                 ".validate": false
               }
             }
+          }
+        },
+        "gate": {
+          ".validate": "newData.hasChildren(['m','at'])",
+          "m": {
+            ".validate": "newData.val() === 'ask' || newData.val() === 'shut'"
+          },
+          "at": {
+            ".validate": "newData.isNumber()"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "bar": {
+          "$id": {
+            ".validate": "$id.matches(/^[1-9][0-9]?$/) && newData.val() === true"
+          }
+        },
+        "on": {
+          "$id": {
+            ".write": "!newData.exists() || (root.child('classes/' + $c).child('kids/' + $id).exists() && !root.child('classes/' + $c).child('bar/' + $id).exists())",
+            ".validate": "$id.matches(/^[1-9][0-9]?$/) && newData.val() === now"
           }
         },
         "$other": {

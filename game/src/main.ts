@@ -3,8 +3,9 @@ import { RULE, STAGES, TAKE, FriendRunner, LocalRunner, SampledRunner, clamp, li
 import { INK, SHIRTS, type Face, type Look, type Pose } from './athlete.ts';
 import { save, store, myLook, rec } from './save.ts';
 import { sfx, roar, unlock, setOn, pause, music, claps } from './sound.ts';
+import { drawDoor, drawTeacher, teacherDoor } from './teacher.ts';
 import { klass, classLink, teacherHash } from './class.ts';
-import { blocked, classDigit, drawBest, drawClass, drawCode, drawTeacher, drawWho, enroll, fields, joinClass, teacherDoor, sweep, typing, veil } from './classroom.ts';
+import { blocked, classDigit, drawBest, drawClass, drawCode, drawWho, enroll, fields, joinClass, sweep, typing, veil } from './classroom.ts';
 import { prepare, prepareSome } from './sprite.ts';
 import { cv, g, view, quality, mount, fit, text, width, box, path, athlete, button, tap, clearSpots, click, enter, hold, SUN, PAPER, TRACK, BLUE, FONT } from './screen.ts';
 import { dash, drum, drawTitle, drawSports, drawPick, drawLocker, type Home, type Screen } from './home.ts';
@@ -40,7 +41,7 @@ const judge = (s: string, c = '#fff') => { ui.judge = s; ui.jc = c; };
 /* ----- 화면 배치 ----- */
 let SH = 0, PAD = 0, laneH = 0, top0 = 0, ppm = 40, tileW = 0, tile: HTMLCanvasElement[] = [];
 function layout() {
-  fit(); const { W, H } = view, tall = H > W;
+  fit(mode === 'teacher' || mode === 'door'); const { W, H } = view, tall = H > W;
   PAD = mode === 'race' && R.live?.watch ? 0 : tall ? Math.max(H * .34, H - W * 1.15) : clamp(H * .36, 128, 300);
   SH = mode === 'race' || mode === 'event' ? H - PAD : H;
   top0 = SH * .33; laneH = SH * .64 / 8; ppm = Math.max(W / 17, SH * .08); makeTile();
@@ -489,14 +490,14 @@ const home: Home = {
   dressUp() { const to = home.then(); home.go('locker'); first = true; after = to; },
   done() {
     if (!first) { klass.dress(); home.go(after); return; }
-    nick.blur(); if (!save.nick) save.nick = nick.value = FUN[Math.random() * FUN.length | 0]; store(); const on = () => { first = false; const to = after; home.go(to); if (to === 'join') goInvited(home); };
+    nick.blur(); if (!save.nick) save.nick = nick.value = FUN[Math.random() * FUN.length | 0]; store(); const on = () => { first = false; if (klass.ask) { next = after; home.go('who'); return; } const to = after; home.go(to); if (to === 'join') goInvited(home); };
     if (klass.making) enroll(home, on); else { klass.dress(); on(); }
   },
   go(to) {
-    if (klass.ask && (to === 'sports' || to === 'pick' || to === 'friends' || to === 'join' || to === 'locker')) { next = to; to = 'who'; } // 기록이 아이에게 붙도록 누구인지부터 고른다
-    if (to === 'who' || to === 'class') first = false; else if (to === 'locker' && klass.making) { first = true; after = home.then(); }
+    if (klass.ask && !net.inside && (to === 'sports' || to === 'pick' || to === 'friends' || to === 'join' || to === 'locker')) { next = to; to = 'who'; } // 기록이 아이에게 붙도록 누구인지부터 고른다
+    if (to === 'who' || to === 'door') first = false; else if (to === 'locker' && klass.making) { first = true; after = home.then(); }
     // 친구를 만나기 전에 별명부터 짓는다
-    if (mode === 'locker' && to !== 'class') { if (after !== 'title' && !save.nick) { save.nick = nick.value = FUN[Math.random() * FUN.length | 0]; store(); } if (net.inside) net.profile(profile()); }
+    if (mode === 'locker' && to !== 'door') { if (after !== 'title' && !save.nick) { save.nick = nick.value = FUN[Math.random() * FUN.length | 0]; store(); } if (net.inside) net.profile(profile()); }
     if (to === 'locker') { if (!first) after = net.inside ? 'lobby' : 'title'; nick.value = save.nick; } else if ((to === 'friends' || to === 'join') && !save.nick) { after = to; to = 'locker'; }
     wipe = clock; if (to === 'race') play(); else { mode = to; E = null; nick.hidden = true; parts = []; ui.big = ''; hall(); layout(); } }
 };
@@ -518,7 +519,7 @@ function frame(now: number) {
   g.setTransform(view.D, 0, 0, view.D, 0, 0); clearSpots();
   home.clock = clock; home.crowd = tile;
   const frozen = halt !== null && live() && still?.width === cv.width && still.height === cv.height; if (halt === null) still = null;
-  if (frozen) { g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(still!, 0, 0); g.setTransform(view.D, 0, 0, view.D, 0, 0); } else if (mode === 'title') drawTitle(home); else if (mode === 'sports') drawSports(home); else if (mode === 'event') E!.draw({ SH, PAD, crowd: tile }); else if (mode === 'pick') drawPick(home); else if (mode === 'friends') drawFriends(home); else if (mode === 'join') drawJoin(home); else if (mode === 'lobby') drawLobby(home); else if (mode === 'race') drawRace(); else if (mode === 'result') drawResult(); else if (mode === 'class') drawClass(home); else if (mode === 'code') drawCode(home); else if (mode === 'who') drawWho(home); else if (mode === 'best') drawBest(home); else if (mode === 'teacher') drawTeacher(home);
+  if (frozen) { g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(still!, 0, 0); g.setTransform(view.D, 0, 0, view.D, 0, 0); } else if (mode === 'title') drawTitle(home); else if (mode === 'sports') drawSports(home); else if (mode === 'event') E!.draw({ SH, PAD, crowd: tile }); else if (mode === 'pick') drawPick(home); else if (mode === 'friends') drawFriends(home); else if (mode === 'join') drawJoin(home); else if (mode === 'lobby') drawLobby(home); else if (mode === 'race') drawRace(); else if (mode === 'result') drawResult(); else if (mode === 'class') drawClass(home); else if (mode === 'code') drawCode(home); else if (mode === 'who') drawWho(home); else if (mode === 'best') drawBest(home); else if (mode === 'door') drawDoor(home); else if (mode === 'teacher') drawTeacher(home);
   else { const s = drawLocker(home); nick.hidden = !s.h || blocked(); Object.assign(nick.style, { left: s.x * view.Z + 'px', top: s.y * view.Z + 'px', width: s.w + 'px', transform: `scale(${view.Z})`, transformOrigin: '0 0' }); }
   if (!frozen) for (const p of parts) if (p.kind === 'paper') { g.save(); g.translate(p.x, p.y); g.rotate(p.r); g.fillStyle = p.c; g.fillRect(-6, -4, 12, 8); g.restore(); }
   drawStop();
