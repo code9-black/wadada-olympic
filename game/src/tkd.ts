@@ -11,7 +11,7 @@ import type { Party } from './party.ts';
 import { Link } from './link.ts';
 
 const { max, min, abs, sin, floor, PI } = Math;
-const TEAL = '#1fb5a5', NAME: Record<Move, string> = { guard: '몸통막기', high: '얼굴막기', body: '몸통 돌려차기', head: '머리 돌려차기' }, COL: Record<Move, string> = { guard: BLUE, high: '#7a5cf0', body: '#ff9a3d', head: '#d94fb0' };
+const TEAL = '#1fb5a5', NAME: Record<Move, string> = { guard: '몸통막기', high: '얼굴막기', body: '몸통 돌려차기', head: '머리 돌려차기', spin: '뒤차기', back: '뒤로 빠지기' }, COL: Record<Move, string> = { guard: BLUE, high: '#7a5cf0', body: '#ff9a3d', head: '#d94fb0', spin: '#e0453a', back: '#1fb5a5' };
 const HOW: Tech[] = [{ name: '몸통막기', col: BLUE, pad: 'L', key: 'F' }, { name: '몸통 돌려차기', col: '#e07f1f', pad: 'R', key: 'J' }, { name: '얼굴막기', col: '#7a5cf0', pad: 'LL', key: 'R' }, { name: '머리 돌려차기', col: '#d94fb0', pad: 'both', key: 'U' }];
 type Phase = 'intro' | 'bow' | 'play' | 'bye' | 'end' | 'result';
 const FRAMES: [Pose, number, Face][] = [...Array.from({ length: 14 }, (_, n): [Pose, number, Face] => ['spar', scene(n), 'go']), ['spar', scene(10), 'ouch'], ...Array.from({ length: 8 }, (_, k): [Pose, number, Face] => ['cheer', k * PI / 4 + .01, 'joy'])];
