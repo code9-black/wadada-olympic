@@ -31,7 +31,7 @@ export function drawMoves(h: Home) {
     g.restore();
   });
   // 마지막 칸(세로 화면에서는 맨 아래): 한마디와 다음으로 가는 버튼
-  const x = land ? x0 + (n % cols) * (cw + gap) : x0, y = land ? y0 + oy + ch + gap : H - b - foot - 4, w = cw, hh = land ? ch : foot, f = clamp(w * .1, 17, 24), say = pick ? pick.sum(now) : '별은 익힌 기술', tip = pick ? '어려운 기술은 놓치면 떨어져요' : '기록에 남지 않아요';
+  const x = land ? x0 + (n % cols) * (cw + gap) : x0, y = land ? y0 + oy + ch + gap : H - b - foot - 4, w = cw, hh = land ? ch : foot, f = clamp(w * .1, 17, 24), say = pick ? pick.sum(now) : '별은 익힌 기술', tip = pick ? '어려운 기술은 버튼이 4개, 놓치면 떨어져요' : '기록에 남지 않아요';
   if (land) { text(say, x + w / 2, y + hh * .17, f, INK, 'center', 0, w); const T = lines(tip, 15, w); T.forEach((s, i) => text(s, x + w / 2, y + hh * .17 + f * .5 + 14 + i * 18, 15, INK, 'center', 0, w)); const ph = Math.min(64, hh * .42); pill(pick ? '이대로!' : '경기하러', x + 4, y + hh - ph - 6, w - 8, ph, back, { ...(pick ? CORAL : SKY), px: Math.min(26, ph * .46), main: true, t: ck }); }
   else { const bw = w * .42; text(say, x + 6, y + 26, 22, INK, 'left', 0, w - bw - 16); text(tip, x + 6, y + 54, 15, INK, 'left', 0, w - bw - 16); pill(pick ? '이대로!' : '경기하러', x + w - bw, y + 8, bw, 62, back, { ...(pick ? CORAL : SKY), px: 25, main: true, t: ck }); }
 }
