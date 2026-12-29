@@ -243,7 +243,8 @@ func (a *app) own(do func(w http.ResponseWriter, r *http.Request)) http.HandlerF
 		from, _, _ := net.SplitHostPort(r.RemoteAddr)
 		ip, host := net.ParseIP(from), a.home()
 		from2 := r.Header.Get("Origin")
-		if ip == nil || !ip.IsLoopback() || "http://"+r.Host != host || (from2 != "" && from2 != host) || (r.Method == "POST" && from2 == "") {
+		relayed := r.Header.Get("X-Forwarded-For") != "" || r.Header.Get("Cf-Connecting-Ip") != "" || r.Header.Get("Forwarded") != "" // 터널로 온 바깥 손님도 이 PC에서 온 것처럼 보인다
+		if relayed || ip == nil || !ip.IsLoopback() || "http://"+r.Host != host || (from2 != "" && from2 != host) || (r.Method == "POST" && from2 == "") {
 			http.Error(w, "이 PC에서만 열 수 있어요", http.StatusForbidden)
 			return
 		}

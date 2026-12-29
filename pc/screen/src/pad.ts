@@ -6,7 +6,7 @@ export function pad() {
   const face = el('div', { className: 'face' }, '…'), title = el('h1', {}, '선생님 PC와 잇는 중'), word = el('p', {}, '잠깐만 기다려요'), page = el('div', { className: 'pad' }, face, title, word); document.body.append(page);
   let tries = 0;
   const open = () => {
-    const ws = new WebSocket(`ws://${location.host}/pc/pad.ws`), got: number[] = []; let mine = 0, sent = 0;
+    const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/pc/pad.ws`), got: number[] = []; let mine = 0, sent = 0;
     const late = setTimeout(() => ws.close(), 6000), ping = () => { sent = performance.now(); ws.send('p' + got.length); };
     ws.onmessage = e => {
       const s = String(e.data); if (s[0] === '{') { mine = JSON.parse(s).you; ping(); return; } if (s !== 'p' + got.length) return; got.push(performance.now() - sent); if (got.length < TIMES) { setTimeout(ping, 100); return; }

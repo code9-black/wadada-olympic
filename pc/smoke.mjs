@@ -9,6 +9,7 @@ const state = async () => { for (let i = 0; i < 60; i++) { try { return await (a
 let kid = start(), s = await state(); must(s, '켜짐, 주소 ' + JSON.stringify(s?.addrs)); must(s.fresh.startsWith('#boss='), '첫 반 만들기 링크');
 for (const p of ['/', '/pc', '/pc/pad']) { const r = await fetch(home + p); must(r.ok && /text\/html/.test(r.headers.get('content-type')) && (await r.text()).includes('<script'), '화면 ' + p); }
 must((await fetch(home + '/pc/state', { headers: { origin: 'http://evil.example' } })).status === 403, '다른 사이트는 열쇠를 못 봄');
+must((await fetch(home + '/pc/state', { headers: { 'x-forwarded-for': '203.0.113.5' } })).status === 403, '터널로 온 손님도 열쇠를 못 봄');
 const key = s.fresh.slice(6, 26), ws = new WebSocket('ws://127.0.0.1:8077/.ws?v=5&ns=pc'), wait = {}; let n = 0;
 await new Promise((ok, no) => { ws.onerror = no; ws.onmessage = e => { const m = JSON.parse(e.data); if (m.t === 'c') ok(); else if (m.d.r) wait[m.d.r](m.d.b); }; });
 const ask = (a, b) => new Promise(ok => { wait[++n] = ok; ws.send(JSON.stringify({ t: 'd', d: { r: n, a, b } })); }), now = { '.sv': 'timestamp' }, code = '12345678', k = 'a'.repeat(20);

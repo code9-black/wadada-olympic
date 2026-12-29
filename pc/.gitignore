@@ -3,3 +3,5 @@ out/
 screen/node_modules/
 screen/dist/
 *.syso
+test/node_modules/
+test/shots/
