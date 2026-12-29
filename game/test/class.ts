@@ -1,5 +1,5 @@
 /* 우리 반의 규칙: 순위, 메달, 축하하는 말, 별명 나누기 */
-import { better, duelMark, freeIds, nameOf, omokMark, praise, RULES, ranks, readNames, standing, stars, tidy, type Board } from '../src/class-rules.ts';
+import { better, duelMark, freeIds, nameOf, omokMark, praise, RULES, ranks, readNames, standing, lockOf, takenBy, stars, tidy, type Board } from '../src/class-rules.ts';
 import { PLAIN, packLook, readLook } from '../src/look.ts';
 const check = (name: string, ok: boolean, more: unknown = '') => { console.log(ok ? '통과' : '실패', name, more); if (!ok) process.exitCode = 1; };
 const kid = (id: string, ok = true) => ({ id, name: '별명' + id, look: '0001100', ok, at: 1 }), b: Board = { kids: ['1', '2', '3', '4'].map(i => kid(i, i !== '4')), best: { run: [{ id: '1', v: 17, at: 5 }, { id: '2', v: 16.5, at: 6 }, { id: '3', v: 17, at: 4 }, { id: '9', v: 9, at: 1 }], jump: [{ id: '1', v: 5, at: 7 }, { id: '4', v: 5.5, at: 8 }] } };
@@ -16,3 +16,6 @@ check('모습은 그대로 오가고 세 자리도 읽는다', packLook(readLook
 check('소수 둘째 자리까지', tidy(16.404) === 16.4);
 const doors: Board = { ...b, kids: [{ ...kid('1', false), at: 5 }, { ...kid('2', false), at: 15 }, { ...kid('3'), at: 15 }], gate: { m: 'ask', at: 10 }, bar: ['3'] };
 check('접속 권한: 먼저 온 아이는 그대로, 나중 아이는 허락을 기다리고, 막은 아이는 못 들어온다', doors.kids.map(k => standing(doors, k)).join() === 'in,wait,bar' && standing({ ...doors, gate: null }, doors.kids[1]) === 'in' && standing(b, b.kids[3]) === 'in');
+const locked: Board = { ...b, kids: [{ ...kid('1'), name: '별이', at: 5 }, { ...kid('2'), name: '콩이', at: 6 }], lock: { 1: { l: 'abc', c: 5 }, 2: { l: 'def', c: 3 } } };
+check('비밀 그림은 그 아이의 것만. 같은 번호를 다시 쓴 아이는 새로 정한다', lockOf(locked, locked.kids[0]) === 'abc' && lockOf(locked, locked.kids[1]) === '' && lockOf(b, b.kids[0]) === '');
+check('같은 별명 찾기', takenBy(locked, '별 이') && !takenBy(locked, '별이', '1') && !takenBy(locked, '달이') && !takenBy(locked, ' '));

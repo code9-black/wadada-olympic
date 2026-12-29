@@ -245,6 +245,55 @@
         ".write": "$c.matches(/^[0-9]{8}$/) && !data.exists() && newData.isString() && (root.child('invite/' + newData.val()).exists() || root.child('boss/' + newData.val()).exists() || (newData.val().matches(/^[0-9]{8}$/) && root.child('keys/' + newData.val()).exists() && newData.parent().parent().child('admin/' + newData.val() + '/' + root.child('keys/' + newData.val()).val() + '/at').val() === now && root.child('classes/' + newData.val() + '/made').exists() && !newData.parent().parent().child('classes/' + newData.val()).exists()))"
       }
     },
+    "locks": {
+      "$l": {
+        "p": {
+          ".write": "$l.matches(/^[a-z0-9]{12}$/) && !data.exists() && newData.exists() && newData.parent().child('at').val() === now",
+          ".validate": "newData.isString() && newData.val().matches(/^[0-9]{4}$/)"
+        },
+        "at": {
+          ".write": "$l.matches(/^[a-z0-9]{12}$/) && !data.exists() && newData.parent().child('p').exists()",
+          ".validate": "newData.val() === now"
+        },
+        "k": {
+          ".write": "root.child('locks/' + $l + '/p').exists() && newData.exists() && (!data.exists() || data.child('at').val() < now - 2500)",
+          ".validate": "newData.hasChildren(['g','t','at'])",
+          "g": {
+            ".validate": "newData.isString() && newData.val().matches(/^[0-9]{4}$/)"
+          },
+          "t": {
+            ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9]{20}$/)"
+          },
+          "at": {
+            ".validate": "newData.val() === now"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "t": {
+          "$tok": {
+            ".write": "$tok.matches(/^[a-z0-9]{20}$/) && newData.val() === true && (root.child('locks/' + $l + '/p').exists() ? (root.child('locks/' + $l + '/k/g').val() === root.child('locks/' + $l + '/p').val() && root.child('locks/' + $l + '/k/t').val() === $tok && root.child('locks/' + $l + '/k/at').val() > now - 15000) : newData.parent().parent().child('p').exists())"
+          }
+        },
+        "u": {
+          ".write": "newData.child('t').isString() && root.child('locks/' + $l + '/t/' + newData.child('t').val()).val() === true",
+          ".validate": "newData.hasChildren(['t','at'])",
+          "t": {
+            ".validate": "newData.val().matches(/^[a-z0-9]{20}$/)"
+          },
+          "at": {
+            ".validate": "newData.val() === now"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
     "classes": {
       "$c": {
         ".read": "$c.matches(/^[0-9]{8}$/)",
@@ -254,13 +303,13 @@
         },
         "kids": {
           "$id": {
-            ".write": "root.child('classes/' + $c + '/made').exists() && newData.exists() && newData.child('ok').val() === false && (data.exists() ? (data.child('ok').val() === false && newData.child('c').val() === data.child('c').val()) : (newData.child('c').val() === now && root.child('classes/' + $c).child('gate/m').val() !== 'shut')) && !root.child('classes/' + $c).child('bar/' + $id).exists()",
+            ".write": "root.child('classes/' + $c + '/made').exists() && newData.exists() && newData.child('ok').val() === false && (data.exists() ? (data.child('ok').val() === false && newData.child('c').val() === data.child('c').val() && (root.child('classes/' + $c).child('lock/' + $id + '/c').val() !== root.child('classes/' + $c).child('kids/' + $id + '/c').val() || newData.parent().parent().parent().parent().child('locks/' + root.child('classes/' + $c).child('lock/' + $id + '/l').val() + '/u/at').val() === now)) : (newData.child('c').val() === now && root.child('classes/' + $c).child('gate/m').val() !== 'shut')) && !root.child('classes/' + $c).child('bar/' + $id).exists()",
             ".validate": "$id.matches(/^[1-9][0-9]?$/) && newData.hasChildren(['n','l','ok','c'])",
             "n": {
               ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 6"
             },
             "l": {
-              ".write": "data.exists() && newData.exists() && !root.child('classes/' + $c).child('bar/' + $id).exists()",
+              ".write": "data.exists() && newData.exists() && !root.child('classes/' + $c).child('bar/' + $id).exists() && (root.child('classes/' + $c).child('lock/' + $id + '/c').val() !== root.child('classes/' + $c).child('kids/' + $id + '/c').val() || newData.parent().parent().parent().parent().parent().child('locks/' + root.child('classes/' + $c).child('lock/' + $id + '/l').val() + '/u/at').val() === now)",
               ".validate": "newData.isString() && newData.val().matches(/^[0-9]{3,8}$/)"
             },
             "ok": {
@@ -278,7 +327,7 @@
           "$sport": {
             ".validate": "$sport.matches(/^(run|swim|archery|bar|jump|javelin|fence|tkd|omok)$/)",
             "$id": {
-              ".write": "newData.exists() && root.child('classes/' + $c + '/kids/' + $id).exists() && newData.child('at').val() === now && (!data.exists() || ($sport.matches(/^(run|swim)$/) ? newData.child('v').val() < data.child('v').val() : newData.child('v').val() > data.child('v').val())) && !root.child('classes/' + $c).child('bar/' + $id).exists() && (root.child('classes/' + $c).child('kids/' + $id + '/ok').val() === true || !root.child('classes/' + $c).child('gate/at').exists() || root.child('classes/' + $c).child('kids/' + $id + '/c').val() <= root.child('classes/' + $c).child('gate/at').val())",
+              ".write": "newData.exists() && root.child('classes/' + $c + '/kids/' + $id).exists() && newData.child('at').val() === now && (!data.exists() || ($sport.matches(/^(run|swim)$/) ? newData.child('v').val() < data.child('v').val() : newData.child('v').val() > data.child('v').val())) && !root.child('classes/' + $c).child('bar/' + $id).exists() && (root.child('classes/' + $c).child('kids/' + $id + '/ok').val() === true || !root.child('classes/' + $c).child('gate/at').exists() || root.child('classes/' + $c).child('kids/' + $id + '/c').val() <= root.child('classes/' + $c).child('gate/at').val()) && (root.child('classes/' + $c).child('lock/' + $id + '/c').val() !== root.child('classes/' + $c).child('kids/' + $id + '/c').val() || newData.parent().parent().parent().parent().parent().child('locks/' + root.child('classes/' + $c).child('lock/' + $id + '/l').val() + '/u/at').val() === now)",
               ".validate": "newData.hasChildren(['v','at'])",
               "v": {
                 ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() < 300 && (!$sport.matches(/^(run|swim)$/) || newData.val() > 8)"
@@ -311,8 +360,23 @@
         },
         "on": {
           "$id": {
-            ".write": "!newData.exists() || (root.child('classes/' + $c).child('kids/' + $id).exists() && !root.child('classes/' + $c).child('bar/' + $id).exists())",
+            ".write": "!newData.exists() || (root.child('classes/' + $c).child('kids/' + $id).exists() && !root.child('classes/' + $c).child('bar/' + $id).exists() && (root.child('classes/' + $c).child('lock/' + $id + '/c').val() !== root.child('classes/' + $c).child('kids/' + $id + '/c').val() || newData.parent().parent().parent().parent().child('locks/' + root.child('classes/' + $c).child('lock/' + $id + '/l').val() + '/u/at').val() === now))",
             ".validate": "$id.matches(/^[1-9][0-9]?$/) && newData.val() === now"
+          }
+        },
+        "lock": {
+          "$id": {
+            ".write": "newData.exists() && !root.child('classes/' + $c).child('bar/' + $id).exists() && newData.parent().parent().child('kids/' + $id + '/c').val() === newData.child('c').val() && (!data.exists() || data.child('c').val() !== root.child('classes/' + $c).child('kids/' + $id + '/c').val()) && !root.child('locks/' + newData.child('l').val()).exists() && newData.parent().parent().parent().parent().child('locks/' + newData.child('l').val() + '/at').val() === now",
+            ".validate": "$id.matches(/^[1-9][0-9]?$/) && newData.hasChildren(['l','c'])",
+            "l": {
+              ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9]{12}$/)"
+            },
+            "c": {
+              ".validate": "newData.isNumber()"
+            },
+            "$other": {
+              ".validate": false
+            }
           }
         },
         "school": {

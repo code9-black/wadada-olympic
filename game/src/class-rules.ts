@@ -5,12 +5,17 @@ export type GateMode = 'ask' | 'shut';
 export interface Board {
   kids: Kid[]; best: Record<string, Best[]>; /** 새 친구 받기. 없으면 누구나 바로, ask는 선생님이 허락하면, shut은 받지 않음. at은 문을 닫은 때 */ gate?: { m: GateMode; at: number } | null;
   /** 선생님이 막아 둔 아이 */ bar?: string[]; /** 지금 들어와 있는 아이 */ on?: string[];
+  /** 비밀 그림을 정한 아이의 자물쇠. c가 명단에 들어온 시각과 같아야 그 아이의 것이다 */ lock?: Record<string, { l: string; c: number }>;
   /** 선생님이 붙인 반 이름 */ name?: string; /** 함께 묶인 우리 학교. 초대한 선생님과 초대받은 선생님의 반이 같다 */ school?: string; /** 우리 학교의 다른 반과도 함께하기를 하는지. 아니면 우리 반끼리만 */ wide?: boolean;
 }
 /** 함께하기 방이 모이는 곳. 다른 곳의 방은 서로 보이지도 들어가지지도 않는다 */
 export const zoneOf = (code: string, b: Board) => b.wide && b.school ? b.school : code;
 /** 들어와도 되는지. 문을 닫기 전부터 있던 아이와 선생님이 허락한 아이는 그대로 들어온다. 같은 규칙을 데이터베이스도 지킨다 */
 export const standing = (b: Board, k: Kid): 'in' | 'wait' | 'bar' => b.bar?.includes(k.id) ? 'bar' : !k.ok && b.gate && k.at > b.gate.at ? 'wait' : 'in';
+/** 비밀 그림을 정했으면 자물쇠 번호, 아직이면 빈 글자 */
+export const lockOf = (b: Board, k: Kid) => { const o = b.lock?.[k.id]; return o && o.c === k.at ? o.l : ''; };
+/** 다른 아이가 이미 쓰는 별명인지. 빈칸은 빼고 견준다 */
+export const takenBy = (b: Board, name: string, but = '') => { const s = name.replace(/\s/g, ''); return s !== '' && b.kids.some(k => k.id !== but && k.name.replace(/\s/g, '') === s); };
 interface Rule { low?: boolean; text: (v: number) => string }
 /** 대결 종목의 기록: 이긴 단계가 높을수록, 그다음은 점수가 클수록 좋다. 쉬운 상대로 점수를 쌓아도 높은 단계를 이길 수 없다 */
 export const duelMark = (stage: number, score: number) => (stage * 100) + Math.max(1, Math.min(99, score));

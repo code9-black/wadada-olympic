@@ -3,12 +3,13 @@
 import { clamp } from './rules.ts';
 import { INK } from './athlete.ts';
 import { look, save } from './save.ts';
-import { readLook } from './look.ts';
+import { packLook, readLook } from './look.ts';
 import { sfx } from './sound.ts';
 import { g, view, text, width, box, path, athlete, button, tap, FONT, SUN, TRACK } from './screen.ts';
 import { CORAL, SKY, drum, pill, qr, roomSky, round, shade, type Home } from './home.ts';
-import { klass } from './class.ts';
-import { RULES, nameOf, ranks, standing, stars, type Kid } from './class-rules.ts';
+import { klass, type Pass } from './class.ts';
+import { RULES, lockOf, nameOf, ranks, standing, stars, type Kid } from './class-rules.ts';
+import { clearPics, drawSecret, missed } from './secret.ts';
 import type { Trouble } from './net.ts';
 
 const { min, max, ceil, floor } = Math, SOFT = '#7d90b8', MEDAL = ['#ffc331', '#c3cee2', '#e59a63'];
@@ -82,6 +83,16 @@ export function grid<T>(list: T[], x: number, y: number, w: number, h: number, r
 export function pager(pages: number, x: number, y: number) { if (pages > 1) button(`${page + 1} / ${pages} 다음`, x, y, 124, 44, () => { page = (page + 1) % pages; sfx.tick(true); }, { px: 18, fill: '#fff' }); }
 
 /* ----- 나는 누구? ----- */
+let cand: Kid | null = null, fresh: (() => void) | null = null; // cand: 고른 별명, fresh: 새 친구가 비밀 그림까지 정하면 할 일
+/* 별명을 골랐다. 비밀 그림을 정하거나 맞힌 뒤에만 그 아이가 된다 */
+function enter(h: Home, k: Kid, pass: Pass) { cand = null; sfx.ready(); if (klass.pick(k, pass)) h.dressUp(); else if (klass.stand === 'in') h.go(h.then()); }
+function secret(h: Home, k: Kid) {
+  const has = lockOf(klass.board, k) !== ''; drawSecret(h, has ? 'enter' : 'set', k.name, k.look, () => { if (cand) cand = null; else klass.letGo(); }, pics => {
+    if (!klass.live) { clearPics(); trouble = klass.trouble ?? 'offline'; void klass.open().catch(() => {}); return; }
+    if (has) { let pass: Pass | null = null; void ask(h, '확인하는 중', async () => { pass = await klass.unlock(k, pics); }, () => { clearPics(); if (pass) enter(h, k, pass); else { sfx.bad(); missed(h); } }, clearPics); }
+    else { let pass: Pass; void ask(h, '비밀 그림을 정하는 중', async () => { pass = await klass.seal(k, pics); }, () => { clearPics(); say(h, '정했어요! 비밀 그림을 꼭 기억해요'); enter(h, k, pass); }, clearPics); }
+  });
+}
 let waited = false; // 허락을 기다리다가 허락되면 바로 들어간다
 function drawWait(h: Home, stand: 'wait' | 'bar') {
   const { W, H, l, t, b } = view, k = klass.kid!, land = W > H, f = min(H * .4, 210), cx = land ? W * .28 : W / 2, foot = land ? H * .8 : t + 110 + f; waited = true; roomSky(); round('back', l + 10, t + 10, () => h.go('title')); drum(cx, foot + f * .12, f * .42, f * .16, SUN); athlete(face(k), cx, foot, f, 'stand', 0, stand === 'wait' ? 'joy' : 'go');
@@ -90,19 +101,22 @@ function drawWait(h: Home, stand: 'wait' | 'bar') {
   const bh = min(62, hh * .24), can = klass.mayGuest; if (can) button('손님으로 먼저 하기', x + 18, y + hh * .47, w - 36, bh, () => { waited = false; klass.asGuest(); h.go(h.then()); }, { px: 22, big: true, fill: SUN, sub: '기록은 안 남아요' }); button('다른 이름 고르기', x + 18, y + hh * (can ? .47 : .58) + (can ? bh + 10 : 0), w - 36, min(52, bh), () => { waited = false; klass.letGo(); }, { px: 19 });
 }
 export function drawWho(h: Home) {
+  if (fresh && klass.making) { drawSecret(h, 'set', save.nick, packLook(save.look), () => { fresh = null; h.go('locker'); }, pics => { const next = fresh!; void ask(h, '우리 반에 들어가는 중', () => klass.enroll(pics), () => { fresh = null; clearPics(); next(); }); }); return; } fresh = null;
+  if (cand) { const k = klass.board.kids.find(x => x.id === cand!.id && x.at === cand!.at); if (k && standing(klass.board, k) !== 'bar') { secret(h, k); return; } cand = null; }
   if (klass.chosen && klass.kid && klass.stand !== 'in') { drawWait(h, klass.stand as 'wait' | 'bar'); return; }
+  if (klass.kid && klass.need) { waited = false; secret(h, klass.kid); return; }
   if (waited && !blocked()) { waited = false; if (klass.kid) { sfx.ready(); say(h, '선생님이 허락했어요. 가자!'); h.go(h.then()); return; } klass.letGo(); say(h, '선생님께 이야기하고 다시 들어와요'); }
   const { W, H, l, r, t, b } = view, land = W > H, kids = klass.board.kids; roomSky(); round('back', l + 10, t + 10, () => h.go('title')); text(klass.board.name ? klass.board.name + ', 나는 누구?' : '나는 누구?', W / 2, t + 36, land ? clamp(H * .09, 30, 42) : 32, '#fff', 'center', 9, W - 150);
   const y0 = t + 72, foot = 74, pages = grid<Kid>(kids, l + 12, y0, W - l - r - 24, H - b - foot - y0 - 4, 1.18, 128, 66, (k, x, y, w, hh) => {
-    const st = standing(klass.board, k), d = tap(x, y, w, hh, () => { if (st === 'bar') { sfx.bad(); say(h, '선생님께 이야기해 주세요'); return; } sfx.ready(); if (klass.pick(k)) h.dressUp(); else if (st === 'in') h.go(h.then()); }) ? 3 : 0; if (st === 'bar') g.globalAlpha = .45; box(x, y + d, w, hh, 18, st === 'wait' ? '#fff0b8' : '#fff', d ? 1 : 4); const f = clamp(w * .17, 11, 19); g.save(); path(x + 4, y + d + 4, w - 8, hh - f * 1.7 - 4, 15); g.fillStyle = '#d8efff'; g.fill(); g.clip(); athlete(face(k), x + w * .5, y + d + hh * 1.12, hh * 1.05, 'stand', 0, 'joy'); g.restore(); text(nameOf(k), x + w / 2, y + d + hh - f * .85, f, INK, 'center', 0, w - 8); g.globalAlpha = 1;
+    const st = standing(klass.board, k), d = tap(x, y, w, hh, () => { if (st === 'bar') { sfx.bad(); say(h, '선생님께 이야기해 주세요'); return; } if (!klass.live) { trouble = klass.trouble ?? 'offline'; void klass.open().catch(() => {}); return; } sfx.ready(); clearPics(); cand = k; }) ? 3 : 0; if (st === 'bar') g.globalAlpha = .45; box(x, y + d, w, hh, 18, st === 'wait' ? '#fff0b8' : '#fff', d ? 1 : 4); const f = clamp(w * .17, 11, 19); g.save(); path(x + 4, y + d + 4, w - 8, hh - f * 1.7 - 4, 15); g.fillStyle = '#d8efff'; g.fill(); g.clip(); athlete(face(k), x + w * .5, y + d + hh * 1.12, hh * 1.05, 'stand', 0, 'joy'); g.restore(); text(nameOf(k), x + w / 2, y + d + hh - f * .85, f, INK, 'center', 0, w - 8); g.globalAlpha = 1;
   });
   if (!kids.length) text(klass.known ? '아직 아무도 없어요. 첫 번째 선수가 되어 봐요!' : '우리 반 명단을 가져오는 중이에요', W / 2, (y0 + H - b - foot) / 2, 24, '#fff', 'center', 7, W - 40);
   const y = H - b - foot + 4, gw = klass.mayGuest ? min(170, W * .3) : -12, pw = pages > 1 ? 134 : 0, nw = min(420, W - gw - 40 - pw), x = (W - gw - 12 - nw - pw) / 2; if (klass.mayGuest) button('손님으로 하기', x, y + 3, gw, 56, () => { klass.asGuest(); h.go(h.then()); }, { px: 19, sub: '기록이 안 남아요', fill: '#fff' });
   const shut = klass.board.gate?.m === 'shut'; if (shut) button('새 친구는 받지 않아요', x + gw + 12, y + 3, nw, 56, () => {}, { px: 21, off: true, sub: '선생님께 이야기해 주세요' });
   else pill('처음 왔어요!', x + gw + 12, y, nw, 62, () => { if (!klass.live) { trouble = klass.trouble ?? 'offline'; void klass.open().catch(() => {}); return; } klass.blank(); h.go('locker'); }, { ...CORAL, main: true, t: h.clock, px: 27 }); pager(pages, x + gw + nw + 22, y + 9);
 }
-/** 별명과 모습을 다 만들었다 */
-export function enroll(h: Home, next: () => void) { void ask(h, '우리 반에 들어가는 중', () => klass.enroll(), next); }
+/** 별명과 모습을 다 만들었다. 비밀 그림을 정하면 명단에 들어간다 */
+export function enroll(h: Home, next: () => void) { fresh = next; clearPics(); h.go('who'); }
 
 /* ----- 베스트 플레이어 ----- */
 let chosen: string | null = null;
