@@ -6,12 +6,13 @@ import { rec } from './save.ts';
 import { sfx, roar } from './sound.ts';
 import { g, view, text, box, SUN, TRACK, BLUE } from './screen.ts';
 import { scoreOrder, buzz, calm, pads, type Area, type Game, type Sport } from './play.ts';
-import { CORAL, Duel, FOE, SOFT, lin, meetAt, scene, type Person } from './duel.ts';
+import { CORAL, Duel, FOE, SOFT, lin, meetAt, scene, type Person, type Tech } from './duel.ts';
 import type { Party } from './party.ts';
 import { Link } from './link.ts';
 
 const { max, min, abs, sin, floor, PI } = Math;
 const TIPS: [string, string, string] = ['상대가 팔을 당기면 롱페로 피하고, 바로 팡트!', '상대가 헛찌른 다음이 가장 좋은 때예요.', '속임 동작에 놀라지 말고 한 걸음만 물러서요.'];
+const HOW: Tech[] = [{ name: '롱페', easy: '뒤로 피하기', col: BLUE, pad: 'L', key: 'F' }, { name: '마르쉬', easy: '앞으로', col: '#c98410', pad: 'R', key: 'J' }, { name: '팡트', easy: '찌르기', col: TRACK, pad: 'both', key: 'U' }];
 type Phase = 'intro' | 'salute' | 'ready' | 'play' | 'point' | 'end' | 'result';
 const FRAMES: [Pose, number, Face][] = [...Array.from({ length: 12 }, (_, n): [Pose, number, Face] => ['duel', scene(n), 'go']), ...Array.from({ length: 8 }, (_, k): [Pose, number, Face] => ['cheer', k * PI / 4 + .01, 'joy'])];
 
@@ -35,10 +36,12 @@ class FriendView {
 function fence(leave: () => void, again: () => void, party?: Party): Game {
   const pal = party?.seats[1 - party.me] ?? null, duo = party && pal ? new FriendView(party) : null;
   const R = rec('fence'), st = duo ? 1 : party?.st ?? R.stage, S = FENCE_STAGES[st], ids = FENCE_RIVALS[st], who = ids[Math.random() * ids.length | 0], rival = FENCERS.find(f => f.id === who)!, b = duo ?? new Bout(st, rival, party ? [] : R.recent), d = new Duel('fence', pal ? { name: pal.name, look: pal.look, line: '누가 이길까?' } : rival, '먼저 5점이면 승리!', 2.95, FRAMES);
-  let phase: Phase = 'intro', pt = 0, last = 0, won: boolean | null = false, why = '', tip = '', tipAt = 0, cam = 0, slow = 0, beat = 0; const off = [0, 0], fresh: [number, number] = [-9, -9], down = { L: false, R: false }, held = [0, 0];
+  let phase: Phase = 'intro', pt = 0, last = 0, won: boolean | null = false, why = '', tip = '', tipAt = 0, cam = 0, slow = 0, beat = 0; const off = [0, 0], fresh: [number, number] = [-9, -9], down = { L: false, R: false }, held = [0, 0], learn = !party && R.recent.length < 2;
 
-  function press(s: Side, late: number, by: 'touch' | 'key') { d.touch(s, by); down[s] = true; if (phase === 'play' || (duo && phase === 'ready')) { if (b.me.act === 'open') { tip = '아직 못 움직여요!'; tipAt = d.clock; } b.press(s, abs(late) < .3 ? late : 0); } }
+  function press(s: Side, late: number, by: 'touch' | 'key') { d.touch(s, by); down[s] = true; if (phase === 'intro' && learn && pt > .5) pt = max(pt, 9); if (phase === 'play' || (duo && phase === 'ready')) { if (b.me.act === 'open') { tip = '아직 못 움직여요!'; tipAt = d.clock; } b.press(s, abs(late) < .3 ? late : 0); } }
   function release(s: Side) { down[s] = false; b.release(s); }
+  /** 키보드의 바로 가기 키. 화면의 두 버튼을 함께 누른 것과 똑같다 */
+  function tech(code: string, late: number, again: boolean) { if (code !== 'KeyU') return false; if (!again) { press('R', late, 'key'); press('L', late, 'key'); release('L'); release('R'); } return true; }
   const report = (fin: boolean, cut = false) => party?.tell(b.score[0], max(0, party.t), fin, b.score[1], ...(cut ? [1] : []));
   const at = (x: number) => view.W / 2 + (x - cam) * d.h;
   function point(mine: boolean) {
@@ -56,7 +59,7 @@ function fence(leave: () => void, again: () => void, party?: Party): Game {
   }
   function update(dt: number) {
     if (duo) { meet(duo, dt); return; } if (d.tick(dt)) return; if (phase === 'result') { d.rest(); return; } if (slow > 0) { slow -= dt; if (!calm) dt *= .3; } pt += dt;
-    const b = solo; if (phase === 'intro' && pt > 2) { phase = 'salute'; pt = 0; d.shout('살뤼! (인사)', BLUE, .9); }
+    const b = solo; if (phase === 'intro' && pt > (learn ? 9 : 2)) { phase = 'salute'; pt = 0; d.shout('살뤼! (인사)', BLUE, .9); }
     else if (phase === 'salute' && pt > 1.05) { phase = 'ready'; pt = 0; d.shout('앙가르드! (준비)', INK, .6); sfx.ready(); }
     else if (phase === 'ready' && pt > .7) { phase = 'play'; pt = 0; d.shout(b.last ? '마지막 한 점!' : '알레! (시작)', TRACK, .55); sfx.push(false); roar(.35); for (const s of ['L', 'R'] as Side[]) if (down[s]) b.release(s); }
     else if (phase === 'play') {
@@ -109,9 +112,9 @@ function fence(leave: () => void, again: () => void, party?: Party): Game {
     if (i && (f.act === 'lunge' || f.act === 'feint') && st < 2) d.alert(x, -1, '!', CORAL); if (f.act === 'open' && f.t > .1) d.alert(x, i ? -1 : 1, '빈틈', i ? '#ff9a3d' : SOFT);
   }
   function guide(): { s: string; key: Side | 'both' | null } {
-    const no = { s: '', key: null }; if (duo || phase !== 'play' || st > 0) return no; const { me, foe } = b; if (me.act === 'open' || me.act === 'lunge') return no;
-    if (foe.act === 'lunge' && b.gap < REACH + LEAP + .05) return { s: '팡트가 와요! 롱페로 피해요', key: 'L' }; if (foe.act === 'open') return b.reaches(foe) ? { s: '빈틈이다! 두 버튼 팡트!', key: 'both' } : { s: '빈틈이다! 마르쉬!', key: 'R' };
-    if (b.reaches(foe)) return { s: '닿는다! 두 버튼 팡트!', key: 'both' }; if (b.gap > 1.62) return { s: '마르쉬! 앞으로 다가가요', key: 'R' }; return { s: '한 번 더 마르쉬! 또는 기다렸다 롱페', key: null };
+    const no = { s: '', key: null }, both = d.keys ? 'U 키로' : '두 버튼'; if (duo || phase !== 'play' || st > 0) return no; const { me, foe } = b; if (me.act === 'open' || me.act === 'lunge') return no;
+    if (foe.act === 'lunge' && b.gap < REACH + LEAP + .05) return { s: '팡트가 와요! 롱페로 피해요', key: 'L' }; if (foe.act === 'open') return b.reaches(foe) ? { s: `빈틈이다! ${both} 팡트!`, key: 'both' } : { s: '빈틈이다! 마르쉬!', key: 'R' };
+    if (b.reaches(foe)) return { s: `닿는다! ${both} 팡트!`, key: 'both' }; if (b.gap > 1.62) return { s: '마르쉬! 앞으로 다가가요', key: 'R' }; return { s: '한 번 더 마르쉬! 또는 기다렸다 롱페', key: null };
   }
   function panel(x: number, y: number, w: number, h: number) {
     if (h > w * 1.5) { y += (h - w * 1.5) / 2; h = w * 1.5; } const q = x + w / 2, px = clamp(w * .105, 15, 26), near = b.reaches(b.foe), show = S.zone && phase === 'play';
@@ -124,10 +127,10 @@ function fence(leave: () => void, again: () => void, party?: Party): Game {
     g.save(); g.beginPath(); g.rect(0, 0, W, a.SH); g.clip(); if (d.shake > 0 && !calm) g.translate((Math.random() - .5) * 12, (Math.random() - .5) * 12);
     if (slow > 0 && !calm) { const z = 1 + .16 * sin(clamp(slow / .7, 0, 1) * PI), cx = (held[0] + held[1]) / 2; g.translate(cx, d.base); g.scale(z, z); g.translate(-cx, -d.base); }
     d.back(a); piste(); if (last > 0 && phase === 'point' || b.me.act === 'lunge') { fighter(b.foe, 1); fighter(b.me, 0); } else { fighter(b.me, 0); fighter(b.foe, 1); } if (phase !== 'play') { d.tag(d.me, held[0]); d.tag(d.foe, held[1]); } d.drops.draw(false); g.restore();
-    if (phase === 'intro') d.versus(duo ? meetAt(party!.t) : pt); d.board(b.score, phase === 'intro' ? party ? '대결' : S.name : b.last ? '한 점' : String(Math.ceil(b.time)), GOAL, [CORAL, FOE], fresh); const wait = duo && phase !== 'end' ? duo.link.waiting : ''; if (wait || k.s) d.bubble(wait || k.s); d.drawWord();
-    const on = d.clock * 5 % 2 < 1.2; pads(a, { L: d.lit.L > d.clock || down.L, R: d.lit.R > d.clock || down.R, next: k.key === 'L' || k.key === 'R' ? on ? k.key : null : null, both: k.key === 'both', word: '팡트!', names: ['롱페', '마르쉬'], means: ['뒤로', '앞으로'], clock: d.clock, pop: 0 }, panel); d.drops.draw(true);
+    if (phase === 'intro') d.versus(duo ? meetAt(party!.t) : learn ? min(pt, 1.7) : pt); d.board(b.score, phase === 'intro' ? party ? '대결' : S.name : b.last ? '한 점' : String(Math.ceil(b.time)), GOAL, [CORAL, FOE], fresh); const wait = duo && phase !== 'end' ? duo.link.waiting : ''; if (wait || k.s) d.bubble(wait || k.s); d.drawWord();
+    const on = d.clock * 5 % 2 < 1.2; if (phase === 'intro' || phase === 'salute') d.howto(a, HOW, phase === 'intro' && learn && pt > .5); else pads(a, { L: d.lit.L > d.clock || down.L, R: d.lit.R > d.clock || down.R, next: k.key === 'L' || k.key === 'R' ? on ? k.key : null : null, both: k.key === 'both', word: '팡트!', names: ['롱페', '마르쉬'], means: ['뒤로', '앞으로'], clock: d.clock, pop: 0 }, panel); d.drops.draw(true);
   }
-  return { get playing() { return phase !== 'result'; }, press, release, update, draw };
+  return { get playing() { return phase !== 'result'; }, press, release, tech, update, draw };
 }
 const look = (id: string) => FENCERS.find(n => n.id === id)!.look;
 export const FENCE: Sport = {
