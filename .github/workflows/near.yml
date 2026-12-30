@@ -1,4 +1,4 @@
-name: Near on Safari engine
+name: Near on Safari
 on:
   push:
     paths: ['near/**', '.github/workflows/near.yml']
@@ -7,20 +7,22 @@ permissions:
 jobs:
   safari:
     runs-on: macos-latest
-    timeout-minutes: 15
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - run: cd near && npm i --no-save playwright && npx playwright install webkit chromium && node test/ice.mjs
       - run: npm ci
         working-directory: game
       - run: npm ci && npm run check && npm test && PUBLIC_MEET=http://127.0.0.1:8096 npm run build
         working-directory: near
+      - run: npm i --no-save playwright && npx playwright install chromium
+        working-directory: near
       - run: |
+          sudo safaridriver --enable
           node test/meet-server.mjs 8096 dist & sleep 1
-          node test/ipad.mjs http://127.0.0.1:8096/
+          node test/safari.mjs http://127.0.0.1:8096/
         working-directory: near
       - uses: actions/upload-artifact@v6
         if: always()
