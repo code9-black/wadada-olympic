@@ -2,28 +2,29 @@
    글자를 넣는 칸 두 개(한 줄, 여러 줄)만 브라우저의 것이고 나머지는 모두 그린다 */
 import { clamp } from './rules.ts';
 import { INK } from './athlete.ts';
-import { look, save } from './save.ts';
+import { look, save, store } from './save.ts';
 import { packLook, readLook } from './look.ts';
 import { sfx } from './sound.ts';
 import { g, view, text, width, box, path, athlete, button, tap, FONT, SUN, TRACK } from './screen.ts';
-import { CORAL, SKY, drum, pill, qr, roomSky, round, shade, type Home } from './home.ts';
+import { CORAL, drum, pill, roomSky, round, type Home } from './home.ts';
+import { KIDS, TEACHERS } from './page.ts';
 import { klass, type Pass } from './class.ts';
 import { RULES, lockOf, nameOf, ranks, standing, stars, type Kid } from './class-rules.ts';
-import { clearPics, drawSecret, missed } from './secret.ts';
+import { drawForm, openForm } from './join.ts';
+import { clearPin, drawPin, missed } from './pin.ts';
 import type { Trouble } from './net.ts';
 
 const { min, max, ceil, floor } = Math, SOFT = '#7d90b8', MEDAL = ['#ffc331', '#c3cee2', '#e59a63'];
 export const face = (k: Kid) => look(readLook(k.look));
 export const nice = (code: string) => code.slice(0, 4) + ' ' + code.slice(4);
-const base = () => location.href.split('#')[0].replace(/index\.html$/, '');
-export const classUrl = () => base() + '#class=' + klass.code;
-export const keyUrl = () => base() + `#teacher=${klass.code}-${klass.key}`;
+export const classUrl = () => KIDS + '#class=' + klass.code;
+export const keyUrl = () => TEACHERS + `#teacher=${klass.code}-${klass.key}`;
 
 /* ----- 글자 넣는 칸 ----- */
 export const line = document.createElement('input'), sheetOf = document.createElement('textarea'); let used = new Set<HTMLElement>();
 export function fields() {
   for (const e of [line, sheetOf]) { Object.assign(e.style, { position: 'absolute', boxSizing: 'border-box', border: '0', outline: 'none', borderRadius: '18px', padding: '8px 16px', background: '#eaf3fd', color: INK, font: '21px ' + FONT, userSelect: 'text', webkitUserSelect: 'text', touchAction: 'manipulation', resize: 'none', transformOrigin: '0 0' }); e.hidden = true; e.autocomplete = 'off'; document.body.append(e); }
-  line.style.textAlign = 'center'; line.setAttribute('aria-label', '별명'); sheetOf.setAttribute('aria-label', '별명 여러 개'); sheetOf.placeholder = '별명을 한 줄에 하나씩 적거나\n표에서 복사해 붙여 넣으세요';
+  line.style.textAlign = 'center'; line.setAttribute('aria-label', '이름'); sheetOf.setAttribute('aria-label', '별명 여러 개'); sheetOf.placeholder = '별명을 한 줄에 하나씩 적거나\n표에서 복사해 붙여 넣으세요';
 }
 export function lay(e: HTMLElement, x: number, y: number, w: number, h: number) { used.add(e); if (e.hidden) e.hidden = false; Object.assign(e.style, { left: x * view.Z + 'px', top: y * view.Z + 'px', width: w + 'px', height: h + 'px', transform: `scale(${view.Z})` }); }
 /** 한 장면을 다 그린 뒤 쓰지 않은 칸을 숨긴다 */
@@ -66,7 +67,7 @@ export function classDigit(k: string, h: Home) { if (blocked()) return; if (k ==
 function push(d: string, h: Home) { if (typed.length >= 8) return; typed += d; sfx.ding(typed.length * 3); if (typed.length === 8) joinClass(h, typed); }
 export function joinClass(h: Home, code: string, key?: string, next?: () => void, bad?: () => void) { void ask(h, '우리 반 찾는 중', () => klass.join(code, key), () => { typed = ''; if (key) h.go('teacher'); else if (next) next(); else h.go(klass.ask ? 'who' : 'best'); }, () => { typed = ''; if (bad) bad(); else if (h.mode !== 'code') h.go(klass.on ? 'title' : 'code'); }); }
 export function drawCode(h: Home) {
-  const { W, H, l, t, b } = view, land = W > H; roomSky(); if (klass.on) round('back', l + 10, t + 10, () => h.go('title')); else button('선생님이에요', l + 12, t + 12, 112, 40, h.teach, { px: 17, fill: '#fff' });
+  const { W, H, l, t, b } = view, land = W > H; roomSky(); if (klass.on) round('back', l + 10, t + 10, () => h.go('title'));
   const cx = land ? W * .28 : W / 2, all = land ? W * .46 : W - 36, s = min(all / 8.9, 62), y = land ? H * .34 : t + 116; text('반 번호는?', cx, y - (land ? 62 : 60), 36, '#fff', 'center', 10); text('선생님의 QR을 찍거나 번호를 눌러요', cx, y - 25, 19, '#fff', 'center', 5, all);
   for (let i = 0; i < 8; i++) { const x = cx + (i - 4) * s * 1.07 + (i > 3 ? s * .16 : -s * .16), on = i === typed.length; box(x, y, s * .98, s * 1.3, 12, on ? '#fff0b8' : '#fff', 4); if (typed[i]) text(typed[i], x + s * .49, y + s * .68, s * .86, INK, 'center'); }
   if (land) athlete(look(save.look), cx, H - b - 14, H * .3, 'stand', 0, 'joy');
@@ -83,40 +84,46 @@ export function grid<T>(list: T[], x: number, y: number, w: number, h: number, r
 export function pager(pages: number, x: number, y: number) { if (pages > 1) button(`${page + 1} / ${pages} 다음`, x, y, 124, 44, () => { page = (page + 1) % pages; sfx.tick(true); }, { px: 18, fill: '#fff' }); }
 
 /* ----- 나는 누구? ----- */
-let cand: Kid | null = null, fresh: (() => void) | null = null; // cand: 고른 별명, fresh: 새 친구가 비밀 그림까지 정하면 할 일
-/* 별명을 골랐다. 비밀 그림을 정하거나 맞힌 뒤에만 그 아이가 된다 */
-function enter(h: Home, k: Kid, pass: Pass) { cand = null; sfx.ready(); if (klass.pick(k, pass)) h.dressUp(); else if (klass.stand === 'in') h.go(h.then()); }
+let cand: Kid | null = null, asking = '', changing = false; // cand: 고른 이름, asking: 누구의 칸을 채우는 중인지, changing: 비밀번호를 바꾸는 중
+export const startChange = (h: Home) => { klass.dress(); clearPin(); changing = true; h.go('who'); };
+const offline = () => { if (klass.live) return false; clearPin(); trouble = klass.trouble ?? 'offline'; void klass.open().catch(() => {}); return true; };
+function enter(h: Home, k: Kid, pass: Pass) { cand = null; asking = ''; sfx.ready(); klass.pick(k, pass); if (pass.plain) say(h, '비밀번호가 0000이에요. 꾸미기에서 바꿔요'); if (klass.stand === 'in') h.start(); }
+/* 이름을 골랐다. 처음이면 학년, 반, 번호를 넣고, 들어온 적이 있으면 비밀번호를 맞혀야 그 아이가 된다 */
 function secret(h: Home, k: Kid) {
-  const has = lockOf(klass.board, k) !== ''; drawSecret(h, has ? 'enter' : 'set', k.name, k.look, () => { if (cand) cand = null; else klass.letGo(); }, pics => {
-    if (!klass.live) { clearPics(); trouble = klass.trouble ?? 'offline'; void klass.open().catch(() => {}); return; }
-    if (has) { let pass: Pass | null = null; void ask(h, '확인하는 중', async () => { pass = await klass.unlock(k, pics); }, () => { clearPics(); if (pass) enter(h, k, pass); else { sfx.bad(); missed(h); } }, clearPics); }
-    else { let pass: Pass; void ask(h, '비밀 그림을 정하는 중', async () => { pass = await klass.seal(k, pics); }, () => { clearPics(); say(h, '정했어요! 비밀 그림을 꼭 기억해요'); enter(h, k, pass); }, clearPics); }
-  });
+  const out = () => { asking = ''; if (cand) cand = null; else klass.letGo(); };
+  if (lockOf(klass.board, k)) { drawPin(h, 'enter', k.name, k.look, out, pin => { if (offline()) return; let pass: Pass | null = null; void ask(h, '확인하는 중', async () => { pass = await klass.unlock(k, pin); }, () => { clearPin(); if (pass) enter(h, k, pass); else { sfx.bad(); missed(h); } }, clearPin); }); return; }
+  if (asking !== k.id + k.at) { asking = k.id + k.at; openForm(k.name); } drawForm(h, k.name, out, null, (_, s) => { if (offline()) return; let pass: Pass; const l = packLook(save.look); void ask(h, '우리 반에 들어가는 중', async () => { pass = await klass.seal(k, s); }, () => { enter(h, { ...k, look: l }, pass); klass.dress(); }); });
 }
 let waited = false; // 허락을 기다리다가 허락되면 바로 들어간다
 function drawWait(h: Home, stand: 'wait' | 'bar') {
   const { W, H, l, t, b } = view, k = klass.kid!, land = W > H, f = min(H * .4, 210), cx = land ? W * .28 : W / 2, foot = land ? H * .8 : t + 110 + f; waited = true; roomSky(); round('back', l + 10, t + 10, () => h.go('title')); drum(cx, foot + f * .12, f * .42, f * .16, SUN); athlete(face(k), cx, foot, f, 'stand', 0, stand === 'wait' ? 'joy' : 'go');
   const x = land ? W * .5 : 18, w = land ? W * .46 : W - 36, y = land ? max(t + 66, H / 2 - 140) : foot + f * .12 + 24, hh = min(280, H - b - 14 - y); box(x, y, w, hh, 28, '#fff', 6);
   text(stand === 'wait' ? '선생님을 기다려요' : '지금은 들어올 수 없어요', x + w / 2, y + hh * .16, 28, INK, 'center', 0, w - 36); text(stand === 'wait' ? `${k.name}, 선생님이 허락하면 바로 시작해요` + '.'.repeat(1 + (h.clock * 2 | 0) % 3) : `${nameOf(k)}, 선생님께 이야기해 주세요`, x + w / 2, y + hh * .33, 19, '#6b7ba6', 'center', 0, w - 30);
-  const bh = min(62, hh * .24), can = klass.mayGuest; if (can) button('손님으로 먼저 하기', x + 18, y + hh * .47, w - 36, bh, () => { waited = false; klass.asGuest(); h.go(h.then()); }, { px: 22, big: true, fill: SUN, sub: '기록은 안 남아요' }); button('다른 이름 고르기', x + 18, y + hh * (can ? .47 : .58) + (can ? bh + 10 : 0), w - 36, min(52, bh), () => { waited = false; klass.letGo(); }, { px: 19 });
+  const bh = min(62, hh * .24), can = klass.mayGuest; if (can) button('손님으로 먼저 하기', x + 18, y + hh * .47, w - 36, bh, () => { waited = false; klass.asGuest(); h.start(); }, { px: 22, big: true, fill: SUN, sub: '기록은 안 남아요' }); button('다른 이름 고르기', x + 18, y + hh * (can ? .47 : .58) + (can ? bh + 10 : 0), w - 36, min(52, bh), () => { waited = false; klass.letGo(); }, { px: 19 });
 }
 export function drawWho(h: Home) {
-  if (fresh && klass.making) { drawSecret(h, 'set', save.nick, packLook(save.look), () => { fresh = null; h.go('locker'); }, pics => { const next = fresh!; void ask(h, '우리 반에 들어가는 중', () => klass.enroll(pics), () => { fresh = null; clearPics(); next(); }); }); return; } fresh = null;
+  if (changing && klass.kid && !klass.need) { const k = klass.kid; drawPin(h, 'new', k.name, k.look, () => { changing = false; h.go('locker'); }, pin => { if (!offline()) void ask(h, '바꾸는 중', () => klass.changePin(pin), () => { changing = false; clearPin(); sfx.ready(); say(h, '바꿨어요. 새 비밀번호를 꼭 기억해요'); h.go('title'); }, clearPin); }); return; } if (!isBusy()) changing = false;
+  // 처음 온 아이: 한 화면에서 넣고 바로 시작한다
+  if (klass.making && klass.on) {
+    if (asking !== 'new') { asking = 'new'; openForm(); }
+    drawForm(h, '', null, klass.board.kids.length ? () => { asking = ''; klass.letGo(); } : null, (name, s) => {
+      if (offline()) return; if (klass.taken(name)) { sfx.bad(); say(h, '이미 있는 이름이에요. 조금 다르게 적어 볼까요?'); return; } save.nick = name; store();
+      void ask(h, '우리 반에 들어가는 중', () => klass.enroll(s), () => { asking = ''; if (klass.stand === 'in') { say(h, `${name}, 반가워요!`); h.start(); } });
+    }); return;
+  }
   if (cand) { const k = klass.board.kids.find(x => x.id === cand!.id && x.at === cand!.at); if (k && standing(klass.board, k) !== 'bar') { secret(h, k); return; } cand = null; }
   if (klass.chosen && klass.kid && klass.stand !== 'in') { drawWait(h, klass.stand as 'wait' | 'bar'); return; }
   if (klass.kid && klass.need) { waited = false; secret(h, klass.kid); return; }
-  if (waited && !blocked()) { waited = false; if (klass.kid) { sfx.ready(); say(h, '선생님이 허락했어요. 가자!'); h.go(h.then()); return; } klass.letGo(); say(h, '선생님께 이야기하고 다시 들어와요'); }
+  if (waited && !blocked()) { waited = false; if (klass.kid) { sfx.ready(); say(h, '선생님이 허락했어요. 가자!'); h.start(); return; } klass.letGo(); say(h, '선생님께 이야기하고 다시 들어와요'); }
   const { W, H, l, r, t, b } = view, land = W > H, kids = klass.board.kids; roomSky(); round('back', l + 10, t + 10, () => h.go('title')); text(klass.board.name ? klass.board.name + ', 나는 누구?' : '나는 누구?', W / 2, t + 36, land ? clamp(H * .09, 30, 42) : 32, '#fff', 'center', 9, W - 150);
   const y0 = t + 72, foot = 74, pages = grid<Kid>(kids, l + 12, y0, W - l - r - 24, H - b - foot - y0 - 4, 1.18, 128, 66, (k, x, y, w, hh) => {
-    const st = standing(klass.board, k), d = tap(x, y, w, hh, () => { if (st === 'bar') { sfx.bad(); say(h, '선생님께 이야기해 주세요'); return; } if (!klass.live) { trouble = klass.trouble ?? 'offline'; void klass.open().catch(() => {}); return; } sfx.ready(); clearPics(); cand = k; }) ? 3 : 0; if (st === 'bar') g.globalAlpha = .45; box(x, y + d, w, hh, 18, st === 'wait' ? '#fff0b8' : '#fff', d ? 1 : 4); const f = clamp(w * .17, 11, 19); g.save(); path(x + 4, y + d + 4, w - 8, hh - f * 1.7 - 4, 15); g.fillStyle = '#d8efff'; g.fill(); g.clip(); athlete(face(k), x + w * .5, y + d + hh * 1.12, hh * 1.05, 'stand', 0, 'joy'); g.restore(); text(nameOf(k), x + w / 2, y + d + hh - f * .85, f, INK, 'center', 0, w - 8); g.globalAlpha = 1;
+    const st = standing(klass.board, k), d = tap(x, y, w, hh, () => { if (st === 'bar') { sfx.bad(); say(h, '선생님께 이야기해 주세요'); return; } if (!klass.live) { trouble = klass.trouble ?? 'offline'; void klass.open().catch(() => {}); return; } sfx.ready(); clearPin(); cand = k; }) ? 3 : 0; if (st === 'bar') g.globalAlpha = .45; box(x, y + d, w, hh, 18, st === 'wait' ? '#fff0b8' : '#fff', d ? 1 : 4); const f = clamp(w * .17, 11, 19); g.save(); path(x + 4, y + d + 4, w - 8, hh - f * 1.7 - 4, 15); g.fillStyle = '#d8efff'; g.fill(); g.clip(); athlete(face(k), x + w * .5, y + d + hh * 1.12, hh * 1.05, 'stand', 0, 'joy'); g.restore(); text(nameOf(k), x + w / 2, y + d + hh - f * .85, f, INK, 'center', 0, w - 8); g.globalAlpha = 1;
   });
   if (!kids.length) text(klass.known ? '아직 아무도 없어요. 첫 번째 선수가 되어 봐요!' : '우리 반 명단을 가져오는 중이에요', W / 2, (y0 + H - b - foot) / 2, 24, '#fff', 'center', 7, W - 40);
-  const y = H - b - foot + 4, gw = klass.mayGuest ? min(170, W * .3) : -12, pw = pages > 1 ? 134 : 0, nw = min(420, W - gw - 40 - pw), x = (W - gw - 12 - nw - pw) / 2; if (klass.mayGuest) button('손님으로 하기', x, y + 3, gw, 56, () => { klass.asGuest(); h.go(h.then()); }, { px: 19, sub: '기록이 안 남아요', fill: '#fff' });
-  const shut = klass.board.gate?.m === 'shut'; if (shut) button('새 친구는 받지 않아요', x + gw + 12, y + 3, nw, 56, () => {}, { px: 21, off: true, sub: '선생님께 이야기해 주세요' });
-  else pill('처음 왔어요!', x + gw + 12, y, nw, 62, () => { if (!klass.live) { trouble = klass.trouble ?? 'offline'; void klass.open().catch(() => {}); return; } klass.blank(); h.go('locker'); }, { ...CORAL, main: true, t: h.clock, px: 27 }); pager(pages, x + gw + nw + 22, y + 9);
+  const y = H - b - foot + 4, gw = klass.mayGuest ? min(170, W * .3) : -12, pw = pages > 1 ? 134 : 0, nw = min(420, W - gw - 40 - pw), x = (W - gw - 12 - nw - pw) / 2; if (klass.mayGuest) button('손님으로 하기', x, y + 3, gw, 56, () => { klass.asGuest(); h.start(); }, { px: 19, sub: '기록이 안 남아요', fill: '#fff' });
+  const shut = klass.board.gate?.m === 'shut' || klass.outed; if (shut) button('새 친구는 받지 않아요', x + gw + 12, y + 3, nw, 56, () => {}, { px: 21, off: true, sub: '선생님께 이야기해 주세요' });
+  else pill('처음 왔어요!', x + gw + 12, y, nw, 62, () => { if (!klass.live) { trouble = klass.trouble ?? 'offline'; void klass.open().catch(() => {}); return; } klass.blank(); }, { ...CORAL, main: true, t: h.clock, px: 27 }); pager(pages, x + gw + nw + 22, y + 9);
 }
-/** 별명과 모습을 다 만들었다. 비밀 그림을 정하면 명단에 들어간다 */
-export function enroll(h: Home, next: () => void) { fresh = next; clearPics(); h.go('who'); }
 
 /* ----- 베스트 플레이어 ----- */
 let chosen: string | null = null;
@@ -124,7 +131,7 @@ export function drawBest(h: Home) {
   const { W, H, l, r, t, b } = view, land = W > H, ck = h.clock, B = klass.board, by = new Map(B.kids.map(k => [k.id, k])), me = klass.kid, S = stars(B), sport = chosen ? h.sports.find(s => s.id === chosen) : undefined; roomSky(); round('back', l + 10, t + 10, () => { chosen = null; h.go('title'); });
   const mine = (id: string) => me?.id === id, called = (id: string) => mine(id) ? me!.name : nameOf(by.get(id)), top = t + (land ? 70 : 76), lw = land ? (W - l - r) * .43 : W - 28, lx = land ? l + 14 : 14, lh = land ? H - top - b - 14 : H * .4;
   text('우리 반 베스트 플레이어', W / 2, t + 36, land ? clamp(H * .085, 28, 40) : 28, '#fff', 'center', 9, W - (land ? 280 : 130));
-  if (klass.teacher) button('학생 관리', W - r - 124, t + 12, 112, 44, () => h.go('teacher'), { px: 19, fill: '#fff' });
+  if (klass.teacher) button('우리 반 명단', W - r - 124, t + 12, 112, 44, () => h.go('teacher'), { px: 19, fill: '#fff' });
   // 시상대: 모든 종목을 합친 메달 순위, 또는 고른 종목의 순위
   box(lx, top, lw, lh, 28, '#fff', 6); path(lx + 8, top + 8, lw - 16, lh - 60, 22); const sky = g.createLinearGradient(0, top, 0, top + lh); sky.addColorStop(0, sport?.colors[0] ?? '#ffeb9c'); sky.addColorStop(1, sport?.colors[1] ?? '#ffbf3b'); g.fillStyle = sky; g.fill();
   const rows = sport ? ranks(B, sport.id).map(x => ({ id: x.id, word: RULES[sport.id].text(x.v), medals: null as null | [number, number, number] })) : S.map(x => ({ id: x.id, word: '', medals: x.medals })), cx = lx + lw / 2, floorY = top + lh - 62, u = min((lh - 166) / 2.4, lw / 3.5), f = clamp(u * .2, 14, 20);

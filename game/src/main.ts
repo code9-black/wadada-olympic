@@ -4,8 +4,10 @@ import { INK, SHIRTS, type Face, type Look, type Pose } from './athlete.ts';
 import { save, store, myLook, rec } from './save.ts';
 import { sfx, roar, unlock, setOn, pause, music, claps } from './sound.ts';
 import { drawDoor, drawTeacher, teacherDoor } from './teacher.ts';
-import { klass, rested, classLink, teacherHash, ticketIn } from './class.ts';
-import { blocked, classDigit, drawBest, drawCode, drawWho, enroll, fields, joinClass, say as notice, sweep, typing, veil } from './classroom.ts';
+import { TEACHER, moved } from './page.ts';
+import { klass, rested, classLink, ticketIn } from './class.ts';
+import { blocked, classDigit, drawBest, drawCode, drawWho, fields, joinClass, say as notice, sweep, typing, veil } from './classroom.ts';
+import { pinKey } from './pin.ts';
 import { prepare, prepareSome } from './sprite.ts';
 import { cv, g, view, quality, mount, fit, text, width, box, path, athlete, button, tap, clearSpots, click, enter, hold, SUN, PAPER, TRACK, BLUE, FONT } from './screen.ts';
 import { drawMoves } from './moves.ts';
@@ -214,7 +216,7 @@ addEventListener('keydown', e => {
   if (mode === 'event' && E?.key && !typing()) { if (E.key(e.code)) { e.preventDefault(); wake(); return; } }
   if (e.target === nick) { if (e.key === 'Enter' && !e.isComposing) nick.blur(); return; } if (typing()) return;
   wake(); if (e.key === 'Enter' && !e.repeat) enter(); else if (e.key === 'Escape' && mode !== 'title') { if (net.inside) back(home); else menu(); }
-  if (mode === 'join') { digit(e.key, home); return; } if (mode === 'code') { classDigit(e.key, home); return; }
+  if (mode === 'join') { digit(e.key, home); return; } if (mode === 'code') { classDigit(e.key, home); return; } if (mode === 'who') { if (!blocked()) pinKey(e.key, home); return; }
   const s = KEYS[e.code]; if (!s || e.repeat) return;
   if (mode === 'title') dash(); else if (mode === 'pick') { const r = rec(save.sport); r.stage = clamp(r.stage + (s === 'L' ? -1 : 1), 0, (sportOf(save.sport).levels?.length ?? 3) - 1); store(); sfx.tick(s === 'L'); }
   else if (mode === 'sports' && !net.inside) { save.sport = SPORTS[clamp(SPORTS.indexOf(sportOf(save.sport)) + (s === 'L' ? -1 : 1), 0, SPORTS.length - 1)].id; store(); sfx.tick(s === 'L'); }
@@ -488,29 +490,27 @@ let wipe = -9; // 화면이 바뀔 때 색 띠가 휙 지나간다
 const social = () => mode === 'friends' || mode === 'join' || mode === 'lobby' || net.inside;
 const hall = () => { if (mode === 'race' || mode === 'result' || mode === 'event') return; roar(0); claps(0); music(social() ? 'lobby' : 'title'); };
 const wake = () => { unlock(save.sound); hall(); };
-let after: Screen = 'title', first = false, next: Screen = 'title'; // after: 꾸미기를 마치면 돌아갈 곳, next: 누구인지 고른 뒤에 갈 곳
+let after: Screen = 'title', next: Screen = 'title'; // after: 꾸미기를 마치면 돌아갈 곳, next: 누구인지 고른 뒤에 갈 곳
 const FUN = ['번개토끼', '씩씩한곰', '날쌘여우', '웃는고래', '용감한콩', '쌩쌩거북', '통통감자', '반짝별', '와다닭', '빠른만두'];
 const home: Home = {
-  clock: 0, crowd: [], begin: () => begins(), teach: () => teacherDoor(home), full: document.fullscreenEnabled ? () => void full() : null, friends: () => home.go('friends'),
+  clock: 0, crowd: [], full: document.fullscreenEnabled ? () => void full() : null, friends: () => home.go('friends'),
   sports: SPORTS, get room() { return net.inside; }, get sport() { return sportOf(net.inside ? net.game : save.sport); }, choose(id) { if (net.inside) net.setGame(id); else { save.sport = id; store(); } },
   practice: k => { unlock(save.sound); practice(k); },
   sound() { save.sound = !save.sound; store(); unlock(save.sound); setOn(save.sound); },
-  get mode() { return mode; }, get first() { return first; }, then() { const to = next; next = 'title'; return to; },
-  dressUp() { const to = home.then(); home.go('locker'); first = true; after = to; },
+  get mode() { return mode; }, then() { const to = next; next = 'title'; return to; },
+  start() { const to = home.then(); home.go(to); if (to === 'join') goInvited(home); },
   done() {
     if (save.nick !== klass.kid?.name && klass.taken(save.nick)) { sfx.bad(); notice(home, '이미 있는 별명이에요. 다른 별명을 지어 볼까요?'); return; }
-    if (!first) { klass.dress(); home.go(after); return; }
-    nick.blur(); if (!save.nick) save.nick = nick.value = FUN[Math.random() * FUN.length | 0]; store(); const on = () => { first = false; if (klass.ask) { next = after; home.go('who'); return; } const to = after; home.go(to); if (to === 'join') goInvited(home); };
-    if (klass.making) enroll(home, on); else { klass.dress(); on(); }
+    nick.blur(); klass.dress(); home.go(after);
   },
   go(to) {
+    if (TEACHER) { if (!klass.on || to === 'code') to = 'door'; } else if (to === 'door' || to === 'teacher') to = 'title'; // 선생님 화면은 선생님 주소에만 있다
     if (!klass.on && to !== 'door' && to !== 'code') { if (to === 'join') next = to; to = 'code'; } // 반에 들어온 기기에서만 게임이 열린다
     if (klass.ask && !net.inside && (to === 'sports' || to === 'pick' || to === 'friends' || to === 'join' || to === 'locker')) { next = to; to = 'who'; } // 기록이 아이에게 붙도록 누구인지부터 고른다
-    if (to === 'who' || to === 'door') first = false; else if (to === 'locker' && klass.making) { first = true; after = home.then(); }
     if (mode === 'locker' && !klass.making && save.nick !== klass.kid?.name && klass.taken(save.nick)) { save.nick = klass.kid?.name ?? '손님'; store(); }
     // 친구를 만나기 전에 별명부터 짓는다
     if (mode === 'locker' && to !== 'door') { if (after !== 'title' && !save.nick) { save.nick = nick.value = FUN[Math.random() * FUN.length | 0]; store(); } if (net.inside) net.profile(profile()); }
-    if (to === 'locker') { if (!first) after = net.inside ? 'lobby' : 'title'; nick.value = save.nick; } else if ((to === 'friends' || to === 'join') && !save.nick) { after = to; to = 'locker'; }
+    if (to === 'locker') { after = net.inside ? 'lobby' : 'title'; nick.value = save.nick; } else if ((to === 'friends' || to === 'join') && !save.nick) { after = to; to = 'locker'; }
     wipe = clock; if (to === 'race') play(); else { mode = to; E = null; nick.hidden = true; parts = []; ui.big = ''; hall(); layout(); } }
 };
 function menu() { home.go('title'); wake(); }
@@ -554,13 +554,16 @@ net.onRace = called;
 /* 반이 없어졌거나 번호가 바뀌면, 하던 경기는 마치고 반 번호 화면으로 간다 */
 klass.onGone = () => { notice(home, '반 번호가 바뀌었어요. 새 QR을 찍어 주세요'); if (mode !== 'race' && mode !== 'event' && mode !== 'result' && mode !== 'door') { net.leave(); home.go('code'); } };
 const reopen = () => { if (klass.on) klass.open().catch(e => { if (e?.kind === 'empty') { klass.quit(); klass.onGone(); } }); };
-const room = invited(), link = classLink(), ticket = location.hash.includes('=') ? ticketIn(location.hash) : null, begins = () => { if (klass.ask) { next = room ? 'join' : 'title'; home.go('who'); } else home.go(room ? 'join' : 'title'); };
-if (link) { if (link.key || !room) try { history.replaceState(null, '', location.pathname + location.search); } catch { /* 주소를 못 바꾸는 곳 */ } mode = 'who'; joinClass(home, link.code, link.key, begins, begins); } // 선생님 링크는 주소 칸에 남기지 않는다
-else if (ticket) { try { history.replaceState(null, '', location.pathname + location.search + '#teacher'); } catch { /* 주소를 못 바꾸는 곳 */ } teacherDoor(home, ticket); }
-else if (teacherHash()) teacherDoor(home); // 주소는 그대로 두어 즐겨찾기와 새로 고침이 된다
+const leaving = moved(), room = invited(), link = classLink(), ticket = location.hash.includes('=') ? ticketIn(location.hash) : null, begins = () => { if (link && !TEACHER && klass.on && !klass.been && klass.board.gate?.m !== 'shut' && !klass.outed && klass.ask) klass.blank(); if (klass.ask) { next = room ? 'join' : 'title'; home.go('who'); } else home.go(room ? 'join' : 'title'); };
+if (leaving) mode = 'who';
+else if (TEACHER && !link?.key && !ticket) teacherDoor(home);
+else if (link) { if (link.key || !room) try { history.replaceState(null, '', location.pathname + location.search); } catch { /* 주소를 못 바꾸는 곳 */ } mode = 'who'; joinClass(home, link.code, link.key, begins, begins); } // 선생님 링크는 주소 칸에 남기지 않는다
+else if (ticket) { try { history.replaceState(null, '', location.pathname + location.search); } catch { /* 주소를 못 바꾸는 곳 */ } teacherDoor(home, ticket); }
 else { reopen(); if (room || !klass.on || !save.nick) begins(); }
-addEventListener('hashchange', () => { if (teacherHash() || classLink() || location.hash.includes('=') && ticketIn(location.hash)) location.reload(); }); // 게임을 켜 둔 채 주소만 고친 선생님
+addEventListener('hashchange', () => { if (/^#teacher/i.test(location.hash) || classLink() || location.hash.includes('=') && ticketIn(location.hash)) location.reload(); }); // 게임을 켜 둔 채 주소만 고친 선생님
 addEventListener('online', () => { if (klass.on && !klass.live) reopen(); });
+/* 선생님이 내보냈거나 명단에서 뺀 아이는 경기 중이어도, 친구 방에 있어도 바로 나온다 */
+setInterval(() => { if (TEACHER || !klass.on || !klass.live || !klass.chosen || (klass.kid && klass.stand !== 'bar') || mode === 'who' || mode === 'title' || mode === 'best') return; const gone = !klass.kid; net.leave(); if (gone) klass.letGo(); home.go('who'); if (gone) notice(home, '선생님이 명단에서 뺐어요'); }, 500);
 setInterval(() => { if (!rested() || net.inside || mode === 'race' || mode === 'event' || mode === 'result' || mode === 'drill') return; klass.letGo(); if (mode !== 'title' && mode !== 'teacher' && mode !== 'door' && mode !== 'who' && mode !== 'code') home.go('title'); }, 5000); // 놓고 간 패드로 다른 아이가 그 별명을 쓰지 않게
 requestAnimationFrame(t => { prev = t; frame(t); });
 /* ----- 새 판이 올라오면 첫 화면에서 스스로 새로 고침한다. 같은 판으로는 한 번만 한다 ----- */

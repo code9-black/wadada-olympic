@@ -2,6 +2,7 @@
    지지직거리지 않게 하는 세 가지: 모든 소리는 0에서 부드럽게 시작하고 끝난다, 한꺼번에 나는 소리의 수를 막는다,
    마지막에 소리 크기를 눌러 최대 크기를 넘지 않는다 */
 import { LOUD, SONGS, pick, type Place } from './songs.ts';
+import { KIDS } from './page.ts';
 import crowdUrl from './sound/crowd.mp3';
 import clapsUrl from './sound/claps.mp3';
 import yayUrl from './sound/yay.mp3';
@@ -21,7 +22,7 @@ let ac: AudioContext | null = null, out: GainNode, noiseBuf: AudioBuffer, voices
 const bufs: Partial<Record<Name, AudioBuffer>> = {}, loops: Partial<Record<Name, { src: AudioBufferSourceNode; g: GainNode }>> = {}, want: Partial<Record<Name, number>> = {};
 
 async function bytes(url: string) {
-  if (!url.startsWith('data:')) return fetch(url).then(r => { if (!r.ok) throw new Error('소리 파일'); return r.arrayBuffer(); });
+  if (!url.startsWith('data:')) return fetch(KIDS + url.slice(url.indexOf('static/'))).then(r => { if (!r.ok) throw new Error('소리 파일'); return r.arrayBuffer(); });
   const s = atob(url.slice(url.indexOf(',') + 1)), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b.buffer;
 }
 async function loadAll(a: AudioContext) { // 하나씩 풀어서 느린 기기가 멈칫하지 않게 한다

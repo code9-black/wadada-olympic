@@ -7,7 +7,7 @@ import { save, store, myLook, rec } from './save.ts';
 import type { Sport } from './play.ts';
 import { sfx } from './sound.ts';
 import { klass } from './class.ts';
-import { classPill } from './classroom.ts';
+import { classPill, startChange } from './classroom.ts';
 import { anyLook } from './look.ts';
 import qrcode from 'qrcode-generator';
 import { g, view, text, width, box, path, athlete, button, tap, FONT, BLUE } from './screen.ts';
@@ -18,7 +18,7 @@ const npc = (id: string) => NPCS.find(n => n.id === id)!;
 type C = CanvasRenderingContext2D;
 export type Screen = 'title' | 'sports' | 'pick' | 'locker' | 'race' | 'friends' | 'join' | 'lobby' | 'code' | 'who' | 'best' | 'door' | 'teacher' | 'moves' | 'drill';
 export interface Home {
-  clock: number; crowd: HTMLCanvasElement[]; /** 처음 켠 것처럼: 별명이 없으면 내 선수 만들기부터 */ begin(): void; /** 선생님 화면으로 */ teach(): void; go(to: Screen): void; /** 누구인지 고른 뒤에 갈 곳 */ then(): Screen; readonly mode: string; /** 별명과 캐릭터를 처음 만드는 중 */ first: boolean; /** 별명은 있고 캐릭터만 처음 만든다 */ dressUp(): void; done(): void; sound(): void; full: (() => void) | null;
+  clock: number; crowd: HTMLCanvasElement[]; go(to: Screen): void; /** 누구인지 고른 뒤에 갈 곳 */ then(): Screen; /** 누구인지 정해졌으니 가려던 곳으로. 친구가 부른 방이면 바로 들어간다 */ start(): void; readonly mode: string; done(): void; sound(): void; full: (() => void) | null;
   sports: Sport[]; sport: Sport; choose(id: string): void;
   /** 지금 종목의 기술 k를 연습한다 */ practice(k: number): void;
   /** 방 안에서 종목을 고르는 중인지 */
@@ -200,15 +200,15 @@ export function drawPick(h: Home) {
 }
 
 /* ----- 내 선수 꾸미기 -----
-   처음에는 별명과 몸(성별, 머리, 키, 체형)만 고른다. 옷, 액세서리, 운동화는 나중에 '옷' 쪽에서. 모두 겉모습일 뿐 실력은 같다 */
+   처음 들어올 때는 성별만 고른다(join.ts). 몸(머리, 키, 체형)과 옷, 액세서리, 운동화는 나중에 '옷' 쪽에서. 모두 겉모습일 뿐 실력은 같다 */
 export interface Slot { x: number; y: number; w: number; h: number }
-let hopTill = 0, tab = 0, hairSet = false;
+let hopTill = 0, tab = 0;
 export function drawLocker(h: Home): Slot {
-  const { W, H, l, r, t, b } = view, land = W > H, ck = h.clock, cx = land ? l + (W - l) * .24 : W / 2, kh = land ? H * .54 : min(H * .24, 250), foot = land ? H * .82 : t + 76 + kh * 1.12, L = save.look; if (h.first) tab = 0;
+  const { W, H, l, r, t, b } = view, land = W > H, ck = h.clock, cx = land ? l + (W - l) * .24 : W / 2, kh = land ? H * .54 : min(H * .24, 250), foot = land ? H * .82 : t + 76 + kh * 1.12, L = save.look;
   scene('locker', c => { sky(c, CLOUDS); blot(c, cx, foot + kh * .2, kh * .55, .3, '30,90,150'); drum(cx, foot + kh * .2, kh * .42, kh * .17, '#ffc331', c); });
   athlete(myLook(), cx, foot + kh * .03, kh, ck < hopTill ? 'cheer' : 'stand', ck * 9, 'joy');
-  if (h.first) { if (klass.making) round('back', l + 10, t + 10, () => { klass.letGo(); h.go('who'); }); text('내 선수 만들기', land ? cx + (klass.making ? 20 : 0) : W / 2, t + 34, 30, '#fff', 'center', 9, land ? W * .36 : W - 130); }
-  else { round('back', l + 10, t + 10, h.done); ['몸', '옷'].forEach((s, i) => button(s, l + 68 + i * 88, t + 11, 80, 44, () => { tab = i; sfx.tick(true); }, { px: 21, fill: tab === i ? '#ff6b58' : '#fff', col: tab === i ? '#fff' : INK })); }
+  round('back', l + 10, t + 10, h.done); ['몸', '옷'].forEach((s, i) => button(s, l + 68 + i * 88, t + 11, 80, 44, () => { tab = i; sfx.tick(true); }, { px: 21, fill: tab === i ? '#ff6b58' : '#fff', col: tab === i ? '#fff' : INK }));
+  if (klass.kid && !klass.need && klass.live && !h.room) button('비밀번호 바꾸기', land ? cx - 74 : W - r - 142, land ? H - b - 54 : t + 11, land ? 148 : 130, 44, () => startChange(h), { px: 17, fill: klass.plain ? '#ffcb3d' : '#fff' });
   const m = 16, x = (land ? W * .47 : 14) + m, w = min(W - r - 14 - m - x, 460), n = 7, gap = 6, s = min(52, (w - gap * (n - 1)) / n), step = land ? min(s + 9, (H - 172) / 3) : s + 11, need = 46 + 10 + step * 3 + 58, top = land ? (H - need) / 2 : min(foot + kh * .36, H - b - need - 24);
   box(x - m, top - m + 2, w + m * 2, need + m * 2 - 4, 30, '#fff', 6);
   const ch = () => { store(); hopTill = h.clock + .8; sfx.ding(hits++ % 24); }, one = min(s, step - 7);
@@ -217,8 +217,8 @@ export function drawLocker(h: Home): Slot {
   const face = (o: Partial<Look>, a: number, c: number) => athlete({ ...myLook(), acc: 0, tall: 1, ...o }, a + s * .46, c + one * (o.acc === 4 || o.acc === 6 ? 2.2 : 2.05), one * 1.82, 'stand', 0, 'joy');
   if (tab === 0) {
     const half = (w - gap) / 2, third = (half - 8 - gap * 2) / 3, f = min(19, one * .4);
-    tiles(0, 2, L.sex, i => { L.sex = i; if (h.first && !hairSet) L.hair = i ? 4 : 0; }, (i, a, c, tw) => { face({ girl: i === 1, hair: i ? 4 : 0 }, a + tw * .16, c); text(i ? '여자' : '남자', a + tw * .62, c + one / 2 + 1, f * 1.1, INK, 'center'); }, x, half);
-    tiles(1, HAIRS.length, L.hair, i => { L.hair = i; hairSet = true; }, (i, a, c) => face({ hair: i }, a, c));
+    tiles(0, 2, L.sex, i => { L.sex = i; }, (i, a, c, tw) => { face({ girl: i === 1, hair: i ? 4 : 0 }, a + tw * .16, c); text(i ? '여자' : '남자', a + tw * .62, c + one / 2 + 1, f * 1.1, INK, 'center'); }, x, half);
+    tiles(1, HAIRS.length, L.hair, i => { L.hair = i; }, (i, a, c) => face({ hair: i }, a, c));
     const whole = (o: Partial<Look>, a: number, c: number, tw: number, k: number) => athlete({ ...myLook(), acc: 0, tall: 1, ...o }, a + tw / 2, c + one * .95, one * k, 'stand', 0, 'joy');
     tiles(2, 3, L.tall, i => { L.tall = i; }, (i, a, c, tw) => whole({}, a, c, tw, [.52, .66, .8][i]), x, third); tiles(2, 3, L.build, i => { L.build = i; }, (i, a, c, tw) => whole({ build: i }, a, c + one * .42, tw, 1.18), x + w - third * 3 - gap * 2, third);
   } else {
@@ -226,7 +226,7 @@ export function drawLocker(h: Home): Slot {
     tiles(1, ACCS.length, L.acc, i => { L.acc = i; }, (i, a, c) => { if (i === 5) athlete({ ...myLook(), acc: 5, tall: 1 }, a + s * .62, c + one * 1.35, one * 1.55, 'stand', 0, 'joy'); else if (i) face({ acc: i }, a, c); else { g.strokeStyle = '#9fb0cf'; g.lineWidth = 5; g.lineCap = 'round'; g.beginPath(); g.moveTo(a + s * .34, c + one * .34); g.lineTo(a + s * .66, c + one * .66); g.moveTo(a + s * .66, c + one * .34); g.lineTo(a + s * .34, c + one * .66); g.stroke(); } });
     tiles(2, SHOES.length, L.shoe, i => { L.shoe = i; }, (i, a, c) => { g.save(); g.translate(a + s * .4, c + one * .5); g.scale(one * 4.6, one * 4.6); g.beginPath(); g.moveTo(-.045, -.03); g.quadraticCurveTo(0, -.045, .03, -.028); g.quadraticCurveTo(.06, -.008, .098, .002); g.quadraticCurveTo(.118, .016, .108, .036); g.lineTo(-.05, .036); g.quadraticCurveTo(-.062, 0, -.045, -.03); g.closePath(); g.lineWidth = .012; g.lineJoin = 'round'; g.strokeStyle = '#8fa3c8'; g.stroke(); g.fillStyle = SHOES[i]; g.fill(); g.lineCap = 'round'; g.lineWidth = .014; g.strokeStyle = '#ff7a5c'; g.beginPath(); g.moveTo(-.046, .031); g.lineTo(.102, .031); g.stroke(); g.restore(); });
   }
-  const by = top + 56 + step * 3, any = () => { const o = anyLook(); Object.assign(L, tab ? { col: o.col, acc: o.acc, shoe: o.shoe } : { hair: o.hair, tall: o.tall, build: o.build }); hairSet = true; ch(); };
+  const by = top + 56 + step * 3, any = () => { const o = anyLook(); Object.assign(L, tab ? { col: o.col, acc: o.acc, shoe: o.shoe } : { hair: o.hair, tall: o.tall, build: o.build }); ch(); };
   pill('아무거나!', x, by, w * .43, 56, any, { ...SKY, px: 22 }); pill('좋았어!', x + w * .43 + 10, by, w * .57 - 10, 56, h.done, { ...CORAL, main: true, t: ck, px: 25 });
   const k = klass.kid; if (k?.ok) { box(x, top, w, 46, 23, '#eaf3fd'); text(k.name, x + w / 2, top + 24, 21, INK, 'center'); } return { x, y: top, w, h: k?.ok ? 0 : 46 };
 }
