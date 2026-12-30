@@ -166,6 +166,8 @@ export const klass = {
   wipe(sport: string, id: string) { return admin({ [`best/${sport}/${id}`]: null }); },
   /** 명단은 두고 기록만 모두 지운다 */
   wipeAll() { return admin({ best: null }); },
+  /** 이 기기에서 선생님 권한을 뺀다. 반은 그대로고, 이 기기는 아이들 기기가 된다. 다시 관리하려면 선생님 열쇠 링크가 있어야 한다 */
+  disown() { my.keys = {}; delete my.boss; delete my.pass; delete my.invite; my.kid = null; klass.guest = false; klass.making = false; use(''); keep(); sit(); },
   async destroy() { moving = true; try { await admin({ '': null }); } finally { moving = false; } delete my.keys[my.code]; klass.quit(); },
   title(s: string) { return admin({ name: s || null }); },
   /** 우리 학교의 다른 반과도 함께하기를 할지 */
