@@ -13,11 +13,10 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
+      - run: cd near && npm i --no-save playwright && npx playwright install webkit chromium && node test/ice.mjs
       - run: npm ci
         working-directory: game
       - run: npm ci && npm run check && npm test && PUBLIC_MEET=http://127.0.0.1:8096 npm run build
-        working-directory: near
-      - run: npm i --no-save playwright && npx playwright install webkit chromium
         working-directory: near
       - run: |
           node test/meet-server.mjs 8096 dist & sleep 1
