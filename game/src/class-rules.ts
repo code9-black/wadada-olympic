@@ -16,6 +16,11 @@ export const standing = (b: Board, k: Kid): 'in' | 'wait' | 'bar' => b.bar?.incl
 export const lockOf = (b: Board, k: Kid) => { const o = b.lock?.[k.id]; return o && o.c === k.at ? o.l : ''; };
 /** 다른 아이가 이미 쓰는 별명인지. 빈칸은 빼고 견준다 */
 export const takenBy = (b: Board, name: string, but = '') => { const s = name.replace(/\s/g, ''); return s !== '' && b.kids.some(k => k.id !== but && k.name.replace(/\s/g, '') === s); };
+/** 아이가 스스로 넣은 학년, 반, 번호. 선생님 기기만 읽는다. c는 명단에 들어온 시각 */
+export interface Seat { g: number; b: number; n: number; c: number }
+export const seatText = (s: Omit<Seat, 'c'>) => `${s.g}학년 ${s.b}반 ${s.n}번`;
+/** 가장 많은 아이가 넣은 학년과 반. 셋보다 적거나 절반이 안 되면 아직 모른다 */
+export function homeRoom(list: Seat[]): string { const n = new Map<string, number>(); for (const s of list) { const k = s.g + '-' + s.b; n.set(k, (n.get(k) ?? 0) + 1); } const [top] = [...n].sort((a, b) => b[1] - a[1]); return top && top[1] >= 3 && top[1] * 2 > list.length ? top[0] : ''; }
 interface Rule { low?: boolean; text: (v: number) => string }
 /** 대결 종목의 기록: 이긴 단계가 높을수록, 그다음은 점수가 클수록 좋다. 쉬운 상대로 점수를 쌓아도 높은 단계를 이길 수 없다 */
 export const duelMark = (stage: number, score: number) => (stage * 100) + Math.max(1, Math.min(99, score));

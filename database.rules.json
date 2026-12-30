@@ -294,6 +294,31 @@
         }
       }
     },
+    "who": {
+      "$c": {
+        ".read": "root.child('keys/' + $c).exists() && query.orderByKey === true && query.endAt === root.child('keys/' + $c).val()",
+        ".write": "$c.matches(/^[0-9]{8}$/) && newData.parent().parent().child('admin/' + $c + '/' + newData.parent().parent().child('keys/' + $c).val() + '/at').val() === now",
+        "$id": {
+          ".write": "newData.exists() && !root.child('classes/' + $c + '/bar/' + $id).exists() && newData.parent().parent().parent().child('locks/' + newData.parent().parent().parent().child('classes/' + $c + '/lock/' + $id + '/l').val() + '/at').val() === now",
+          ".validate": "$id.matches(/^[1-9][0-9]?$/) && newData.hasChildren(['g','b','n','c']) && newData.child('c').val() === newData.parent().parent().parent().child('classes/' + $c + '/kids/' + $id + '/c').val()",
+          "g": {
+            ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 6 && newData.val() % 1 === 0"
+          },
+          "b": {
+            ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 20 && newData.val() % 1 === 0"
+          },
+          "n": {
+            ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 50 && newData.val() % 1 === 0"
+          },
+          "c": {
+            ".validate": "newData.isNumber()"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      }
+    },
     "classes": {
       "$c": {
         ".read": "$c.matches(/^[0-9]{8}$/)",
