@@ -6,6 +6,7 @@ import { sfx } from './sound.ts';
 import { g, view, text, width, box, athlete, button, tap, SUN } from './screen.ts';
 import { CORAL, SKY, pill, qr, roomSky, round, shade, type Home } from './home.ts';
 import { net, gameOf, NetError, MOST, type Profile, type Trouble } from './net.ts';
+import { KIDS } from './page.ts';
 import { klass } from './class.ts';
 
 const { min, max, ceil } = Math;
@@ -19,7 +20,7 @@ let typed = '', busy = '', trouble: Trouble | null = null, retry: () => void = (
 /** 주소에 방 번호가 있으면(QR로 들어왔으면) 번호를 채워 둔다 */
 export function invited() { const m = location.hash.match(/room=(\d{4})(?!\d)/); if (m) typed = m[1]; return !!m; }
 const mark = (code: string) => { try { history.replaceState(null, '', code ? '#room=' + code : location.pathname + location.search); } catch { /* 주소를 못 바꾸는 곳 */ } };
-const invite = () => location.href.split('#')[0].replace(/index\.html$/, '') + '#room=' + net.code + (klass.on ? '&class=' + klass.code : ''); // 처음 온 친구는 QR 한 번으로 우리 반에도 들어온다
+const invite = () => KIDS + '#room=' + net.code + (klass.on ? '&class=' + klass.code : ''); // 처음 온 친구는 QR 한 번으로 우리 반에도 들어온다
 
 /** QR로 들어와 꾸미기를 마친 친구를 그 방으로 바로 데려간다 */
 export function goInvited(h: Home) { if (typed.length === 4) void enter(h, typed); }

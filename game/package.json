@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "rsbuild dev",
-    "build": "rsbuild build",
+    "build": "rsbuild build && node pages.mjs",
     "check": "tsc --noEmit",
     "test": "node test/all.mjs"
   },

@@ -7,6 +7,7 @@ import { packLook, readLook } from './look.ts';
 import { sfx } from './sound.ts';
 import { g, view, text, width, box, path, athlete, button, tap, FONT, SUN, TRACK } from './screen.ts';
 import { CORAL, SKY, drum, pill, qr, roomSky, round, shade, type Home } from './home.ts';
+import { KIDS, TEACHERS } from './page.ts';
 import { klass, type Pass } from './class.ts';
 import { RULES, lockOf, nameOf, ranks, standing, stars, type Kid } from './class-rules.ts';
 import { clearPics, drawSecret, missed } from './secret.ts';
@@ -15,9 +16,8 @@ import type { Trouble } from './net.ts';
 const { min, max, ceil, floor } = Math, SOFT = '#7d90b8', MEDAL = ['#ffc331', '#c3cee2', '#e59a63'];
 export const face = (k: Kid) => look(readLook(k.look));
 export const nice = (code: string) => code.slice(0, 4) + ' ' + code.slice(4);
-const base = () => location.href.split('#')[0].replace(/index\.html$/, '');
-export const classUrl = () => base() + '#class=' + klass.code;
-export const keyUrl = () => base() + `#teacher=${klass.code}-${klass.key}`;
+export const classUrl = () => KIDS + '#class=' + klass.code;
+export const keyUrl = () => TEACHERS + `#teacher=${klass.code}-${klass.key}`;
 
 /* ----- 글자 넣는 칸 ----- */
 export const line = document.createElement('input'), sheetOf = document.createElement('textarea'); let used = new Set<HTMLElement>();
@@ -66,7 +66,7 @@ export function classDigit(k: string, h: Home) { if (blocked()) return; if (k ==
 function push(d: string, h: Home) { if (typed.length >= 8) return; typed += d; sfx.ding(typed.length * 3); if (typed.length === 8) joinClass(h, typed); }
 export function joinClass(h: Home, code: string, key?: string, next?: () => void, bad?: () => void) { void ask(h, '우리 반 찾는 중', () => klass.join(code, key), () => { typed = ''; if (key) h.go('teacher'); else if (next) next(); else h.go(klass.ask ? 'who' : 'best'); }, () => { typed = ''; if (bad) bad(); else if (h.mode !== 'code') h.go(klass.on ? 'title' : 'code'); }); }
 export function drawCode(h: Home) {
-  const { W, H, l, t, b } = view, land = W > H; roomSky(); if (klass.on) round('back', l + 10, t + 10, () => h.go('title')); else button('선생님이에요', l + 12, t + 12, 112, 40, h.teach, { px: 17, fill: '#fff' });
+  const { W, H, l, t, b } = view, land = W > H; roomSky(); if (klass.on) round('back', l + 10, t + 10, () => h.go('title'));
   const cx = land ? W * .28 : W / 2, all = land ? W * .46 : W - 36, s = min(all / 8.9, 62), y = land ? H * .34 : t + 116; text('반 번호는?', cx, y - (land ? 62 : 60), 36, '#fff', 'center', 10); text('선생님의 QR을 찍거나 번호를 눌러요', cx, y - 25, 19, '#fff', 'center', 5, all);
   for (let i = 0; i < 8; i++) { const x = cx + (i - 4) * s * 1.07 + (i > 3 ? s * .16 : -s * .16), on = i === typed.length; box(x, y, s * .98, s * 1.3, 12, on ? '#fff0b8' : '#fff', 4); if (typed[i]) text(typed[i], x + s * .49, y + s * .68, s * .86, INK, 'center'); }
   if (land) athlete(look(save.look), cx, H - b - 14, H * .3, 'stand', 0, 'joy');

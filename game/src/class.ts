@@ -5,9 +5,10 @@ import { type Unsubscribe, get, onDisconnect, onValue, ref, serverTimestamp, set
 import { net, server, within, NetError, type Trouble } from './net.ts';
 import { better, freeIds, lockOf, praise, standing, takenBy, tidy, zoneOf, type Board, type GateMode, type Kid } from './class-rules.ts';
 import { anyLook, packLook, readLook } from './look.ts';
+import { TEACHER } from './page.ts';
 import { adopt, rec, save, store, use } from './save.ts';
 
-const KEY = 'wadada.class';
+const KEY = TEACHER ? 'wadada.teacher' : 'wadada.class';
 /** pass: 반을 만들 수 있는 표(초대 번호). boss: 다른 선생님을 초대하는 대표 열쇠와 학교, invite: 내가 나눠 준 초대 번호 */
 /** 비밀 그림을 맞힌 기기가 받는 표. 그 아이의 기록을 낼 때마다 서버에 함께 보낸다 */
 export interface Pass { l: string; tok: string }
@@ -15,6 +16,9 @@ interface Me { id: string; at: number; pass?: Pass }
 interface Kept { pass?: string; boss?: { key: string; school: string }; invite?: string; code: string; kid: Me | null; keys: Record<string, string>; /** 마지막으로 본 판. 인터넷이 막혀도 보여 준다 */ board: Board | null; /** 아직 보내지 못한 기록 */ wait: { code: string; id: string; at: number; sport: string; v: number; pass?: Pass }[] }
 const my: Kept = { code: '', kid: null, keys: {}, board: null, wait: [] };
 try { Object.assign(my, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* 처음 상태로 시작 */ }
+if (TEACHER) try { // 주소를 나누기 전에 이 기기에서 만든 반을 처음 한 번 옮겨 온다
+  const old = JSON.parse(localStorage.getItem('wadada.class') || '{}') as Partial<Kept>; if (localStorage.getItem(KEY) === null) { const { keys = {}, boss, pass, invite } = old, code = old.code && keys[old.code] ? old.code : Object.keys(keys).pop() ?? ''; Object.assign(my, { keys, boss, pass, invite, code }); localStorage.setItem(KEY, JSON.stringify(my)); }
+} catch { /* 옮길 것이 없다 */ }
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(my)); } catch { /* 저장 없이 계속 */ } };
 const NONE: Board = { kids: [], best: {} };
 const letters = 'abcdefghjkmnpqrstuvwxyz23456789', slotOf = (id: string, at: number) => `${my.code}.${id}.${at}`;
@@ -37,7 +41,7 @@ const fail = (e: unknown): NetError => e instanceof NetError ? e : new NetError(
 export const klass = {
   /** 서버와 이어져 지금 판을 보고 있는지 */
   get live() { return live; }, get code() { return my.code; }, get on() { return my.code !== ''; }, get board() { return my.board ?? NONE; }, /** 한 번이라도 판을 읽었는지 */ get known() { return my.board !== null; },
-  get teacher() { return !!my.keys[my.code]; }, get key() { return my.keys[my.code] ?? ''; },
+  /** 아이들 주소에서는 열쇠가 저장되어 있어도 선생님이 아니다 */ get teacher() { return TEACHER && !!my.keys[my.code]; }, get key() { return my.keys[my.code] ?? ''; },
   /** 이 기기에서 관리하는 반의 번호. 지금 반이 먼저 */ get mine() { return klass.teacher ? my.code : Object.keys(my.keys).pop() ?? ''; },
   get kid(): Kid | null { const k = my.kid; return k ? klass.board.kids.find(x => x.id === k.id && x.at === k.at) ?? null : null; },
   /** 이번에는 손님으로 하는 중 */
@@ -206,8 +210,6 @@ if (my.kid) use(slotOf(my.kid.id, my.kid.at));
 export type Ticket = { kind: 'boss'; key: string; school: string } | { kind: 'invite'; key: string };
 /** 선생님 초대 번호나 대표 열쇠가 든 글 */
 export function ticketIn(s: string): Ticket | null { const b = s.match(/boss=([a-z0-9]{20})-([a-z]{12})(?![a-z])/), i = s.match(/invite=([a-z0-9]{10})(?![a-z0-9])/) ?? s.trim().toLowerCase().replace(/[\s-]/g, '').match(/^([a-z0-9]{10})$/); return b ? { kind: 'boss', key: b[1], school: b[2] } : i ? { kind: 'invite', key: i[1] } : null; }
-/** 주소 끝이 #teacher뿐인지. 뒤에 =번호-열쇠가 붙은 선생님 링크와는 다르다 */
-export const teacherHash = () => /^#teacher\/?$/i.test(location.hash);
 export function classLink(): { code: string; key?: string } | null {
   const h = location.hash, t = h.match(/teacher=(\d{8})-([a-z0-9]{20})/), c = h.match(/class=(\d{8})(?!\d)/); if (t) return { code: t[1], key: t[2] }; if (c && !(h.includes('room=') && my.code)) return { code: c[1] }; return null;
 }
