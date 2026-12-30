@@ -28,18 +28,20 @@ const box = el('div', { className: 'near' }), css = el('style', { textContent: `
 const show = (title: string, ...kids: (Node | string)[]) => box.replaceChildren(el('h1', {}, title), ...kids), line = (s: string) => el('p', {}, s), press = (s: string, go: () => void, calm = false) => el('button', { type: 'button', className: calm ? 'calm' : '', onclick: go }, s);
 
 /* ----- 서버 기기 ----- */
+const APPLE = /iPad|iPhone/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1); // 아이패드는 자기를 맥이라고 한다
 function host(p: Place) {
   raw.set.call(localStorage, HOST, JSON.stringify(p)); void navigator.storage?.persist?.().catch(() => {}); const s = new Server(rules, read(DATA) as Json, secret); let t = 0;
   const keep = () => { t = 0; try { raw.set.call(localStorage, DATA, JSON.stringify(s.kept())); } catch { /* 저장이 막힌 기기 */ } }; s.onKeep = () => { t ||= window.setTimeout(keep, 500); }; keep(); addEventListener('pagehide', keep);
-  welcome(p, (ch, end) => { let c: Client | null = null; const off = () => { c?.gone(); c = null; }; end(off); // 통로 하나를 두고 게임이 다시 붙을 때마다 +와 -로 새로 시작한다
+  const again = welcome(p, (ch, end) => { let c: Client | null = null; const off = () => { c?.gone(); c = null; }; end(off); // 통로 하나를 두고 게임이 다시 붙을 때마다 +와 -로 새로 시작한다
     ch.onmessage = e => { const x = String(e.data); if (x === '+') { off(); c = s.join(location.host, y => { try { ch.send(y); } catch { ch.close(); } }); } else if (x === '-') off(); else c?.hear(x); }; }, () => {});
   road = async (h, hear) => s.join(h, hear); addEventListener('beforeunload', e => { if (s.size > 1) e.preventDefault(); }); // 친구들이 들어와 있을 때만 정말 닫을지 묻는다
-  const awake = () => void (navigator as { wakeLock?: { request(k: string): Promise<unknown> } }).wakeLock?.request('screen').catch(() => {}); awake(); document.addEventListener('visibilitychange', () => { if (!document.hidden) awake(); });
+  const awake = () => void (navigator as { wakeLock?: { request(k: string): Promise<unknown> } }).wakeLock?.request('screen').catch(() => {}); awake(); let left = 0;
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { left = Date.now(); keep(); return; } awake(); if (Date.now() - left > 2000) again(); }); // 아이패드는 화면이 숨은 뒤 말없이 멈추거나 닫히므로 그 전에 남긴다
   history.replaceState(null, '', `${location.pathname}?h=${p.code}-${p.secret}${s.door()}`); void play();
 }
 function askHost(old: Place | null) {
   const start = () => host(old ?? { code: secret(1, '123456789') + secret(7, '0123456789'), secret: secret(16) });
-  show('이 기기가 서버를 맡아요', line('같은 와이파이에 있는 친구들이 QR로 들어와요. 설치할 것은 없어요.'), press(old ? '지난번 반 이어서 열기' : '시작하기', start), line('수업이 끝날 때까지 이 창을 닫거나 뚜껑을 덮지 마세요. 별명과 기록은 이 기기에만 남아요.'),
+  show('이 기기가 서버를 맡아요', line('같은 와이파이에 있는 친구들이 QR로 들어와요. 설치할 것은 없어요.'), press(old ? '지난번 반 이어서 열기' : '시작하기', start), line('수업이 끝날 때까지 이 창을 닫거나, 다른 앱으로 바꾸거나, 화면을 끄지 마세요. 별명과 기록은 이 기기에만 남아요.' + (APPLE ? ' 아이패드는 7일 넘게 쓰지 않으면 기록이 지워질 수 있어요.' : '')),
     press('친구들이 안 이어질 때: 연결 돕기', () => void navigator.mediaDevices.getUserMedia({ audio: true }).then(m => { m.getTracks().forEach(x => x.stop()); show('연결 돕기를 켰어요', line('마이크는 바로 껐어요. 소리는 듣지도 보내지도 않아요. 이 허락이 있으면 친구 기기가 이 기기의 주소를 더 잘 찾아요.'), press('시작하기', start)); }, () => show('허락이 없어도 할 수 있어요', press('시작하기', start))), true));
 }
 
@@ -58,4 +60,4 @@ async function guest(p: Place) {
 
 document.documentElement.lang = 'ko'; document.head.append(css); document.body.append(box);
 const place = readPlace(location.search), own = read(HOST) as Place | null;
-if (!('RTCPeerConnection' in window) || !crypto.subtle) show('이 브라우저에서는 할 수 없어요', line('웨일이나 크롬으로 열어 주세요.')); else if (!place) askHost(own); else if (own && own.code === place.code) host(own); else void guest(place);
+if (!('RTCPeerConnection' in window) || !crypto.subtle) show('이 브라우저에서는 할 수 없어요', line('웨일, 크롬, 사파리의 새 판으로 열어 주세요.')); else if (!place) askHost(own); else if (own && own.code === place.code) host(own); else void guest(place);

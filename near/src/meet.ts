@@ -37,14 +37,15 @@ export async function call(p: Place): Promise<{ ch: RTCDataChannel; pc: RTCPeerC
     snag = 'wall'; await pc.setRemoteDescription(back); await new Promise<void>((ok, no) => { const t = setTimeout(no, 12000); ch.onopen = () => { clearTimeout(t); ok(); }; ch.onclose = no; guard(pc, no); }); guard(pc, () => pc.close()); return { ch, pc };
   } catch { pc.close(); throw snag; } finally { void tidy(p, 'q', id); void tidy(p, 'a', id); }
 }
-/** 서버 기기: 찾아오는 손님을 받는다 */
+/** 서버 기기: 찾아오는 손님을 받는다. 돌려주는 함수를 부르면 듣는 통로를 새로 연다(아이패드는 다른 앱에 다녀오면 통로가 말없이 죽어 있다) */
 export function welcome(p: Place, take: (ch: RTCDataChannel, end: (f: () => void) => void) => void, live: (on: boolean) => void) {
-  const seen = new Set<string>(), mine = 'q' + p.code.slice(4), es = new EventSource(room(p) + '.json'); es.onopen = () => live(true); es.onerror = () => { live(false); if (es.readyState === 2) { es.close(); setTimeout(() => welcome(p, take, live), 3000); } };
+  const seen = new Set<string>(), mine = 'q' + p.code.slice(4); let es: EventSource | null = null;
   const answer = async (id: string, v: unknown) => {
     if (seen.has(id)) return; seen.add(id); const offer = await open(p, 'q', id, v); if (!offer) return; const pc = new RTCPeerConnection(), ends: (() => void)[] = []; let over = false; const end = () => { if (over) return; over = true; clearTimeout(t); pc.close(); for (const f of ends) f(); }, t = setTimeout(end, 20000);
     guard(pc, end); pc.ondatachannel = e => { const ch = e.channel; ch.onclose = end; const go = () => { clearTimeout(t); take(ch, f => ends.push(f)); }; if (ch.readyState === 'open') go(); else ch.onopen = go; };
     try { await pc.setRemoteDescription(offer); await leave(p, 'a', id, await describe(pc, await pc.createAnswer())); } catch { end(); }
   };
   const news = (e: MessageEvent) => { const { path, data } = JSON.parse(e.data) as { path: string; data: unknown }, all = path === '/' ? Object.entries(data ?? {}) : [[path.slice(1), data] as const]; for (const [k, v] of all) if (k.startsWith(mine) && typeof v === 'string') void answer(k.slice(5), v); };
-  es.addEventListener('put', news as EventListener); es.addEventListener('patch', news as EventListener);
+  const listen = () => { es?.close(); const e = es = new EventSource(room(p) + '.json'); e.onopen = () => live(true); e.onerror = () => { live(false); if (e.readyState === 2) setTimeout(() => { if (es === e) listen(); }, 3000); }; e.addEventListener('put', news as EventListener); e.addEventListener('patch', news as EventListener); };
+  listen(); return listen;
 }

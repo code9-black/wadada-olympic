@@ -2,11 +2,12 @@
    공개판과 같은 database.rules.json으로 지킨다. 선생님 PC판(pc/)의 db.go, rules.go와 같은 일을 한다 */
 export type Json = null | boolean | number | string | { [k: string]: Json };
 type Tree = { [k: string]: Json };
+const own = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k); // Object.hasOwn은 옛 아이패드(iOS 15.3까지)에 없다
 const isTree = (v: unknown): v is Tree => typeof v === 'object' && v !== null, split = (p: string) => p.split('/').filter(Boolean);
-export const at = (v: Json, path: string[]): Json => { for (const k of path) { if (!isTree(v) || !Object.hasOwn(v, k)) return null; v = v[k]; } return v; };
+export const at = (v: Json, path: string[]): Json => { for (const k of path) { if (!isTree(v) || !own(v, k)) return null; v = v[k]; } return v; };
 /** 지나는 가지만 새로 만든다. 빈 가지는 없앤다 */
 export function put(v: Json, path: string[], val: Json): Json {
-  if (!path.length) return val; const old = isTree(v) ? v : {}, next: Tree = Object.assign(Object.create(null), old), kid = put(Object.hasOwn(old, path[0]) ? old[path[0]] : null, path.slice(1), val);
+  if (!path.length) return val; const old = isTree(v) ? v : {}, next: Tree = Object.assign(Object.create(null), old), kid = put(own(old, path[0]) ? old[path[0]] : null, path.slice(1), val);
   if (kid === null) delete next[path[0]]; else next[path[0]] = kid; return Object.keys(next).length ? next : null;
 }
 function clean(v: unknown, now: number): Json {
@@ -21,7 +22,7 @@ class Snap {
   parent() { if (!this.path.length) throw 0; return new Snap(this.root, this.path.slice(0, -1)); }
   val() { return at(this.root, this.path); } exists() { return this.val() !== null; }
   isString() { return typeof this.val() === 'string'; } isNumber() { return typeof this.val() === 'number'; } isBoolean() { return typeof this.val() === 'boolean'; }
-  hasChildren(names: string[] = []) { const v = this.val(); return isTree(v) && names.every(n => Object.hasOwn(v, n)); }
+  hasChildren(names: string[] = []) { const v = this.val(); return isTree(v) && names.every(n => own(v, n)); }
 }
 type Vars = Record<string, string>;
 type Test = (root: Snap, data: Snap, newData: Snap, now: number, $: Vars) => unknown;
@@ -32,7 +33,7 @@ function build(m: Record<string, unknown>): Rule {
   const test = (v: unknown) => typeof v === 'boolean' ? () => v : new Function('root', 'data', 'newData', 'now', '$', 'return (' + String(v).replace(/\$([A-Za-z_]\w*)/g, '$.$1') + ')') as Test, r: Rule = { kids: {}, name: '' };
   for (const [k, v] of Object.entries(m)) { if (k === '.read') r.read = test(v); else if (k === '.write') r.write = test(v); else if (k === '.validate') r.valid = test(v); else if (k[0] === '.') continue; else { const c = build(v as Record<string, unknown>); if (k[0] === '$') { c.name = k.slice(1); r.any = c; } else r.kids[k] = c; } } return r;
 }
-const step = (r: Rule, k: string, $: Vars): [Rule | undefined, Vars] => Object.hasOwn(r.kids, k) ? [r.kids[k], $] : r.any ? [r.any, { ...$, [r.any.name]: k }] : [undefined, $];
+const step = (r: Rule, k: string, $: Vars): [Rule | undefined, Vars] => own(r.kids, k) ? [r.kids[k], $] : r.any ? [r.any, { ...$, [r.any.name]: k }] : [undefined, $];
 const yes = (t: Test, old: Json, next: Json, path: string[], now: number, $: Vars) => { try { return t(new Snap(old, []), new Snap(old, path), new Snap(next, path), now, $) === true; } catch { return false; } };
 function mayRead(r: Rule | undefined, root: Json, path: string[], now: number) { let $: Vars = {}; for (let i = 0; r; i++) { if (r.read && yes(r.read, root, root, path.slice(0, i), now, $)) return true; if (i === path.length) return false; [r, $] = step(r, path[i], $); } return false; }
 function check(r: Rule, old: Json, next: Json, path: string[], now: number, $: Vars): boolean {
