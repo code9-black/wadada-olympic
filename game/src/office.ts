@@ -8,7 +8,7 @@ import { g, view, text, box, path, athlete, button, tap, SUN, TRACK, BLUE } from
 import { CORAL, pill, qr, roomSky, round, type Home } from './home.ts';
 import { KIDS, TEACHERS, wantsBoss } from './page.ts';
 import { cleanId, desk, klass, ticketIn, weak, type Staff, type Ticket } from './class.ts';
-import { ask, blocked, failed, joinClass, lay, line, onEnter, say, secret } from './classroom.ts';
+import { ask, blocked, failed, joinClass, lay, line, onEnter, say, pwBox } from './classroom.ts';
 import { card_, chip, copy, deep, freshTeacher, mark } from './teacher.ts';
 
 const { min, max } = Math, SOFT = '#7084b0', RED = '#d8402f', NAVY = '#24376b';
@@ -27,7 +27,7 @@ export function drawFront(h: Home) {
   ROLES.forEach((o, i) => {
     const x = land ? x0 + i * (cw + gap) : x0, y = land ? y0 : y0 + i * (ch + gap), d = tap(x, y, cw, ch, () => { sfx.ready(); if (i === 0) { try { sessionStorage.setItem('wadada.role', 'kid'); } catch { /* 저장 없이 계속 */ } h.enter(); } else location.href = TEACHERS + (i === 2 ? '#admin' : ''); }, i === 0) ? 4 : 0;
     box(x, y + 8, cw, ch, 32, o.edge); box(x, y + d, cw, ch, 32, o.fill); g.save(); path(x, y + d, cw, ch, 32); g.clip(); g.globalAlpha = .12; g.fillStyle = '#fff'; g.beginPath(); g.arc(x + cw * (land ? .5 : .8), y + d + ch * .5, min(cw, ch) * .56, 0, 7); g.fill(); g.globalAlpha = 1;
-    const f = clamp(land ? ch * .13 : ch * .24, 26, 48), k = land ? ch * .62 : ch * 1.25, by = land ? y + d + ch * .7 : y + d + ch * 1.28, cx = land ? x + cw / 2 : x + cw * .78; o.kids.forEach((q, j) => athlete(look(q), cx + (o.kids.length > 1 ? (j ? 1 : -1) * k * .24 : 0), by, k * (land && o.kids.length > 1 ? .92 : 1), i ? 'stand' : 'cheer', h.clock * 4 + j * 2, 'joy')); g.restore();
+    const f = clamp(land ? ch * .13 : ch * .24, 26, 48), k = land ? ch * .62 : ch * 1.25, by = land ? y + d + ch * .7 : y + d + ch * 1.28, cx = land ? x + cw / 2 : x + cw * .78; (land ? o.kids : o.kids.slice(0, 1)).forEach((q, j, all) => athlete(look(q), cx + (all.length > 1 ? (j ? 1 : -1) * k * .24 : 0), by, k * (all.length > 1 ? .92 : 1), i ? 'stand' : 'cheer', h.clock * 4 + j * 2, 'joy')); g.restore();
     if (land) { box(x, y + d + ch * .7, cw, ch * .3, 32, o.fill); text(o.name, x + cw / 2, y + d + ch * .79, f, '#fff', 'center', 0, cw - 20); text(o.sub, x + cw / 2, y + d + ch * .79 + f * .92, f * .46, '#e8efff', 'center', 0, cw - 20); }
     else { text(o.name, x + 26, y + d + ch * .42, f, '#fff', 'left', 0, cw * .56); text(o.sub, x + 26, y + d + ch * .42 + f * .95, f * .48, '#e8efff', 'left', 0, cw * .56); }
   });
@@ -36,7 +36,7 @@ export function drawFront(h: Home) {
 /* ----- 로그인 ----- */
 type Step = 'login' | 'signup' | 'change' | 'reset' | 'make';
 let step: Step = 'login', boss = false, note = '', eye = false, paste = false, of = '', sure = '', staff: Staff[] | null = null, show = false, from: 'teacher' | 'admin' | null = null;
-const open = (s: Step) => { step = s; note = ''; eye = s === 'signup'; paste = false; line.value = s === 'change' ? desk.id : s === 'reset' ? of : ''; line.placeholder = '아이디'; line.maxLength = 12; line.readOnly = s === 'change' || s === 'reset'; secret.value = ''; secret.placeholder = s === 'change' || s === 'reset' ? '새 비밀번호' : '비밀번호'; };
+const open = (s: Step) => { step = s; note = ''; eye = s === 'signup'; paste = false; line.value = s === 'change' ? desk.id : s === 'reset' ? of : ''; line.placeholder = '아이디'; line.maxLength = 12; line.readOnly = s === 'change' || s === 'reset'; pwBox.value = ''; pwBox.placeholder = s === 'change' || s === 'reset' ? '새 비밀번호' : '비밀번호'; };
 const out = () => { location.href = KIDS; };
 /** 주소로 들어왔을 때와 로그인한 뒤에 부른다. 갈 수 있는 곳까지 바로 간다 */
 export function teacherDoor(h: Home, t?: Ticket | null) {
@@ -53,9 +53,9 @@ function next(h: Home) {
 }
 const make = (h: Home) => void ask(h, '반 만드는 중', () => klass.create(), () => { freshTeacher(); h.go('teacher'); });
 function submit(h: Home) {
-  if (blocked() || paste) return; const id = cleanId(line.value), pw = secret.value; if (!pw || !id) return; line.blur(); secret.blur(); note = '';
+  if (blocked() || paste) return; const id = cleanId(line.value), pw = pwBox.value; if (!pw || !id) return; line.blur(); pwBox.blur(); note = '';
   if (step !== 'login') { if (id.length < 2) { note = '아이디는 두 글자가 넘어야 해요'; return; } const bad = weak(id, pw); if (bad) { note = bad; sfx.bad(); return; } }
-  if (step === 'login') { let ok = false; void ask(h, '로그인하는 중', async () => { ok = await desk.login(id, pw); }, () => { if (ok) next(h); else { note = '아이디나 비밀번호가 달라요'; secret.value = ''; sfx.bad(); } }); }
+  if (step === 'login') { let ok = false; void ask(h, '로그인하는 중', async () => { ok = await desk.login(id, pw); }, () => { if (ok) next(h); else { note = '아이디나 비밀번호가 달라요'; pwBox.value = ''; sfx.bad(); } }); }
   else if (step === 'signup') { let ok = false; void ask(h, '아이디 만드는 중', async () => { ok = await desk.signup(id, pw); }, () => { if (!ok) { note = '이미 있는 아이디예요. 다른 이름으로 해 주세요'; sfx.bad(); return; } say(h, `${id} 선생님, 반가워요!`); if (!boss && !klass.mine) make(h); else next(h); }); }
   else if (step === 'change') void ask(h, '바꾸는 중', () => desk.change(pw), () => { say(h, '비밀번호를 바꿨어요'); if (from === 'admin') toAdmin(h); else next(h); });
   else void ask(h, '바꾸는 중', () => desk.reset(of, pw), () => { say(h, `${of} 선생님의 비밀번호를 바꿨어요`); toAdmin(h); });
@@ -68,8 +68,8 @@ export function drawDoor(h: Home) {
   box(x, y, cw, hh, 32, '#fff', 7); const who = boss || step === 'reset' ? '관리자' : '선생님', f = low ? 26 : 34, [a0, sub] = HEAD[step]; text(step === 'login' || step === 'signup' || step === 'make' ? `${who} ${a0}` : a0, ix + 4, y + p + f * .5, f, INK, 'left', 0, iw);
   if (step === 'make') { text('버튼을 누르면 우리 반 QR이 바로 나와요.', ix + 4, y + p + f * 1.45, low ? 16 : 19, SOFT, 'left', 0, iw); pill('내 반 만들기', ix, y + hh / 2 - 36, iw, 76, () => make(h), { ...CORAL, main: true, t: h.clock, px: 30 }); button('로그아웃', ix, y + hh - p - 46, iw, 46, () => { desk.logout(); out(); }, { px: 18 }); return; }
   text(note || sub, ix + 4, y + p + f * 1.45, low ? 15 : 18, note ? RED : SOFT, 'left', 0, iw); const y1 = y + p + f * 1.45 + (low ? 16 : 26), foot = step === 'login' || step === 'signup' ? (low ? 42 : 52) : 0, u = min((y + hh - p - foot - y1) / 3, 88), fh = min(u - (low ? 8 : 14), 60), go = () => submit(h); onEnter.go = go;
-  if (!blocked() && !paste) { secret.type = eye ? 'text' : 'password'; lay(line, ix, y1, iw, fh); lay(secret, ix, y1 + u, iw - 78, fh); } button(eye ? '가리기' : '보기', ix + iw - 70, y1 + u, 70, fh, () => { eye = !eye; sfx.tick(true); }, { px: 17 });
-  const full = cleanId(line.value).length > 0 && secret.value.length > 0, word = step === 'login' ? '로그인' : step === 'signup' ? '시작하기' : '바꾸기'; if (full) pill(word, ix, y1 + u * 2, iw, fh, go, { ...CORAL, main: true, px: 25 }); else button(word, ix, y1 + u * 2 + 2, iw, fh - 2, () => {}, { px: 23, off: true });
+  if (!blocked() && !paste) { pwBox.type = eye ? 'text' : 'password'; lay(line, ix, y1, iw, fh); lay(pwBox, ix, y1 + u, iw - 78, fh); } button(eye ? '가리기' : '보기', ix + iw - 70, y1 + u, 70, fh, () => { eye = !eye; sfx.tick(true); }, { px: 17 });
+  const full = cleanId(line.value).length > 0 && pwBox.value.length > 0, word = step === 'login' ? '로그인' : step === 'signup' ? '시작하기' : '바꾸기'; if (full) pill(word, ix, y1 + u * 2, iw, fh, go, { ...CORAL, main: true, px: 25 }); else button(word, ix, y1 + u * 2 + 2, iw, fh - 2, () => {}, { px: 23, off: true });
   const fy = y + hh - p - (low ? 32 : 40), fb = low ? 34 : 42;
   if (step === 'login') { if (klass.mayMake && !desk.id) button('처음이면 아이디 만들기', ix, fy, iw, fb, () => open('signup'), { px: 17 }); else button(boss ? '처음이거나 비밀번호를 잊었어요' : '처음 왔어요 (초대 링크 넣기)', ix, fy, iw, fb, () => { paste = true; line.value = ''; line.maxLength = 400; line.placeholder = ''; }, { px: 17 }); }
   if (step === 'signup') button('이미 아이디가 있어요', ix, fy, iw, fb, () => open('login'), { px: 17 });

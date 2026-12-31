@@ -499,7 +499,7 @@ const home: Home = {
   practice: k => { unlock(save.sound); practice(k); },
   sound() { save.sound = !save.sound; store(); unlock(save.sound); setOn(save.sound); },
   get mode() { return mode; }, then() { const to = next; next = 'title'; return to; },
-  /** 첫 화면에서 학생을 골랐다 */ enter() { begins(); },
+  enter() { begins(); },
   start() { const to = home.then(); home.go(to); if (to === 'join') goInvited(home); },
   done() {
     if (save.nick !== klass.kid?.name && klass.taken(save.nick)) { sfx.bad(); notice(home, '이미 있는 별명이에요. 다른 별명을 지어 볼까요?'); return; }
