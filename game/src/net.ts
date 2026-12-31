@@ -3,7 +3,7 @@
    모두 서버 시계에 맞춰 같은 순간에 출발한다. */
 import { initializeApp } from 'firebase/app';
 import {
-  type DataSnapshot, type Database, type Unsubscribe, forceLongPolling, forceWebSockets, get, getDatabase, goOnline,
+  type DataSnapshot, type Database, type Unsubscribe, forceLongPolling, forceWebSockets, get, getDatabase, goOffline, goOnline,
   onChildAdded, onChildChanged, onDisconnect, onValue, ref, remove, set, update
 } from 'firebase/database';
 import { packLook, readLook, type Looks } from './look.ts';
@@ -38,11 +38,11 @@ function myId() {
 function probeSocket() {
   const u = new URL(DB), ns = u.searchParams.get('ns') ?? u.hostname.split('.')[0];
   return new Promise<boolean>(done => {
-    let s: WebSocket | null = null; const end = (ok: boolean) => { clearTimeout(t); try { s?.close(); } catch { /* 이미 닫힘 */ } done(ok); }, t = setTimeout(() => end(false), 5000);
+    let s: WebSocket | null = null; const end = (ok: boolean) => { clearTimeout(t); try { s?.close(); } catch { /* 이미 닫힘 */ } done(ok); }, t = setTimeout(() => end(false), 4000);
     try { s = new WebSocket(`${u.protocol === 'https:' ? 'wss' : 'ws'}://${u.host}/.ws?v=5&ns=${ns}`); s.onmessage = () => end(true); s.onerror = s.onclose = () => end(false); } catch { end(false); }
   });
 }
-async function internet() { try { await within(fetch(location.href.split('#')[0], { cache: 'no-store' }), 6000, 'offline'); return true; } catch { return false; } }
+async function internet() { try { await within(fetch(location.href.split('#')[0], { method: 'HEAD', cache: 'no-store' }), 4000, 'offline'); return true; } catch { return false; } }
 
 let db: Database | null = null, base = Date.now() - performance.now(), offset = 0, finished = 0, offs: Unsubscribe[] = [], posOffs: Unsubscribe[] = [], me: Profile | null = null, joined = 0, digits = 7, watching = false, ticket = 0;
 /** 다른 화면도 같은 연결을 쓴다. net.connect() 뒤에만 부른다 */
@@ -65,10 +65,16 @@ export const net = {
   get free() { const r = this.race; return !r || this.now() > r.at + (gameOf(r.g).limit + 3) * 1000 || this.mates.every(m => m.done >= r.n || !r.tracks.some(t => t.includes(m.id))); },
 
   async connect() {
+    const web = net.online ? null : internet(); // 안 될 때 까닭을 바로 말할 수 있게 함께 알아본다
     if (!db) { const socket = await probeSocket(); if (!db) { if (socket) forceWebSockets(); else forceLongPolling(); db = getDatabase(initializeApp({ databaseURL: DB })); onValue(ref(db, '.info/serverTimeOffset'), s => { offset = Number(s.val()) || 0; base = Date.now() - performance.now(); }); onValue(ref(db, '.info/connected'), s => { net.online = s.val() === true; if (net.online && net.code) void announce().catch(() => {}); }); } }
     goOnline(db);
-    const limit = Date.now() + 12000; while (!net.online && Date.now() < limit) await new Promise(r => setTimeout(r, 60));
-    if (!net.online) throw new NetError(await internet() ? 'blocked' : 'offline');
+    const limit = Date.now() + 8000; while (!net.online && Date.now() < limit) await new Promise(r => setTimeout(r, 60));
+    if (!net.online) throw new NetError(await web ? 'blocked' : 'offline');
+  },
+  /** 패드가 자다 깨면 이어진 것처럼 보여도 말이 오가지 않을 때가 있다. 짧게 물어보고 답이 없으면 새로 잇는다 */
+  async wake() {
+    await net.connect(); try { await within(get(ref(db!, `halls/${net.zone}/1000/npc`)), 3000, 'offline'); return; } catch (e) { if (!(e instanceof NetError)) return; }
+    goOffline(db!); net.online = false; await net.connect();
   },
   async create(who: Profile) {
     for (let i = 0; i < 25; i++) {
