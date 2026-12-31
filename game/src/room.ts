@@ -16,7 +16,7 @@ export const lookOf = look;
 export const profile = (): Profile => ({ name: save.nick, ...save.look });
 export const start = () => { sfx.ready(); net.start(LEAD); };
 
-let typed = '', busy = '', trouble: Trouble | null = null, retry: () => void = () => {};
+let typed = '', busy = '', since = 0, turn = 0, trouble: Trouble | null = null, retry: () => void = () => {};
 /** 주소에 방 번호가 있으면(QR로 들어왔으면) 번호를 채워 둔다 */
 export function invited() { const m = location.hash.match(/room=(\d{4})(?!\d)/); if (m) typed = m[1]; return !!m; }
 const mark = (code: string) => { try { history.replaceState(null, '', code ? '#room=' + code : location.pathname + location.search); } catch { /* 주소를 못 바꾸는 곳 */ } };
@@ -25,9 +25,9 @@ const invite = () => KIDS + '#room=' + net.code + (klass.on ? '&class=' + klass.
 /** QR로 들어와 꾸미기를 마친 친구를 그 방으로 바로 데려간다 */
 export function goInvited(h: Home) { if (typed.length === 4) void enter(h, typed); }
 async function enter(h: Home, code: string | null) {
-  if (busy) return; retry = () => void enter(h, code); trouble = null; busy = code ? '친구들 찾는 중' : '방 만드는 중';
-  try { await net.connect(); if (!klass.on) throw new NetError('closed'); net.zone = klass.zone; if (code) await net.join(code, profile()); else await net.create(profile()); mark(net.code); typed = ''; h.go('lobby'); }
-  catch (e) { trouble = e instanceof NetError ? e.kind : 'offline'; sfx.bad(); if (trouble === 'empty' || trouble === 'full') typed = ''; }
+  if (busy) return; retry = () => void enter(h, code); trouble = null; busy = code ? '친구들 찾는 중' : '방 만드는 중'; since = h.clock; const my = ++turn;
+  try { if (!klass.on) throw new NetError('closed'); net.zone = klass.zone; await net.wake(); if (my !== turn) return; if (code) await net.join(code, profile()); else await net.create(profile()); if (my !== turn) { if (!busy) net.leave(); return; } mark(net.code); typed = ''; h.go('lobby'); }
+  catch (e) { if (my !== turn) return; trouble = e instanceof NetError ? e.kind : 'offline'; sfx.bad(); if (trouble === 'empty' || trouble === 'full') typed = ''; }
   busy = '';
 }
 export function back(h: Home) { net.leave(); mark(''); typed = ''; trouble = null; h.go('friends'); }
@@ -35,7 +35,7 @@ export function back(h: Home) { net.leave(); mark(''); typed = ''; trouble = nul
 /* ----- 안 될 때: 까닭을 짧게 말하고 할 수 있는 일을 보여 준다 ----- */
 const WHY: Record<Trouble, [string, string]> = {
   offline: ['인터넷이 끊겼어요', '와이파이를 확인해 줘!'],
-  blocked: ['여기 인터넷이 친구 방을 막았어요', '선생님께 이 화면을 보여 줘!'],
+  blocked: ['여기 인터넷이 게임 서버를 막았어요', '다른 와이파이로 바꾸면 돼요. 선생님께 보여 줘!'],
   closed: ['친구 방이 아직 안 열렸어요', '조금만 기다려 줘!'],
   empty: ['우리 반에는 그런 방이 없어요', '번호를 다시 볼까?'],
   full: ['방이 꽉 찼어요', '새로 방을 만들어 줘!'], ended: ['끝난 초대예요', '선생님께 여쭤봐 줘!']
@@ -43,7 +43,7 @@ const WHY: Record<Trouble, [string, string]> = {
 function cover(h: Home) {
   if (!busy && !trouble) return;
   const { W, H } = view; g.fillStyle = 'rgba(38,70,120,.6)'; g.fillRect(0, 0, W, H); tap(0, 0, W, H, () => {});
-  if (busy) { athlete(lookOf(save.look), W / 2, H * .6, min(170, H * .4), 'run', h.clock * 12, 'go'); text(busy + '.'.repeat(1 + (h.clock * 3 | 0) % 3), W / 2, H * .72, 30, '#fff', 'center'); return; }
+  if (busy) { athlete(lookOf(save.look), W / 2, H * .6, min(170, H * .4), 'run', h.clock * 12, 'go'); text(busy + '.'.repeat(1 + (h.clock * 3 | 0) % 3), W / 2, H * .72, 30, '#fff', 'center'); if (h.clock - since > 3) { text('인터넷이 느려요. 조금만 더 해 볼게요', W / 2, H * .72 + 34, 19, '#fff', 'center', 0, W - 30); button('그만하기', W / 2 - 80, H * .72 + 58, 160, 50, () => { turn++; busy = ''; }, { px: 20, fill: '#fff' }); } return; }
   const w = min(480, W - 28), hh = 236, x = W / 2 - w / 2, y = H / 2 - hh / 2, [a, b] = WHY[trouble!], stuck = trouble !== 'empty' && trouble !== 'full';
   box(x, y, w, hh, 30, '#fff', 6); text(a, W / 2, y + 48, 27, INK, 'center', 0, w - 36); text(b, W / 2, y + 86, 20, '#6b7ba6', 'center', 0, w - 36);
   const bw = (w - 54) / 2; button(stuck ? '다시 해 보기' : '알겠어!', x + 18, y + hh - 92, stuck ? bw : w - 36, 68, () => { const again = retry; trouble = null; if (stuck) again(); }, { px: 21, big: !stuck, fill: stuck ? '#eaf3fd' : SUN });
