@@ -2,6 +2,9 @@
    반 번호를 아는 사람은 명단과 기록을 보고, 새 친구를 더하고, 자기 기록을 낼 수 있다.
    별명을 고치거나 확인하고, 기록을 지우는 일은 선생님 열쇠가 있어야 하고, 그것은 데이터베이스 규칙이 지킨다 */
 import { type Unsubscribe, endAt, get, onDisconnect, onValue, orderByKey, query, ref, serverTimestamp, set, update } from 'firebase/database';
+import { pbkdf2Async } from '@noble/hashes/pbkdf2.js';
+import { sha256 } from '@noble/hashes/sha2.js';
+import { bytesToHex } from '@noble/hashes/utils.js';
 import { net, server, within, NetError, type Trouble } from './net.ts';
 import { FIRST, better, freeIds, lockOf, praise, standing, takenBy, tidy, zoneOf, type Board, type GateMode, type Kid, type Seat } from './class-rules.ts';
 import { anyLook, packLook, readLook } from './look.ts';
@@ -13,7 +16,7 @@ const KEY = TEACHER ? 'wadada.teacher' : 'wadada.class';
 /** 비밀번호를 맞힌 기기가 받는 표. plain은 아직 0000이라는 뜻. 그 아이의 기록을 낼 때마다 서버에 함께 보낸다 */
 export interface Pass { l: string; tok: string; plain?: boolean }
 interface Me { id: string; at: number; pass?: Pass }
-interface Kept { /** 이 기기에서 마지막으로 아이가 들어간 반 */ been?: string; /** 이 기기로 놀다가 막힌 아이. 막힌 동안에는 새 별명으로 다시 들어오지 못한다 */ out?: { code: string; id: string; at: number }[]; pass?: string; boss?: { key: string; school: string }; invite?: string; code: string; kid: Me | null; keys: Record<string, string>; /** 마지막으로 본 판. 인터넷이 막혀도 보여 준다 */ board: Board | null; /** 아직 보내지 못한 기록 */ wait: { code: string; id: string; at: number; sport: string; v: number; pass?: Pass }[] }
+interface Kept { /** 이 기기에서 마지막으로 아이가 들어간 반 */ been?: string; /** 이 기기로 놀다가 막힌 아이. 막힌 동안에는 새 별명으로 다시 들어오지 못한다 */ out?: { code: string; id: string; at: number }[]; /** 로그인한 선생님의 아이디와 표, 학교 */ desk?: { id: string; tok: string; s: string; /** 상자에 든 반 */ c?: string }; pass?: string; boss?: { key: string; school: string }; invite?: string; code: string; kid: Me | null; keys: Record<string, string>; /** 마지막으로 본 판. 인터넷이 막혀도 보여 준다 */ board: Board | null; /** 아직 보내지 못한 기록 */ wait: { code: string; id: string; at: number; sport: string; v: number; pass?: Pass }[] }
 const my: Kept = { code: '', kid: null, keys: {}, board: null, wait: [] };
 try { Object.assign(my, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* 처음 상태로 시작 */ }
 if (TEACHER) try { // 주소를 나누기 전에 이 기기에서 만든 반을 처음 한 번 옮겨 온다
@@ -47,7 +50,7 @@ export const klass = {
   /** 서버와 이어져 지금 판을 보고 있는지 */
   get live() { return live; }, get code() { return my.code; }, get on() { return my.code !== ''; }, get board() { return my.board ?? NONE; }, /** 한 번이라도 판을 읽었는지 */ get known() { return my.board !== null; },
   /** 아이들 주소에서는 열쇠가 저장되어 있어도 선생님이 아니다 */ get teacher() { return TEACHER && !!my.keys[my.code]; }, get key() { return my.keys[my.code] ?? ''; },
-  /** 이 기기에서 관리하는 반의 번호. 지금 반이 먼저 */ get mine() { return klass.teacher ? my.code : Object.keys(my.keys).pop() ?? ''; },
+  /** 이 기기에서 관리하는 반의 번호. 지금 반이 먼저 */ get mine() { return my.desk?.c && my.keys[my.desk.c] ? my.desk.c : klass.teacher ? my.code : Object.keys(my.keys).pop() ?? ''; },
   get kid(): Kid | null { const k = my.kid; return k ? klass.board.kids.find(x => x.id === k.id && x.at === k.at) ?? null : null; },
   /** 이번에는 손님으로 하는 중 */
   guest: false, /** 처음 온 아이가 별명과 캐릭터를 만드는 중 */ making: false, trouble: null as Trouble | null,
@@ -84,21 +87,21 @@ export const klass = {
   },
   /** 새 반을 만들고 이 기기를 선생님 기기로 삼는다 */
   async create() {
-    const pass = my.boss?.key ?? my.pass; if (!pass) throw new NetError('closed');
+    const pass = my.desk ? '@' + my.desk.id : my.boss?.key ?? my.pass; if (!pass) throw new NetError('closed');
     await net.connect(); const pick = (n: number, s: string) => Array.from(crypto.getRandomValues(new Uint32Array(n)), x => s[x % s.length]).join('');
-    const school = my.boss?.school ?? (await within(get(root('invite/' + pass)), 9000, 'offline').catch(e => { throw fail(e); })).val(); if (!school) { delete my.pass; keep(); throw new NetError('ended'); }
+    const school = my.desk?.s ?? my.boss?.school ?? (await within(get(root('invite/' + pass)), 9000, 'offline').catch(e => { throw fail(e); })).val(); if (!school) { delete my.pass; keep(); throw new NetError('ended'); }
     for (let i = 0; i < 6; i++) {
       const code = String(1 + Math.floor(Math.random() * 9)) + pick(7, '0123456789'), key = pick(20, letters);
-      try { if ((await within(get(root(`classes/${code}/made`)), 9000, 'offline')).exists()) continue; await within(update(root(), { [`permit/${code}`]: pass, [`keys/${code}`]: key, [`admin/${code}/${key}/at`]: serverTimestamp(), [`classes/${code}/made`]: serverTimestamp(), [`classes/${code}/school`]: school }), 9000, 'offline'); }
+      try { if ((await within(get(root(`classes/${code}/made`)), 9000, 'offline')).exists()) continue; await within(update(root(), { [`permit/${code}`]: pass, [`keys/${code}`]: key, [`admin/${code}/${key}/at`]: serverTimestamp(), [`classes/${code}/made`]: serverTimestamp(), [`classes/${code}/school`]: school, ...deskPatch(code, key) }), 9000, 'offline'); }
       catch (e) { throw fail(e); }
-      my.keys[code] = key; await klass.join(code); return;
+      my.keys[code] = key; if (my.desk) my.desk.c = code; await klass.join(code); return;
     }
     throw new NetError('full');
   },
   /** 이 기기를 반에서 뺀다. 서버의 반은 그대로다 */
   quit() { turn++; off?.(); off = null; live = false; my.code = ''; my.kid = null; my.board = null; klass.guest = false; klass.trouble = null; use(''); keep(); sit(); },
 
-  /** 이 기기에서 새 반을 만들 수 있는지 */ get mayMake() { return !!(my.boss || my.pass); }, get boss() { return my.boss !== undefined; }, get bossKey() { return my.boss ? `${my.boss.key}-${my.boss.school}` : ''; }, get invite() { return my.invite ?? ''; },
+  /** 이 기기에서 새 반을 만들 수 있는지 */ get mayMake() { return !!(my.desk || my.boss || my.pass); }, get boss() { return my.boss !== undefined; }, get bossKey() { return my.boss ? `${my.boss.key}-${my.boss.school}` : ''; }, get invite() { return my.invite ?? ''; },
   /** 초대 번호나 대표 열쇠를 이 기기에 넣는다. 맞는지는 서버가 본다 */
   async accept(t: Ticket) {
     await net.connect(); if (t.kind === 'boss') { try { await within(set(root(`boss/${t.key}/at`), serverTimestamp()), 9000, 'offline'); } catch (e) { throw fail(e); } my.boss = { key: t.key, school: t.school }; }
@@ -108,13 +111,13 @@ export const klass = {
   /** 다른 선생님에게 나눠 줄 초대 번호. 새로 만들면 먼저 준 번호로는 더 반을 만들 수 없다. 이미 만든 반은 그대로다 */
   async newInvite() {
     await net.connect(); const { key, school } = my.boss!, i = Array.from(crypto.getRandomValues(new Uint32Array(10)), x => letters[x % letters.length]).join('');
-    try { await within(update(root(), { [`boss/${key}/at`]: serverTimestamp(), [`by/${i}`]: key, [`invite/${i}`]: school, ...(my.invite ? { [`invite/${my.invite}`]: null } : {}) }), 9000, 'offline'); } catch (e) { throw fail(e); } my.invite = i; keep();
+    try { await within(update(root(), { [`boss/${key}/at`]: serverTimestamp(), [`by/${i}`]: key, [`invite/${i}`]: school, ...(my.invite ? { [`invite/${my.invite}`]: null } : {}), ...deskPatch(klass.mine, my.keys[klass.mine] ?? '', i) }), 9000, 'offline'); } catch (e) { throw fail(e); } my.invite = i; keep();
   },
   /** 반 번호와 QR을 바꾼다. 명단과 기록은 새 번호로 옮기고 옛 번호는 없앤다. 아이들은 새 QR을 한 번 찍어야 한다 */
   async renew() {
     const old = my.code, was = klass.key, key = Array.from(crypto.getRandomValues(new Uint32Array(20)), x => letters[x % letters.length]).join(''); await net.connect(); let v; try { v = (await within(get(root('classes/' + old)), 9000, 'offline')).val(); } catch (e) { throw fail(e); } if (!v?.made) throw new NetError('empty'); delete v.on; const who = (await within(get(asked(old, was)), 9000, 'offline').catch(e => { throw fail(e); })).val() as Record<string, Seat> | null, kept = Object.fromEntries(Object.entries(who ?? {}).filter(([id, s]) => s && v.kids?.[id]?.c === s.c));
     const code = String(10000000 + crypto.getRandomValues(new Uint32Array(1))[0] % 90000000); moving = true;
-    try { await within(update(root(), { [`admin/${old}/${was}/at`]: serverTimestamp(), [`classes/${old}`]: null, [`permit/${code}`]: old, [`keys/${code}`]: key, [`admin/${code}/${key}/at`]: serverTimestamp(), [`classes/${code}`]: v, [`who/${old}`]: null, ...(Object.keys(kept).length ? { [`who/${code}`]: kept } : {}) }), 9000, 'offline'); my.keys[code] = key; delete my.keys[old]; my.code = code; my.kid = null; use(''); keep(); }
+    try { await within(update(root(), { [`admin/${old}/${was}/at`]: serverTimestamp(), [`classes/${old}`]: null, [`permit/${code}`]: old, [`keys/${code}`]: key, [`admin/${code}/${key}/at`]: serverTimestamp(), [`classes/${code}`]: v, [`who/${old}`]: null, ...(Object.keys(kept).length ? { [`who/${code}`]: kept } : {}), ...deskPatch(code, key) }), 9000, 'offline'); my.keys[code] = key; delete my.keys[old]; if (my.desk) my.desk.c = code; my.code = code; my.kid = null; use(''); keep(); }
     catch (e) { throw fail(e); } finally { moving = false; } await klass.open();
   },
   /** 다른 곳에서 지운 반의 열쇠를 버린다 */
@@ -187,11 +190,69 @@ export const klass = {
   wipeAll() { return admin({ best: null }); },
   /** 이 기기에서 선생님 권한을 뺀다. 반은 그대로고, 이 기기는 아이들 기기가 된다. 다시 관리하려면 선생님 열쇠 링크가 있어야 한다 */
   disown() { try { const o = JSON.parse(localStorage.getItem('wadada.class') || '{}'); if (o.keys || o.boss || o.pass) { delete o.boss; delete o.pass; delete o.invite; o.keys = {}; localStorage.setItem('wadada.class', JSON.stringify(o)); } } catch { /* 없으면 그만 */ } turn++; off?.(); off = null; live = false; my.code = ''; my.board = null; my.keys = {}; delete my.boss; delete my.pass; delete my.invite; my.kid = null; klass.guest = false; klass.making = false; use(''); keep(); watchSeats(); sit(); },
-  async destroy() { moving = true; try { await admin({ '': null, [`/who/${my.code}`]: null }); } finally { moving = false; } delete my.keys[my.code]; klass.quit(); },
+  async destroy() { moving = true; try { await admin({ '': null, [`/who/${my.code}`]: null, ...Object.fromEntries(Object.entries(deskPatch('', '')).map(([k, v]) => ['/' + k, v])) }); } finally { moving = false; } delete my.keys[my.code]; if (my.desk) delete my.desk.c; klass.quit(); },
   title(s: string) { return admin({ name: s || null }); },
   /** 우리 학교의 다른 반과도 함께하기를 할지 */
   widen(on: boolean) { return admin({ wide: on || null }); }
 };
+/* ----- 선생님과 관리자의 아이디 -----
+   비밀번호는 아이디를 섞어 되돌릴 수 없게 바꾼 값만 보낸다. 그 값도 아무도 읽지 못하고, 서버는 2.5초에 한 번만 맞혀 보게 한다.
+   맞히면 표를 받고, 그 표로 자기 상자(반 번호와 열쇠, 관리자면 관리자 열쇠)를 읽는다. 그래서 어느 기기에서나 자기 반이 열린다 */
+interface Box { s: string; c?: string; k?: string; b?: string; i?: string }
+export interface Staff { id: string; at: number; code: string; boss: boolean; name: string; kids: number }
+export const cleanId = (s: string) => s.normalize('NFC').toLowerCase().replace(/[^0-9a-z가-힣]/g, '').slice(0, 12);
+/** 쓸 수 없는 비밀번호면 까닭을 돌려준다 */
+export function weak(id: string, pw: string): string | null { return pw.length < 6 ? '비밀번호는 여섯 글자가 넘어야 해요' : /^(.)\1*$/.test(pw) || '01234567890'.includes(pw) || '9876543210'.includes(pw) || cleanId(pw) === id ? '너무 쉬운 비밀번호예요' : null; }
+const hash = async (id: string, pw: string) => bytesToHex(await pbkdf2Async(sha256, pw.normalize('NFC'), 'wadada.' + id, { c: 20000, dkLen: 32 }));
+const sealOf = () => my.desk ? { [`desks/${my.desk.id}/u`]: { t: my.desk.tok, at: serverTimestamp() } } : {};
+const boxOf = (code: string, key: string, inv = my.invite): Box => ({ s: my.desk!.s, ...(code && key ? { c: code, k: key } : {}), ...(my.boss ? { b: my.boss.key } : {}), ...(my.boss && inv ? { i: inv } : {}) });
+/** 반이 바뀔 때 상자도 함께 고친다. 아이디가 없는 기기면 아무것도 하지 않는다 */
+const deskPatch = (code: string, key: string, inv = my.invite) => my.desk ? { [`desks/${my.desk.id}/box/1`]: boxOf(code, key, inv), [`staff/${my.desk.s}/1/${my.desk.id}/c`]: code || null, ...sealOf() } : {};
+const one = <T>(v: unknown) => (v as Record<string, T> | null)?.['1'] ?? null; // 번호가 1뿐이라 배열로 올 때도 있다
+export const desk = {
+  get id() { return my.desk?.id ?? ''; }, get boss() { return !!my.boss; }, /** 이 기기에서 아이디를 만들 수 있는지 */ get may() { return !my.desk && !!(my.boss || my.pass || klass.teacher && klass.board.school); },
+  /** 처음 쓰는 아이디. 이미 있는 아이디면 false. 이 기기에서 만든 반이 있으면 그 반을 아이디에 붙인다 */
+  async signup(id: string, pw: string): Promise<boolean> {
+    await net.connect(); const code = klass.mine, key = my.keys[code] ?? '', r = my.boss?.key ?? my.pass ?? code; let s = my.boss?.school ?? '';
+    try { if (!s) s = my.pass ? (await within(get(root('invite/' + my.pass)), 9000, 'offline')).val() ?? '' : klass.board.school ?? ''; } catch (e) { throw fail(e); } if (!s) { delete my.pass; keep(); throw new NetError('ended'); }
+    const p = await hash(id, pw), tok = random(20), was = my.desk; my.desk = { id, tok, s, ...(code && key ? { c: code } : {}) }; const at = serverTimestamp(), d = `desks/${id}/`, x = `staff/${s}/1/${id}`;
+    const made = { [d + 'p']: p, [d + 'at']: at, [d + 'r']: r, [d + 's']: s, [d + 't/' + tok]: true, [d + 'box/1']: boxOf(code, key), [x]: { at, ...(code && key ? { c: code } : {}), ...(my.boss ? { b: true } : {}) }, ...(code && key ? { [`admin/${code}/${key}/at`]: at } : {}) };
+    try { await within(update(root(), made), 9000, 'offline'); keep(); return true; }
+    catch (e) { my.desk = was; if (fail(e).kind !== 'closed') throw fail(e); if (my.boss && (await desk.list().catch(() => [])).some(o => o.id === id && o.boss)) { await desk.reset(id, pw); return desk.login(id, pw); } return false; } // 대표 링크를 가진 사람은 잊은 관리자 비밀번호를 새로 정할 수 있다
+  },
+  /** 맞으면 true. 아이디가 없거나 비밀번호가 다르면 false */
+  async login(id: string, pw: string): Promise<boolean> {
+    await net.connect(); const g = await hash(id, pw), tok = random(20), knock = async () => { const left = knocked + 2700 - performance.now(); if (left > 0) await pause(left); knocked = performance.now(); await within(set(root(`desks/${id}/k`), { g, t: tok, at: serverTimestamp() }), 9000, 'offline'); };
+    try { await knock(); } catch (e) { if (fail(e).kind !== 'closed') throw fail(e); try { await knock(); } catch (x) { if (fail(x).kind === 'closed') return false; throw fail(x); } }
+    try { await within(set(root(`desks/${id}/t/${tok}`), true), 9000, 'offline'); } catch (e) { if (fail(e).kind === 'closed') return false; throw fail(e); }
+    const spare = my.desk ? '' : klass.mine, sk = my.keys[spare]; if (my.desk) wipeDesk(); my.desk = { id, tok, s: '' }; if (!await desk.load()) return false;
+    if (spare && sk && !my.desk.c) try { await within(update(root(), deskPatch(spare, sk)), 9000, 'offline'); my.desk.c = spare; keep(); } catch { /* 아이디 없이 만들어 둔 반은 이 기기에 그대로 있다 */ }
+    return true;
+  },
+  /** 상자를 다시 읽는다. 다른 기기에서 반을 바꿨어도 따라간다. 표가 끝났으면(비밀번호를 바꿨거나 관리자가 지웠으면) false */
+  async load(): Promise<boolean> {
+    const me = my.desk; if (!me) return false; await net.connect(); let v: Box | null; try { v = one<Box>((await within(get(query(root(`desks/${me.id}/box`), orderByKey(), endAt(me.tok))), 9000, 'offline')).val()); } catch (e) { if (fail(e).kind === 'closed') { wipeDesk(); return false; } throw fail(e); }
+    if (my.desk !== me) return false; if (!v) { wipeDesk(); return false; } me.s = v.s; if (v.b) my.boss = { key: v.b, school: v.s }; else delete my.boss; if (v.i) my.invite = v.i; else delete my.invite; delete my.pass;
+    if (me.c && me.c !== v.c) { delete my.keys[me.c]; if (my.code === me.c) klass.quit(); } me.c = v.c; if (v.c && v.k) my.keys[v.c] = v.k; keep(); return true;
+  },
+  /** 비밀번호를 바꾼다. 다른 기기에서는 다시 로그인해야 한다 */
+  async change(pw: string) { const me = my.desk!, p = await hash(me.id, pw), tok = random(20), d = `desks/${me.id}/`; await net.connect(); try { await within(update(root(), { [d + 'p']: p, [d + 't']: { [tok]: true }, ...sealOf() }), 9000, 'offline'); } catch (e) { throw fail(e); } my.desk = { ...me, tok }; keep(); },
+  logout() { const me = my.desk; if (me) void update(root(), { [`desks/${me.id}/t/${me.tok}`]: null, ...sealOf() }).catch(() => {}); wipeDesk(); },
+
+  /* 관리자가 하는 일 */
+  async list(): Promise<Staff[]> {
+    await net.connect(); const { key, school } = my.boss!; let v; try { v = one<Record<string, { at: number; c?: string; b?: boolean }>>((await within(get(query(root('staff/' + school), orderByKey(), endAt(key))), 9000, 'offline')).val()) ?? {}; } catch (e) { throw fail(e); }
+    return (await Promise.all(Object.entries(v).map(async ([id, o]) => { let name = '', kids = 0; if (o.c) try { name = String((await within(get(root(`classes/${o.c}/name`)), 9000, 'offline')).val() ?? ''); kids = Object.keys((await within(get(root(`classes/${o.c}/kids`)), 9000, 'offline')).val() ?? {}).length; } catch { /* 이름 없이 보인다 */ } return { id, at: Number(o.at), code: o.c ?? '', boss: o.b === true, name, kids }; }))).sort((a, b) => Number(b.boss) - Number(a.boss) || a.at - b.at);
+  },
+  /** 선생님 한 명과 그 반, 기록을 모두 지운다. 그 선생님이 받은 초대도 끝낸다 */
+  async drop(o: Staff) {
+    await net.connect(); const { key, school } = my.boss!, c = o.code; try { await within(update(root(), { [`boss/${key}/at`]: serverTimestamp(), [`desks/${o.id}`]: null, [`staff/${school}/1/${o.id}`]: null, ...(c ? { [`classes/${c}`]: null, [`who/${c}`]: null, [`keys/${c}`]: null } : {}) }), 9000, 'offline'); } catch (e) { throw fail(e); } await klass.newInvite();
+  },
+  /** 비밀번호를 잊은 선생님에게 새로 정해 준다 */
+  async reset(id: string, pw: string) { await net.connect(); const p = await hash(id, pw); try { await within(update(root(), { [`boss/${my.boss!.key}/at`]: serverTimestamp(), [`desks/${id}/p`]: p, [`desks/${id}/t`]: null }), 9000, 'offline'); } catch (e) { throw fail(e); } }
+};
+/* 이 기기에서 선생님에 관한 것을 모두 뺀다 */
+function wipeDesk() { klass.disown(); delete my.desk; keep(); }
 /* 먼저 만들어 둔 반도 초대한 학교에 묶는다 */
 async function attach() {
   const pass = my.boss?.key ?? my.pass; if (!pass || !live || klass.board.school) return; const code = my.code;

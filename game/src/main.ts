@@ -3,7 +3,8 @@ import { RULE, STAGES, TAKE, FriendRunner, LocalRunner, SampledRunner, clamp, li
 import { INK, SHIRTS, type Face, type Look, type Pose } from './athlete.ts';
 import { save, store, myLook, rec } from './save.ts';
 import { sfx, roar, unlock, setOn, pause, music, claps } from './sound.ts';
-import { drawDoor, drawTeacher, teacherDoor } from './teacher.ts';
+import { drawTeacher } from './teacher.ts';
+import { drawAdmin, drawDoor, drawFront, teacherDoor } from './office.ts';
 import { TEACHER, moved } from './page.ts';
 import { klass, rested, classLink, ticketIn } from './class.ts';
 import { blocked, classDigit, drawBest, drawCode, drawWho, fields, joinClass, say as notice, sweep, typing, veil } from './classroom.ts';
@@ -44,7 +45,7 @@ const judge = (s: string, c = '#fff') => { ui.judge = s; ui.jc = c; };
 /* ----- 화면 배치 ----- */
 let SH = 0, PAD = 0, laneH = 0, top0 = 0, ppm = 40, tileW = 0, tile: HTMLCanvasElement[] = [];
 function layout() {
-  fit(mode === 'teacher' || mode === 'door'); const { W, H } = view, tall = H > W;
+  fit(mode === 'teacher' || mode === 'door' || mode === 'admin'); const { W, H } = view, tall = H > W;
   PAD = mode === 'race' && R.live?.watch ? 0 : tall ? Math.max(H * .34, H - W * 1.15) : clamp(H * .36, 128, 300);
   SH = mode === 'race' || mode === 'event' ? H - PAD : H;
   top0 = SH * .33; laneH = SH * .64 / 8; ppm = Math.max(W / 17, SH * .08); makeTile();
@@ -498,14 +499,15 @@ const home: Home = {
   practice: k => { unlock(save.sound); practice(k); },
   sound() { save.sound = !save.sound; store(); unlock(save.sound); setOn(save.sound); },
   get mode() { return mode; }, then() { const to = next; next = 'title'; return to; },
+  /** 첫 화면에서 학생을 골랐다 */ enter() { begins(); },
   start() { const to = home.then(); home.go(to); if (to === 'join') goInvited(home); },
   done() {
     if (save.nick !== klass.kid?.name && klass.taken(save.nick)) { sfx.bad(); notice(home, '이미 있는 별명이에요. 다른 별명을 지어 볼까요?'); return; }
     nick.blur(); klass.dress(); home.go(after);
   },
   go(to) {
-    if (TEACHER) { if (!klass.on || to === 'code') to = 'door'; } else if (to === 'door' || to === 'teacher') to = 'title'; // 선생님 화면은 선생님 주소에만 있다
-    if (!klass.on && to !== 'door' && to !== 'code') { if (to === 'join') next = to; to = 'code'; } // 반에 들어온 기기에서만 게임이 열린다
+    if (TEACHER) { if (to !== 'admin' && !klass.on || to === 'code' || to === 'front') to = 'door'; } else if (to === 'door' || to === 'teacher' || to === 'admin') to = 'title'; // 선생님 화면은 선생님 주소에만 있다
+    if (!klass.on && to !== 'door' && to !== 'code' && to !== 'front' && to !== 'admin') { if (to === 'join') next = to; to = 'code'; } // 반에 들어온 기기에서만 게임이 열린다
     if (klass.ask && !net.inside && (to === 'sports' || to === 'pick' || to === 'friends' || to === 'join' || to === 'locker')) { next = to; to = 'who'; } // 기록이 아이에게 붙도록 누구인지부터 고른다
     if (mode === 'locker' && !klass.making && save.nick !== klass.kid?.name && klass.taken(save.nick)) { save.nick = klass.kid?.name ?? '손님'; store(); }
     // 친구를 만나기 전에 별명부터 짓는다
@@ -531,7 +533,7 @@ function frame(now: number) {
   g.setTransform(view.D, 0, 0, view.D, 0, 0); clearSpots();
   home.clock = clock; home.crowd = tile;
   const frozen = halt !== null && live() && still?.width === cv.width && still.height === cv.height; if (halt === null) still = null;
-  if (frozen) { g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(still!, 0, 0); g.setTransform(view.D, 0, 0, view.D, 0, 0); } else if (mode === 'title') drawTitle(home); else if (mode === 'sports') drawSports(home); else if (mode === 'event') E!.draw({ SH, PAD, crowd: tile }); else if (mode === 'pick') drawPick(home); else if (mode === 'moves' || mode === 'drill') drawMoves(home); else if (mode === 'friends') drawFriends(home); else if (mode === 'join') drawJoin(home); else if (mode === 'lobby') drawLobby(home); else if (mode === 'race') drawRace(); else if (mode === 'result') drawResult(); else if (mode === 'code') drawCode(home); else if (mode === 'who') drawWho(home); else if (mode === 'best') drawBest(home); else if (mode === 'door') drawDoor(home); else if (mode === 'teacher') drawTeacher(home);
+  if (frozen) { g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(still!, 0, 0); g.setTransform(view.D, 0, 0, view.D, 0, 0); } else if (mode === 'title') drawTitle(home); else if (mode === 'sports') drawSports(home); else if (mode === 'event') E!.draw({ SH, PAD, crowd: tile }); else if (mode === 'pick') drawPick(home); else if (mode === 'moves' || mode === 'drill') drawMoves(home); else if (mode === 'friends') drawFriends(home); else if (mode === 'join') drawJoin(home); else if (mode === 'lobby') drawLobby(home); else if (mode === 'race') drawRace(); else if (mode === 'result') drawResult(); else if (mode === 'code') drawCode(home); else if (mode === 'who') drawWho(home); else if (mode === 'best') drawBest(home); else if (mode === 'door') drawDoor(home); else if (mode === 'teacher') drawTeacher(home); else if (mode === 'front') drawFront(home); else if (mode === 'admin') drawAdmin(home);
   else { const s = drawLocker(home); nick.hidden = !s.h || blocked(); Object.assign(nick.style, { left: s.x * view.Z + 'px', top: s.y * view.Z + 'px', width: s.w + 'px', transform: `scale(${view.Z})`, transformOrigin: '0 0' }); }
   if (!frozen) for (const p of parts) if (p.kind === 'paper') { g.save(); g.translate(p.x, p.y); g.rotate(p.r); g.fillStyle = p.c; g.fillRect(-6, -4, 12, 8); g.restore(); }
   drawStop();
@@ -552,23 +554,23 @@ nick.hidden = true; layout(); wide = innerWidth;
 net.onRace = called;
 /* 처음 여는 아이는 별명과 캐릭터부터 만든다. 다음부터는 바로 첫 화면이 나온다 */
 /* 반이 없어졌거나 번호가 바뀌면, 하던 경기는 마치고 반 번호 화면으로 간다 */
-klass.onGone = () => { notice(home, '반 번호가 바뀌었어요. 새 QR을 찍어 주세요'); if (mode !== 'race' && mode !== 'event' && mode !== 'result' && mode !== 'door') { net.leave(); home.go('code'); } };
+klass.onGone = () => { notice(home, '반 번호가 바뀌었어요. 새 QR을 찍어 주세요'); if (mode !== 'race' && mode !== 'event' && mode !== 'result' && mode !== 'door' && mode !== 'front' && mode !== 'admin') { net.leave(); home.go('code'); } };
 const reopen = () => { if (klass.on) klass.open().catch(e => { if (e?.kind === 'empty') { klass.quit(); klass.onGone(); } }); };
 const leaving = moved(), room = invited(), link = classLink(), ticket = location.hash.includes('=') ? ticketIn(location.hash) : null, begins = () => { if (link && !TEACHER && klass.on && !klass.been && klass.board.gate?.m !== 'shut' && !klass.outed && klass.ask) klass.blank(); if (klass.ask) { next = room ? 'join' : 'title'; home.go('who'); } else home.go(room ? 'join' : 'title'); };
 if (leaving) mode = 'who';
 else if (TEACHER && !link?.key && !ticket) teacherDoor(home);
-else if (link) { if (link.key || !room) try { history.replaceState(null, '', location.pathname + location.search); } catch { /* 주소를 못 바꾸는 곳 */ } mode = 'who'; joinClass(home, link.code, link.key, begins, begins); } // 선생님 링크는 주소 칸에 남기지 않는다
+else if (link) { if (link.key || !room) try { history.replaceState(null, '', location.pathname + location.search); } catch { /* 주소를 못 바꾸는 곳 */ } mode = 'who'; if (!link.key) try { sessionStorage.setItem('wadada.role', 'kid'); } catch { /* 저장 없이 계속 */ } joinClass(home, link.code, link.key, begins, begins); } // 선생님 링크는 주소 칸에 남기지 않는다
 else if (ticket) { try { history.replaceState(null, '', location.pathname + location.search); } catch { /* 주소를 못 바꾸는 곳 */ } teacherDoor(home, ticket); }
-else { reopen(); if (room || !klass.on || !save.nick) begins(); }
-addEventListener('hashchange', () => { if (/^#teacher/i.test(location.hash) || classLink() || location.hash.includes('=') && ticketIn(location.hash)) location.reload(); }); // 게임을 켜 둔 채 주소만 고친 선생님
+else { reopen(); let kid = false; try { kid = sessionStorage.getItem('wadada.role') === 'kid'; } catch { /* 늘 고르는 화면부터 */ } if (!room && !(kid && klass.on)) home.go('front'); else if (room || !save.nick || klass.ask) begins(); }
+addEventListener('hashchange', () => { if (/^#(teacher|admin)/i.test(location.hash) || classLink() || location.hash.includes('=') && ticketIn(location.hash)) location.reload(); }); // 게임을 켜 둔 채 주소만 고친 선생님
 addEventListener('online', () => { if (klass.on && !klass.live) reopen(); });
 /* 선생님이 내보냈거나 명단에서 뺀 아이는 경기 중이어도, 친구 방에 있어도 바로 나온다 */
-setInterval(() => { if (TEACHER || !klass.on || !klass.live || !klass.chosen || (klass.kid && klass.stand !== 'bar') || mode === 'who' || mode === 'title' || mode === 'best') return; const gone = !klass.kid; net.leave(); if (gone) klass.letGo(); home.go('who'); if (gone) notice(home, '선생님이 명단에서 뺐어요'); }, 500);
-setInterval(() => { if (!rested() || net.inside || mode === 'race' || mode === 'event' || mode === 'result' || mode === 'drill') return; klass.letGo(); if (mode !== 'title' && mode !== 'teacher' && mode !== 'door' && mode !== 'who' && mode !== 'code') home.go('title'); }, 5000); // 놓고 간 패드로 다른 아이가 그 별명을 쓰지 않게
+setInterval(() => { if (TEACHER || !klass.on || !klass.live || !klass.chosen || (klass.kid && klass.stand !== 'bar') || mode === 'who' || mode === 'title' || mode === 'best' || mode === 'front') return; const gone = !klass.kid; net.leave(); if (gone) klass.letGo(); home.go('who'); if (gone) notice(home, '선생님이 명단에서 뺐어요'); }, 500);
+setInterval(() => { if (!rested() || net.inside || mode === 'race' || mode === 'event' || mode === 'result' || mode === 'drill') return; klass.letGo(); if (mode !== 'title' && mode !== 'teacher' && mode !== 'door' && mode !== 'who' && mode !== 'code' && mode !== 'front' && mode !== 'admin') home.go('title'); }, 5000); // 놓고 간 패드로 다른 아이가 그 별명을 쓰지 않게
 requestAnimationFrame(t => { prev = t; frame(t); });
 /* ----- 새 판이 올라오면 첫 화면에서 스스로 새로 고침한다. 같은 판으로는 한 번만 한다 ----- */
 let looked = 0; async function fresh() {
-  if (!location.protocol.startsWith('http') || mode !== 'title' || typing() || net.inside || document.hidden || performance.now() - looked < 45000) return; looked = performance.now();
-  try { const at = (await fetch(location.pathname, { method: 'HEAD', cache: 'no-store' })).headers.get('last-modified'); if (!at || Date.parse(at) - Date.parse(document.lastModified) < 2000 || sessionStorage.getItem('wadada.fresh') === at || mode !== 'title' || typing()) return; sessionStorage.setItem('wadada.fresh', at); location.reload(); } catch { /* 인터넷이 없으면 다음에 */ }
+  if (!location.protocol.startsWith('http') || mode !== 'title' && mode !== 'front' || typing() || net.inside || document.hidden || performance.now() - looked < 45000) return; looked = performance.now();
+  try { const at = (await fetch(location.pathname, { method: 'HEAD', cache: 'no-store' })).headers.get('last-modified'); if (!at || Date.parse(at) - Date.parse(document.lastModified) < 2000 || sessionStorage.getItem('wadada.fresh') === at || mode !== 'title' && mode !== 'front' || typing()) return; sessionStorage.setItem('wadada.fresh', at); location.reload(); } catch { /* 인터넷이 없으면 다음에 */ }
 }
 setInterval(fresh, 5000);

@@ -16,7 +16,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const { sin, cos, PI, floor, max, min } = Math;
 const npc = (id: string) => NPCS.find(n => n.id === id)!;
 type C = CanvasRenderingContext2D;
-export type Screen = 'title' | 'sports' | 'pick' | 'locker' | 'race' | 'friends' | 'join' | 'lobby' | 'code' | 'who' | 'best' | 'door' | 'teacher' | 'moves' | 'drill';
+export type Screen = 'title' | 'sports' | 'pick' | 'locker' | 'race' | 'friends' | 'join' | 'lobby' | 'code' | 'who' | 'best' | 'door' | 'teacher' | 'front' | 'admin' | 'moves' | 'drill';
 export interface Home {
   clock: number; crowd: HTMLCanvasElement[]; go(to: Screen): void; /** 누구인지 고른 뒤에 갈 곳 */ then(): Screen; /** 누구인지 정해졌으니 가려던 곳으로. 친구가 부른 방이면 바로 들어간다 */ start(): void; readonly mode: string; done(): void; sound(): void; full: (() => void) | null;
   sports: Sport[]; sport: Sport; choose(id: string): void;

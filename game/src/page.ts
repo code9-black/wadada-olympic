@@ -5,6 +5,8 @@ export const TEACHER = /\/teacher\/$/.test(path);
 /** 아이들 주소. QR과 초대에는 늘 이것을 쓴다 */
 export const KIDS = location.origin + (TEACHER ? path.slice(0, -8) : path);
 export const TEACHERS = KIDS + 'teacher/';
+/** 첫 화면에서 관리자를 골랐는지 */
+export const wantsBoss = () => TEACHER && /^#admin/i.test(location.hash);
 /** 예전에 나눠 준 #teacher, 선생님 열쇠, 대표, 초대 링크를 아이들 주소에서 열었으면 선생님 주소로 보낸다 */
 export function moved(): boolean {
   const h = location.hash; if (TEACHER || !location.protocol.startsWith('http') || !/^#(teacher(\/?$|=)|boss=|invite=)/i.test(h)) return false; location.replace(TEACHERS + (/^#teacher\/?$/i.test(h) ? '' : h)); return true;

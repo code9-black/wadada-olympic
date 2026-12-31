@@ -21,14 +21,18 @@ export const classUrl = () => KIDS + '#class=' + klass.code;
 export const keyUrl = () => TEACHERS + `#teacher=${klass.code}-${klass.key}`;
 
 /* ----- 글자 넣는 칸 ----- */
-export const line = document.createElement('input'), sheetOf = document.createElement('textarea'); let used = new Set<HTMLElement>();
+export const line = document.createElement('input'), sheetOf = document.createElement('textarea'), secret = document.createElement('input');
+/** 칸에서 엔터를 눌렀을 때 할 일 */ export const onEnter = { go: null as (() => void) | null };
+let used = new Set<HTMLElement>();
 export function fields() {
-  for (const e of [line, sheetOf]) { Object.assign(e.style, { position: 'absolute', boxSizing: 'border-box', border: '0', outline: 'none', borderRadius: '18px', padding: '8px 16px', background: '#eaf3fd', color: INK, font: '21px ' + FONT, userSelect: 'text', webkitUserSelect: 'text', touchAction: 'manipulation', resize: 'none', transformOrigin: '0 0' }); e.hidden = true; e.autocomplete = 'off'; document.body.append(e); }
+  for (const e of [line, secret, sheetOf]) { Object.assign(e.style, { position: 'absolute', boxSizing: 'border-box', border: '0', outline: 'none', borderRadius: '18px', padding: '8px 16px', background: '#eaf3fd', color: INK, font: '21px ' + FONT, userSelect: 'text', webkitUserSelect: 'text', touchAction: 'manipulation', resize: 'none', transformOrigin: '0 0' }); e.hidden = true; e.autocomplete = 'off'; document.body.append(e); }
+  for (const e of [line, secret]) e.addEventListener('keydown', ev => { if (ev.key !== 'Enter' || ev.isComposing || !onEnter.go) return; ev.preventDefault(); if (e === line && !secret.hidden && !secret.value) secret.focus(); else onEnter.go(); });
+  secret.type = 'password'; secret.maxLength = 40; secret.setAttribute('aria-label', '비밀번호'); secret.style.textAlign = 'center';
   line.style.textAlign = 'center'; line.setAttribute('aria-label', '이름'); sheetOf.setAttribute('aria-label', '별명 여러 개'); sheetOf.placeholder = '별명을 한 줄에 하나씩 적거나\n표에서 복사해 붙여 넣으세요';
 }
 export function lay(e: HTMLElement, x: number, y: number, w: number, h: number) { used.add(e); if (e.hidden) e.hidden = false; Object.assign(e.style, { left: x * view.Z + 'px', top: y * view.Z + 'px', width: w + 'px', height: h + 'px', transform: `scale(${view.Z})` }); }
 /** 한 장면을 다 그린 뒤 쓰지 않은 칸을 숨긴다 */
-export function sweep() { for (const e of [line, sheetOf]) if (!used.has(e) && !e.hidden) { e.blur(); e.hidden = true; } used = new Set(); }
+export function sweep() { for (const e of [line, secret, sheetOf]) if (!used.has(e) && !e.hidden) { e.blur(); e.hidden = true; } used = new Set(); }
 export const typing = () => document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement;
 
 /* ----- 기다리는 동안과 안 될 때 ----- */

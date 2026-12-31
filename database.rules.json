@@ -193,7 +193,7 @@
     },
     "keys": {
       "$c": {
-        ".write": "$c.matches(/^[0-9]{8}$/) && !data.exists() && newData.exists() && !root.child('permit/' + $c).exists() && newData.parent().parent().child('permit/' + $c).exists()",
+        ".write": "($c.matches(/^[0-9]{8}$/) && !data.exists() && newData.exists() && !root.child('permit/' + $c).exists() && newData.parent().parent().child('permit/' + $c).exists()) || (data.exists() && !newData.exists() && !newData.parent().parent().child('classes/' + $c).exists() && root.child('classes/' + $c + '/school').isString() && newData.parent().parent().child('boss/' + root.child('schools/' + root.child('classes/' + $c + '/school').val()).val() + '/at').val() === now)",
         ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9]{20}$/)"
       }
     },
@@ -242,7 +242,7 @@
     },
     "permit": {
       "$c": {
-        ".write": "$c.matches(/^[0-9]{8}$/) && !data.exists() && newData.isString() && (root.child('invite/' + newData.val()).exists() || root.child('boss/' + newData.val()).exists() || (newData.val().matches(/^[0-9]{8}$/) && root.child('keys/' + newData.val()).exists() && newData.parent().parent().child('admin/' + newData.val() + '/' + root.child('keys/' + newData.val()).val() + '/at').val() === now && root.child('classes/' + newData.val() + '/made').exists() && !newData.parent().parent().child('classes/' + newData.val()).exists()))"
+        ".write": "$c.matches(/^[0-9]{8}$/) && !data.exists() && newData.isString() && (root.child('invite/' + newData.val()).exists() || root.child('boss/' + newData.val()).exists() || (newData.val().beginsWith('@') && root.child('desks/' + newData.val().replace('@', '') + '/p').exists() && newData.parent().parent().child('desks/' + newData.val().replace('@', '') + '/u/at').val() === now) || (newData.val().matches(/^[0-9]{8}$/) && root.child('keys/' + newData.val()).exists() && newData.parent().parent().child('admin/' + newData.val() + '/' + root.child('keys/' + newData.val()).val() + '/at').val() === now && root.child('classes/' + newData.val() + '/made').exists() && !newData.parent().parent().child('classes/' + newData.val()).exists()))"
       }
     },
     "locks": {
@@ -297,7 +297,7 @@
     "who": {
       "$c": {
         ".read": "root.child('keys/' + $c).exists() && query.orderByKey === true && query.endAt === root.child('keys/' + $c).val()",
-        ".write": "$c.matches(/^[0-9]{8}$/) && newData.parent().parent().child('admin/' + $c + '/' + newData.parent().parent().child('keys/' + $c).val() + '/at').val() === now",
+        ".write": "(!newData.exists() && root.child('classes/' + $c + '/school').isString() && newData.parent().parent().child('boss/' + root.child('schools/' + root.child('classes/' + $c + '/school').val()).val() + '/at').val() === now) || ($c.matches(/^[0-9]{8}$/) && newData.parent().parent().child('admin/' + $c + '/' + newData.parent().parent().child('keys/' + $c).val() + '/at').val() === now)",
         "$id": {
           ".write": "newData.exists() && !root.child('classes/' + $c + '/bar/' + $id).exists() && newData.parent().parent().parent().child('locks/' + newData.parent().parent().parent().child('classes/' + $c + '/lock/' + $id + '/l').val() + '/at').val() === now",
           ".validate": "$id.matches(/^[1-9][0-9]?$/) && newData.hasChildren(['g','b','n','c']) && newData.child('c').val() === newData.parent().parent().parent().child('classes/' + $c + '/kids/' + $id + '/c').val()",
@@ -322,7 +322,7 @@
     "classes": {
       "$c": {
         ".read": "$c.matches(/^[0-9]{8}$/)",
-        ".write": "$c.matches(/^[0-9]{8}$/) && newData.parent().parent().child('admin/' + $c + '/' + newData.parent().parent().child('keys/' + $c).val() + '/at').val() === now",
+        ".write": "(data.exists() && !newData.exists() && data.child('school').isString() && newData.parent().parent().child('boss/' + root.child('schools/' + data.child('school').val()).val() + '/at').val() === now) || ($c.matches(/^[0-9]{8}$/) && newData.parent().parent().child('admin/' + $c + '/' + newData.parent().parent().child('keys/' + $c).val() + '/at').val() === now)",
         "made": {
           ".validate": "newData.isNumber()"
         },
@@ -408,7 +408,7 @@
           }
         },
         "school": {
-          ".validate": "newData.val() === data.val() || newData.val() === root.child('invite/' + newData.parent().parent().parent().child('permit/' + $c).val()).val() || newData.val() === root.child('boss/' + newData.parent().parent().parent().child('permit/' + $c).val() + '/s').val() || newData.val() === root.child('classes/' + newData.parent().parent().parent().child('permit/' + $c).val() + '/school').val()"
+          ".validate": "newData.val() === data.val() || newData.val() === root.child('invite/' + newData.parent().parent().parent().child('permit/' + $c).val()).val() || newData.val() === root.child('boss/' + newData.parent().parent().parent().child('permit/' + $c).val() + '/s').val() || newData.val() === root.child('classes/' + newData.parent().parent().parent().child('permit/' + $c).val() + '/school').val() || newData.val() === root.child('desks/' + newData.parent().parent().parent().child('permit/' + $c).val().replace('@', '') + '/s').val()"
         },
         "wide": {
           ".validate": "newData.val() === true"
@@ -418,6 +418,117 @@
         },
         "$other": {
           ".validate": false
+        }
+      }
+    },
+    "desks": {
+      "$d": {
+        ".write": "data.exists() && !newData.exists() && data.child('s').isString() && newData.parent().parent().child('boss/' + root.child('schools/' + data.child('s').val()).val() + '/at').val() === now",
+        "p": {
+          ".write": "newData.exists() && (!root.child('desks/' + $d).exists() ? ($d.length >= 2 && $d.length <= 12 && !$d.contains(' ') && !$d.contains('@') && newData.parent().child('at').val() === now && newData.parent().child('s').exists()) : (newData.parent().child('u/at').val() === now || root.child('desks/' + $d + '/s').isString() && newData.parent().parent().parent().child('boss/' + root.child('schools/' + root.child('desks/' + $d + '/s').val()).val() + '/at').val() === now))",
+          ".validate": "newData.isString() && newData.val().matches(/^[0-9a-f]{64}$/)"
+        },
+        "at": {
+          ".write": "!root.child('desks/' + $d).exists() && newData.parent().child('p').exists()",
+          ".validate": "newData.val() === now"
+        },
+        "r": {
+          ".write": "!root.child('desks/' + $d).exists() && newData.parent().child('p').exists()",
+          ".validate": "newData.isString() && newData.val().matches(/^([0-9]{8}|[a-z0-9]{10}|[a-z0-9]{20})$/)"
+        },
+        "s": {
+          ".write": "!root.child('desks/' + $d).exists() && newData.parent().child('p').exists()",
+          ".validate": "newData.isString() && (newData.val() === data.val() || newData.val() === root.child('invite/' + newData.parent().child('r').val()).val() || newData.val() === root.child('boss/' + newData.parent().child('r').val() + '/s').val() || (root.child('keys/' + newData.parent().child('r').val()).exists() && newData.val() === root.child('classes/' + newData.parent().child('r').val() + '/school').val() && newData.parent().parent().parent().child('admin/' + newData.parent().child('r').val() + '/' + root.child('keys/' + newData.parent().child('r').val()).val() + '/at').val() === now))"
+        },
+        "k": {
+          ".write": "root.child('desks/' + $d + '/p').exists() && newData.exists() && (!data.exists() || data.child('at').val() < now - 2500)",
+          ".validate": "newData.hasChildren(['g','t','at'])",
+          "g": {
+            ".validate": "newData.isString() && newData.val().matches(/^[0-9a-f]{64}$/)"
+          },
+          "t": {
+            ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9]{20}$/)"
+          },
+          "at": {
+            ".validate": "newData.val() === now"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "t": {
+          ".write": "root.child('desks/' + $d).exists() && (newData.parent().child('u/at').val() === now || root.child('desks/' + $d + '/s').isString() && newData.parent().parent().parent().child('boss/' + root.child('schools/' + root.child('desks/' + $d + '/s').val()).val() + '/at').val() === now)",
+          "$tok": {
+            ".write": "newData.val() === true && (root.child('desks/' + $d + '/p').exists() ? (root.child('desks/' + $d + '/k/g').val() === root.child('desks/' + $d + '/p').val() && root.child('desks/' + $d + '/k/t').val() === $tok && root.child('desks/' + $d + '/k/at').val() > now - 15000) : newData.parent().parent().child('p').exists())",
+            ".validate": "$tok.matches(/^[a-z0-9]{20}$/) && newData.val() === true"
+          }
+        },
+        "u": {
+          ".write": "newData.child('t').isString() && root.child('desks/' + $d + '/t/' + newData.child('t').val()).val() === true",
+          ".validate": "newData.hasChildren(['t','at'])",
+          "t": {
+            ".validate": "newData.val().matches(/^[a-z0-9]{20}$/)"
+          },
+          "at": {
+            ".validate": "newData.val() === now"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "box": {
+          ".read": "query.orderByKey === true && query.endAt.matches(/^[a-z0-9]{20}$/) && root.child('desks/' + $d + '/t/' + query.endAt).val() === true",
+          ".write": "newData.exists() && (newData.parent().child('u/at').val() === now || !root.child('desks/' + $d).exists() && newData.parent().child('p').exists())",
+          "1": {
+            ".validate": "newData.hasChildren(['s'])",
+            "s": {
+              ".validate": "newData.val() === newData.parent().parent().parent().child('s').val()"
+            },
+            "c": {
+              ".validate": "newData.isString() && newData.val().matches(/^[0-9]{8}$/) && newData.parent().child('k').exists()"
+            },
+            "k": {
+              ".validate": "newData.isString() && newData.val() === newData.parent().parent().parent().parent().parent().child('keys/' + newData.parent().child('c').val()).val()"
+            },
+            "b": {
+              ".validate": "newData.isString() && root.child('boss/' + newData.val() + '/s').val() === newData.parent().child('s').val()"
+            },
+            "i": {
+              ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9]{10}$/)"
+            },
+            "$other": {
+              ".validate": false
+            }
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "staff": {
+      "$s": {
+        ".read": "query.orderByKey === true && query.endAt.matches(/^[a-z0-9]{20}$/) && root.child('boss/' + query.endAt + '/s').val() === $s",
+        "1": {
+          "$d": {
+            ".write": "(!newData.exists() || newData.parent().parent().parent().parent().child('desks/' + $d + '/s').val() === $s) && (newData.parent().parent().parent().parent().child('boss/' + root.child('schools/' + $s).val() + '/at').val() === now || (newData.exists() && (newData.parent().parent().parent().parent().child('desks/' + $d + '/u/at').val() === now || (!data.exists() && newData.parent().parent().parent().parent().child('desks/' + $d + '/at').val() === now))))",
+            ".validate": "newData.hasChildren(['at'])",
+            "at": {
+              ".validate": "newData.isNumber()"
+            },
+            "c": {
+              ".validate": "newData.isString() && newData.val().matches(/^[0-9]{8}$/)"
+            },
+            "b": {
+              ".validate": "newData.val() === true && newData.parent().parent().parent().parent().parent().child('desks/' + $d + '/box/1/b').exists()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
         }
       }
     }
